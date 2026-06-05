@@ -41,7 +41,7 @@ export function AdminTable({ columns, children, empty = 'No data', isEmpty }: Ad
 
 export function AdminTableRow({ children }: { children: ReactNode }) {
   return (
-    <tr className="border-b border-exist-border/60 transition-colors last:border-0 hover:bg-white/[0.02]">
+    <tr className="border-b border-exist-border/60 transition-colors last:border-0 hover:bg-white/[0.02] [&:has([aria-expanded=true])]:bg-white/[0.03]">
       {children}
     </tr>
   )

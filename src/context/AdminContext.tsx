@@ -2,12 +2,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
 import type { User } from '../types/user'
-import { getAdminDataSnapshot, type AdminDataSnapshot } from '../lib/adminData'
+import { getAdminDataSnapshot, type AdminDataSnapshot, type AdminDbProfile } from '../lib/adminData'
+import { fetchAdminProfiles } from '../services/adminApi'
 
 interface AdminContextValue {
   adminUser: User
@@ -28,13 +30,28 @@ export function AdminProvider({
 }) {
   const [tick, setTick] = useState(0)
   const [searchQuery, setSearchQuery] = useState('')
+  const [dbProfiles, setDbProfiles] = useState<AdminDbProfile[]>([])
 
   const refresh = useCallback(() => setTick((t) => t + 1), [])
 
+  useEffect(() => {
+    let cancelled = false
+    fetchAdminProfiles()
+      .then((profiles) => {
+        if (!cancelled) setDbProfiles(profiles)
+      })
+      .catch(() => {
+        if (!cancelled) setDbProfiles([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tick])
+
   const data = useMemo(() => {
     void tick
-    return getAdminDataSnapshot()
-  }, [tick])
+    return getAdminDataSnapshot(dbProfiles)
+  }, [tick, dbProfiles])
 
   const value = useMemo(
     () => ({ adminUser, data, refresh, searchQuery, setSearchQuery }),

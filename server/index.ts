@@ -24,6 +24,7 @@ import {
 import {
   countAdmins,
   getProfileById,
+  listAllProfiles,
   promoteProfileToAdmin,
   setProfileRole,
 } from './adminRepository.js'
@@ -222,6 +223,37 @@ app.delete('/api/builds', requireUserId, async (req, res) => {
     res.json({ ok: true, deleted: count })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to delete builds.'
+    res.status(500).json({ error: message })
+  }
+})
+
+app.get('/api/admin/users', async (req, res) => {
+  if (!isDbConfigured()) {
+    dbUnavailable(res)
+    return
+  }
+  if (!isSupabaseAuthConfigured()) {
+    res.status(503).json({ error: 'Supabase auth is not configured on the server.' })
+    return
+  }
+
+  const authUser = await getUserFromBearer(req)
+  if (!authUser) {
+    res.status(401).json({ error: 'Sign in required.' })
+    return
+  }
+
+  const callerProfile = await getProfileById(authUser.id)
+  if (callerProfile?.role !== 'admin') {
+    res.status(403).json({ error: 'Admin access required.' })
+    return
+  }
+
+  try {
+    const profiles = await listAllProfiles()
+    res.json({ profiles })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to list users'
     res.status(500).json({ error: message })
   }
 })

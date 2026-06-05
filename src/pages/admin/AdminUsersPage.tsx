@@ -1,17 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAdmin } from '../../context/AdminContext'
 import { AdminBadge } from '../../components/admin/AdminBadge'
+import { RoleBadge } from '../../components/ui/RoleBadge'
 import {
-  AdminActionButton,
   AdminTable,
   AdminTableCell,
   AdminTableRow,
 } from '../../components/admin/AdminTable'
 import { UserDetailModal } from '../../components/admin/UserDetailModal'
-import {
-  setUserPlanOverride,
-  toggleUserDisabled,
-} from '../../lib/adminStorage'
+import { setUserPlanOverride, toggleUserDisabled } from '../../lib/adminStorage'
 import { isSupabaseConfigured } from '../../lib/supabase'
 import { setUserRoleApi } from '../../services/adminApi'
 import type { AdminUserRow } from '../../types/admin'
@@ -23,8 +20,19 @@ function fmt(iso: string) {
 export function AdminUsersPage() {
   const { data, refresh, searchQuery } = useAdmin()
   const [selected, setSelected] = useState<AdminUserRow | null>(null)
-  const [planMenu, setPlanMenu] = useState<string | null>(null)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [roleLoading, setRoleLoading] = useState<string | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!openMenuId) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (menuRef.current?.contains(e.target as Node)) return
+      setOpenMenuId(null)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    return () => document.removeEventListener('mousedown', onPointerDown)
+  }, [openMenuId])
 
   const users = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -39,12 +47,13 @@ export function AdminUsersPage() {
 
   const handlePlanChange = (userId: string, plan: AdminUserRow['plan']) => {
     setUserPlanOverride(userId, plan)
-    setPlanMenu(null)
+    setOpenMenuId(null)
     refresh()
   }
 
   const handleDisable = (userId: string) => {
     toggleUserDisabled(userId)
+    setOpenMenuId(null)
     refresh()
   }
 
@@ -53,6 +62,7 @@ export function AdminUsersPage() {
   const handleAdminRole = async (userId: string, makeAdmin: boolean) => {
     if (!isSupabaseConfigured()) return
     setRoleLoading(userId)
+    setOpenMenuId(null)
     try {
       await setUserRoleApi(userId, makeAdmin ? 'admin' : 'user')
       refresh()
@@ -71,7 +81,7 @@ export function AdminUsersPage() {
       </div>
 
       <AdminTable
-        columns={['Name', 'Email', 'Plan', 'Builds', 'Sessions', 'Joined', 'Last active', 'Waitlist', 'Actions']}
+        columns={['Name', 'Email', 'Role', 'Plan', 'Builds', 'Sessions', 'Joined', 'Last active', 'Waitlist', 'Actions']}
         isEmpty={users.length === 0}
         empty="No users match your search."
       >
@@ -84,6 +94,9 @@ export function AdminUsersPage() {
             </AdminTableCell>
             <AdminTableCell className="text-exist-muted">{user.email}</AdminTableCell>
             <AdminTableCell>
+              <RoleBadge role={user.role === 'admin' ? 'admin' : 'user'} />
+            </AdminTableCell>
+            <AdminTableCell>
               <AdminBadge label={user.plan} tone={user.plan} />
             </AdminTableCell>
             <AdminTableCell>{user.builds}</AdminTableCell>
@@ -91,42 +104,77 @@ export function AdminUsersPage() {
             <AdminTableCell className="text-exist-muted">{fmt(user.joined)}</AdminTableCell>
             <AdminTableCell className="text-exist-muted">{fmt(user.lastActive)}</AdminTableCell>
             <AdminTableCell className="text-exist-muted">{user.waitlist}</AdminTableCell>
-            <AdminTableCell>
-              <div className="flex flex-wrap gap-1">
-                <AdminActionButton onClick={() => setSelected(user)}>View</AdminActionButton>
-                <div className="relative">
-                  <AdminActionButton onClick={() => setPlanMenu(planMenu === user.id ? null : user.id)}>
-                    Change plan
-                  </AdminActionButton>
-                  {planMenu === user.id && (
-                    <div className="absolute top-full left-0 z-10 mt-1 min-w-[120px] rounded-lg border border-exist-border bg-exist-surface py-1 shadow-xl">
-                      {(['free', 'builder', 'studio'] as const).map((p) => (
-                        <button
-                          key={p}
-                          type="button"
-                          onClick={() => handlePlanChange(user.id, p)}
-                          className="block w-full px-3 py-1.5 text-left text-xs text-exist-muted hover:bg-white/5 hover:text-white capitalize"
-                        >
-                          {p}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <AdminActionButton variant="danger" onClick={() => handleDisable(user.id)}>
-                  {user.disabled ? 'Enable' : 'Disable'}
-                </AdminActionButton>
-                {isRealUserId(user.id) && isSupabaseConfigured() && (
-                  <AdminActionButton
-                    onClick={() => void handleAdminRole(user.id, user.role !== 'admin')}
-                    disabled={roleLoading === user.id}
+            <AdminTableCell className="w-[1%] whitespace-nowrap">
+              <div
+                ref={openMenuId === user.id ? menuRef : undefined}
+                className="relative inline-block"
+              >
+                <button
+                  type="button"
+                  aria-expanded={openMenuId === user.id}
+                  aria-haspopup="menu"
+                  disabled={roleLoading === user.id}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setOpenMenuId((current) => (current === user.id ? null : user.id))
+                  }}
+                  className="rounded-lg border border-exist-border bg-black/30 px-3 py-1.5 text-xs text-exist-muted transition-colors hover:border-zinc-600 hover:text-white disabled:opacity-40"
+                >
+                  {roleLoading === user.id ? '…' : 'Actions'}
+                </button>
+                {openMenuId === user.id && (
+                  <div
+                    role="menu"
+                    className="absolute top-full right-0 z-20 mt-1 min-w-[160px] rounded-lg border border-exist-border bg-[#121214] py-1 shadow-xl"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    {roleLoading === user.id
-                      ? '…'
-                      : user.role === 'admin'
-                        ? 'Remove admin'
-                        : 'Make admin'}
-                  </AdminActionButton>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="block w-full px-3 py-2 text-left text-xs text-exist-muted hover:bg-white/5 hover:text-white"
+                      onClick={() => {
+                        setOpenMenuId(null)
+                        setSelected(user)
+                      }}
+                    >
+                      View details
+                    </button>
+                    <div className="my-1 border-t border-exist-border/60" />
+                    <p className="px-3 py-1 text-[10px] uppercase tracking-wider text-zinc-600">Plan</p>
+                    {(['free', 'builder', 'studio'] as const).map((plan) => (
+                      <button
+                        key={plan}
+                        type="button"
+                        role="menuitem"
+                        className={`block w-full px-3 py-2 text-left text-xs capitalize hover:bg-white/5 ${
+                          user.plan === plan ? 'text-exist-accent' : 'text-exist-muted hover:text-white'
+                        }`}
+                        onClick={() => handlePlanChange(user.id, plan)}
+                      >
+                        {plan}
+                        {user.plan === plan ? ' ✓' : ''}
+                      </button>
+                    ))}
+                    <div className="my-1 border-t border-exist-border/60" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="block w-full px-3 py-2 text-left text-xs text-red-400 hover:bg-red-500/10"
+                      onClick={() => handleDisable(user.id)}
+                    >
+                      {user.disabled ? 'Enable user' : 'Disable user'}
+                    </button>
+                    {isRealUserId(user.id) && isSupabaseConfigured() && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="block w-full px-3 py-2 text-left text-xs text-exist-muted hover:bg-white/5 hover:text-white"
+                        onClick={() => void handleAdminRole(user.id, user.role !== 'admin')}
+                      >
+                        {user.role === 'admin' ? 'Remove admin role' : 'Make admin'}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </AdminTableCell>

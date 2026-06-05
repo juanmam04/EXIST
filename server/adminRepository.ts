@@ -6,6 +6,8 @@ export interface ProfileRow {
   full_name: string | null
   role: string
   plan: string
+  created_at?: string
+  updated_at?: string
 }
 
 export async function countAdmins(): Promise<number> {
@@ -62,6 +64,17 @@ export async function setProfileRole(
 
   if (!rows[0]) throw new Error('Profile not found')
   return rows[0]
+}
+
+export async function listAllProfiles(): Promise<ProfileRow[]> {
+  const pool = getPool()
+  if (!pool) return []
+  const { rows } = await pool.query<ProfileRow>(
+    `select id, email, full_name, role, plan, created_at, updated_at
+     from public.profiles
+     order by created_at desc`,
+  )
+  return rows
 }
 
 export async function promoteProfileToAdmin(

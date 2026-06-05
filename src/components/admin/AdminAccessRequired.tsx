@@ -22,14 +22,10 @@ export function AdminAccessRequired() {
         </div>
         <h1 className="text-xl font-semibold text-white">Admin access required</h1>
         <p className="mt-2 text-sm leading-relaxed text-exist-muted">
-          This area is restricted to EXIST administrators. Sign in with an admin account or contact
-          the team for access.
-        </p>
-        <p className="mt-4 text-xs text-zinc-600">
-          Admin access requires <code className="text-zinc-500">profiles.role = admin</code> in Supabase.
+          This area is only available to EXIST administrators.
         </p>
         <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
-          <Link to="/">
+          <Link to="/app/builds">
             <Button variant="secondary">Back to app</Button>
           </Link>
         </div>

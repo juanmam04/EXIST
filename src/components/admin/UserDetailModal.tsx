@@ -2,6 +2,7 @@ import type { AdminUserRow } from '../../types/admin'
 import type { Build } from '../../types/build'
 import { Modal } from '../ui/Modal'
 import { AdminBadge } from './AdminBadge'
+import { RoleBadge } from '../ui/RoleBadge'
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, {
@@ -33,6 +34,12 @@ export function UserDetailModal({ user, builds, onClose }: UserDetailModalProps)
             <p className="text-[10px] uppercase tracking-wider text-zinc-500">Plan</p>
             <div className="mt-1">
               <AdminBadge label={user.plan} tone={user.plan} />
+            </div>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-zinc-500">Role</p>
+            <div className="mt-1">
+              <RoleBadge role={user.role === 'admin' ? 'admin' : 'user'} size="md" />
             </div>
           </div>
           <div>

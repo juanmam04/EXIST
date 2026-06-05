@@ -28,6 +28,45 @@ export async function promoteMeAdmin(secret?: string): Promise<{ ok: true; role:
   return { ok: true, role: data.role ?? 'admin' }
 }
 
+export async function fetchAdminProfiles(): Promise<
+  Array<{
+    id: string
+    email: string | null
+    role: string
+    plan: string
+    full_name: string | null
+    created_at?: string
+    updated_at?: string
+  }>
+> {
+  const res = await fetch(apiUrl('/api/admin/users'), {
+    headers: await authHeaders(),
+  })
+  const data = (await res.json()) as {
+    error?: string
+    profiles?: Array<{
+      id: string
+      email: string | null
+      role: string
+      plan: string
+      full_name: string | null
+      created_at?: string
+      updated_at?: string
+    }>
+  }
+  if (!res.ok) throw new Error(data.error ?? 'Could not load users')
+  return data.profiles ?? []
+}
+
+export function profilesToRoleMap(
+  profiles: Array<{ id: string; role: string }>,
+): Record<string, 'admin' | 'user'> {
+  const map: Record<string, 'admin' | 'user'> = {}
+  for (const p of profiles) {
+    map[p.id] = p.role === 'admin' ? 'admin' : 'user'
+  }
+  return map
+}
 export async function setUserRoleApi(
   userId: string,
   role: 'admin' | 'user',

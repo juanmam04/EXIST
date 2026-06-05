@@ -1,8 +1,9 @@
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { isAdminUser } from '../../lib/adminAuth'
+import { isAdminUser, getUserRole } from '../../lib/adminAuth'
 import { Logo } from '../brand/Logo'
+import { RoleBadge } from '../ui/RoleBadge'
 import { NavbarShell } from './NavbarShell'
 
 export function AppNavbar() {
@@ -110,8 +111,13 @@ export function AppNavbar() {
             {profileOpen && (
               <div className="absolute top-full right-0 mt-2 w-48 rounded-xl border border-exist-border bg-exist-surface py-1 shadow-xl">
                 <div className="border-b border-exist-border px-4 py-3">
-                  <p className="truncate text-sm font-medium text-white">{user?.name}</p>
-                  <p className="truncate text-xs text-exist-muted">{user?.email}</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-white">{user?.name}</p>
+                      <p className="truncate text-xs text-exist-muted">{user?.email}</p>
+                    </div>
+                    {user && <RoleBadge role={getUserRole(user, profile)} />}
+                  </div>
                 </div>
                 <Link
                   to="/plans"

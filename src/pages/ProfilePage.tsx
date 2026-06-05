@@ -8,7 +8,9 @@ import { isSupabaseConfigured } from '../lib/supabase'
 import { deleteSupabaseBuilds } from '../services/supabaseBuilds'
 import { deleteUserBuildsApi } from '../services/buildsApi'
 import { loadBuilds, saveBuilds } from '../lib/storage'
-import { AdminAccessCard } from '../components/profile/AdminAccessCard'
+import { AdminPanelLink } from '../components/profile/AdminPanelLink'
+import { RoleBadge } from '../components/ui/RoleBadge'
+import { getUserRole } from '../lib/adminAuth'
 
 export function ProfilePage() {
   const { user, profile, signOut } = useAuth()
@@ -19,6 +21,7 @@ export function ProfilePage() {
   if (!user) return null
 
   const planLabel = profile?.plan ?? user.plan ?? 'free'
+  const role = getUserRole(user, profile)
 
   const handleLogout = async () => {
     await signOut()
@@ -58,6 +61,12 @@ export function ProfilePage() {
             <p className="mt-1 text-white">{user.email}</p>
           </div>
           <div>
+            <p className="text-xs font-medium tracking-wider text-exist-muted uppercase">Role</p>
+            <div className="mt-2">
+              <RoleBadge role={role} size="md" />
+            </div>
+          </div>
+          <div>
             <p className="text-xs font-medium tracking-wider text-exist-muted uppercase">Plan</p>
             <p className="mt-1 capitalize text-white">{planLabel}</p>
             <Link
@@ -93,7 +102,7 @@ export function ProfilePage() {
         </div>
 
         <div className="mt-6">
-          <AdminAccessCard />
+          <AdminPanelLink />
         </div>
       </div>
     </AppLayout>

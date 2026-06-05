@@ -26,6 +26,16 @@ import {
   MOCK_WAITLIST,
 } from './adminMockData'
 
+export interface AdminDbProfile {
+  id: string
+  email: string | null
+  full_name: string | null
+  role: string
+  plan: string
+  created_at?: string
+  updated_at?: string
+}
+
 function isToday(iso: string): boolean {
   const d = new Date(iso)
   const now = new Date()
@@ -34,6 +44,55 @@ function isToday(iso: string): boolean {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate()
   )
+}
+
+interface UserBuildStats {
+  builds: number
+  sessions: number
+  joined: string
+  lastActive: string
+}
+
+function buildStatsByUserId(builds: Build[]): Map<string, UserBuildStats> {
+  const map = new Map<string, UserBuildStats>()
+  for (const b of builds) {
+    const existing = map.get(b.userId)
+    if (!existing) {
+      map.set(b.userId, {
+        builds: 1,
+        sessions: b.workspace.sessions.length,
+        joined: b.createdAt,
+        lastActive: b.updatedAt,
+      })
+      continue
+    }
+    existing.builds += 1
+    existing.sessions += b.workspace.sessions.length
+    if (b.createdAt < existing.joined) existing.joined = b.createdAt
+    if (b.updatedAt > existing.lastActive) existing.lastActive = b.updatedAt
+  }
+  return map
+}
+
+function usersFromDbProfiles(profiles: AdminDbProfile[], builds: Build[]): AdminUserRow[] {
+  const stats = buildStatsByUserId(builds)
+  return profiles.map((p) => {
+    const s = stats.get(p.id)
+    const created = p.created_at ?? new Date().toISOString()
+    const updated = p.updated_at ?? created
+    return {
+      id: p.id,
+      name: p.full_name?.trim() || p.email?.split('@')[0] || 'User',
+      email: p.email ?? '—',
+      plan: (p.plan as AdminUserRow['plan']) || 'free',
+      role: p.role === 'admin' ? 'admin' : 'user',
+      builds: s?.builds ?? 0,
+      sessions: s?.sessions ?? 0,
+      joined: s?.joined ?? created,
+      lastActive: s?.lastActive ?? updated,
+      waitlist: '—',
+    }
+  })
 }
 
 function usersFromBuilds(builds: Build[], currentUser: User | null): AdminUserRow[] {
@@ -114,38 +173,57 @@ function mergeWaitlist(stored: AdminWaitlistEntry[]): AdminWaitlistEntry[] {
   return merged.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-function mergeUsers(real: AdminUserRow[]): AdminUserRow[] {
-  const emails = new Set(real.map((u) => u.email.toLowerCase()))
+function applyUserOverrides(
+  users: AdminUserRow[],
+  dbProfiles: AdminDbProfile[],
+): AdminUserRow[] {
+  const dbRoles = Object.fromEntries(
+    dbProfiles.map((p) => [p.id, p.role === 'admin' ? 'admin' : 'user'] as const),
+  ) as Record<string, 'admin' | 'user'>
+
   const waitlist = mergeWaitlist(loadWaitlistEntries())
   const waitlistByEmail = new Map<string, string>()
   const planOverrides = loadUserPlanOverrides()
   const roleOverrides = loadUserRoleOverrides()
   const disabledIds = new Set(loadDisabledUserIds())
+
   for (const w of waitlist) {
     const label = w.plan === 'builder' ? 'Builder' : 'Studio'
     waitlistByEmail.set(w.email.toLowerCase(), label)
   }
 
-  const enriched = real.map((u) => ({
-    ...u,
-    plan: (planOverrides[u.id] as AdminUserRow['plan']) ?? u.plan,
-    role: roleOverrides[u.id] ?? u.role ?? 'user',
-    waitlist: waitlistByEmail.get(u.email.toLowerCase()) ?? u.waitlist,
-    disabled: disabledIds.has(u.id),
-  }))
+  const byId = new Map(users.map((u) => [u.id, u]))
 
-  for (const m of MOCK_USERS) {
-    if (!emails.has(m.email.toLowerCase())) {
-      enriched.push({
-        ...m,
-        plan: (planOverrides[m.id] as AdminUserRow['plan']) ?? m.plan,
-        role: roleOverrides[m.id] ?? m.role ?? 'user',
-        disabled: disabledIds.has(m.id),
+  for (const mock of MOCK_USERS) {
+    const existing = byId.get(mock.id)
+    if (existing) {
+      byId.set(mock.id, {
+        ...existing,
+        name: mock.name,
+        email: mock.email,
+        plan: mock.plan,
+        builds: Math.max(existing.builds, mock.builds),
+        sessions: Math.max(existing.sessions, mock.sessions),
+        waitlist: mock.waitlist,
       })
+      continue
     }
+    if (dbProfiles.length > 0) continue
+    const emailTaken = [...byId.values()].some(
+      (u) => u.email.toLowerCase() === mock.email.toLowerCase(),
+    )
+    if (!emailTaken) byId.set(mock.id, { ...mock })
   }
 
-  return enriched.sort((a, b) => b.lastActive.localeCompare(a.lastActive))
+  return [...byId.values()]
+    .map((u) => ({
+      ...u,
+      plan: (planOverrides[u.id] as AdminUserRow['plan']) ?? u.plan,
+      role: roleOverrides[u.id] ?? dbRoles[u.id] ?? u.role ?? 'user',
+      waitlist: waitlistByEmail.get(u.email.toLowerCase()) ?? u.waitlist,
+      disabled: disabledIds.has(u.id),
+    }))
+    .sort((a, b) => b.lastActive.localeCompare(a.lastActive))
 }
 
 function mergeActivity(stored: AdminActivityEvent[]): AdminActivityEvent[] {
@@ -175,12 +253,17 @@ export interface AdminDataSnapshot {
   metrics: AdminMetrics
 }
 
-export function getAdminDataSnapshot(): AdminDataSnapshot {
+export function getAdminDataSnapshot(dbProfiles: AdminDbProfile[] = []): AdminDataSnapshot {
   const realBuilds = loadBuilds()
-  const builds = realBuilds.length > 0 ? realBuilds : MOCK_BUILDS
-  const currentUser = loadUser()
-  const realUsers = usersFromBuilds(builds, currentUser)
-  const users = mergeUsers(realUsers)
+  const hasDbUsers = dbProfiles.length > 0
+  const useMockBuilds = realBuilds.length === 0 && !hasDbUsers
+  const builds = realBuilds.length > 0 ? realBuilds : useMockBuilds ? MOCK_BUILDS : realBuilds
+
+  const baseUsers = hasDbUsers
+    ? usersFromDbProfiles(dbProfiles, builds)
+    : usersFromBuilds(builds, loadUser())
+
+  const users = applyUserOverrides(baseUsers, dbProfiles)
   const waitlist = mergeWaitlist(loadWaitlistEntries())
   const feedback = mergeFeedback(loadAdminFeedback(), feedbackFromBuilds(builds, users))
   const activity = mergeActivity(loadActivityLog())

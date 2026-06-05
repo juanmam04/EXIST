@@ -1,8 +1,10 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { useAdmin } from '../../context/AdminContext'
+import { getUserRole } from '../../lib/adminAuth'
 import { Logo } from '../brand/Logo'
 import { Button } from '../ui/Button'
+import { RoleBadge } from '../ui/RoleBadge'
 
 const NAV: { to: string; label: string; end?: boolean }[] = [
   { to: '/admin', label: 'Dashboard', end: true },
@@ -85,7 +87,10 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 {initials}
               </div>
               <div className="text-right">
-                <p className="text-xs font-medium text-white">{adminUser.name}</p>
+                <div className="flex items-center justify-end gap-2">
+                  <p className="text-xs font-medium text-white">{adminUser.name}</p>
+                  <RoleBadge role={getUserRole(adminUser)} />
+                </div>
                 <p className="text-[11px] text-exist-muted">{adminUser.email}</p>
               </div>
             </div>
