@@ -1,0 +1,110 @@
+import { useState } from 'react'
+import { DEFAULT_IDEA } from '../../constants/defaultIdea'
+
+interface IdeaConsoleProps {
+  onSubmit: (idea: string) => void
+  isLoading?: boolean
+  error?: string | null
+  placeholder?: string
+  hintText?: string
+  inputLabel?: string
+  id?: string
+  useDefaultIfEmpty?: boolean
+  requireNonEmpty?: boolean
+}
+
+export function IdeaConsole({
+  onSubmit,
+  isLoading = false,
+  error,
+  placeholder = 'I want to build…',
+  hintText = 'Start with a messy idea.',
+  inputLabel = 'Input',
+  id = 'idea-console',
+  useDefaultIfEmpty = true,
+  requireNonEmpty = false,
+}: IdeaConsoleProps) {
+  const [idea, setIdea] = useState('')
+
+  const handleSubmit = () => {
+    const value = idea.trim()
+    if (requireNonEmpty && !value) return
+    onSubmit(value || (useDefaultIfEmpty ? DEFAULT_IDEA : ''))
+  }
+
+  const canSubmit = !isLoading && (!requireNonEmpty || idea.trim().length > 0)
+
+  return (
+    <div className="w-full">
+      <div className="landing-input-shell group rounded-2xl border border-white/[0.1] bg-[#0c0c0f] shadow-[0_0_0_1px_rgba(255,255,255,0.02)_inset,0_8px_40px_rgba(0,0,0,0.35)] transition-[border-color,box-shadow] duration-300 focus-within:border-exist-accent/35 focus-within:shadow-[0_0_48px_rgba(10,132,255,0.08),0_8px_40px_rgba(0,0,0,0.35),inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+        <div className="border-b border-white/[0.05] px-5 py-3 sm:px-6">
+          <label htmlFor={id} className="text-xs font-medium tracking-wide text-zinc-500">
+            {inputLabel}
+          </label>
+        </div>
+
+        <div className="p-5 sm:p-6">
+          <p className="mb-3.5 text-base font-medium text-zinc-300 sm:text-[15px]">{hintText}</p>
+
+          <textarea
+            id={id}
+            value={idea}
+            onChange={(e) => setIdea(e.target.value)}
+            placeholder={placeholder}
+            rows={6}
+            disabled={isLoading}
+            className="min-h-[140px] w-full resize-none bg-transparent text-base leading-relaxed text-exist-text placeholder:text-zinc-600 focus:outline-none disabled:opacity-50 sm:min-h-[156px]"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                if (canSubmit) handleSubmit()
+              }
+            }}
+          />
+        </div>
+
+        <div className="flex items-center justify-end gap-3 border-t border-white/[0.06] px-5 py-3.5 sm:px-6">
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!canSubmit}
+            className="group inline-flex items-center gap-1.5 rounded-lg border border-exist-accent/40 bg-exist-accent/10 px-4 py-3 text-base font-medium text-white transition-all duration-200 hover:border-exist-accent/60 hover:bg-exist-accent/20 disabled:cursor-not-allowed disabled:opacity-50 sm:py-2.5 sm:text-sm"
+          >
+            {isLoading ? (
+              <>
+                <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                Generating…
+              </>
+            ) : (
+              <>
+                Make it exist
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 14 14"
+                  fill="none"
+                  aria-hidden="true"
+                  className="text-exist-accent transition-transform duration-200 group-hover:translate-x-0.5"
+                >
+                  <path
+                    d="M2.5 7h7M6.5 4.5 9 7l-2.5 2.5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <p className="mt-3 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-left text-sm text-red-400">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
