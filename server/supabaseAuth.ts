@@ -1,4 +1,3 @@
-import type { Request } from 'express'
 import { createClient } from '@supabase/supabase-js'
 
 const supabaseUrl = process.env.VITE_SUPABASE_URL ?? process.env.SUPABASE_URL ?? ''
@@ -20,11 +19,14 @@ export function isSupabaseAuthConfigured(): boolean {
   return Boolean(getSupabaseAdmin())
 }
 
-export async function getUserFromBearer(req: Request) {
+export async function getUserFromBearer(req: {
+  headers: { authorization?: string | string[] }
+}) {
   const supabase = getSupabaseAdmin()
   if (!supabase) return null
 
-  const header = req.headers.authorization
+  const raw = req.headers.authorization
+  const header = Array.isArray(raw) ? raw[0] : raw
   if (!header?.startsWith('Bearer ')) return null
 
   const token = header.slice(7).trim()
