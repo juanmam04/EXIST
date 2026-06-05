@@ -1,5 +1,6 @@
 import type { Build } from '../types/build'
 import type { User } from '../types/user'
+import { apiUrl } from '../lib/api'
 
 function headers(userId: string) {
   return {
@@ -10,7 +11,7 @@ function headers(userId: string) {
 
 export async function checkApiDb(): Promise<boolean> {
   try {
-    const res = await fetch('/api/health')
+    const res = await fetch(apiUrl('/api/health'))
     const data = await res.json()
     return Boolean(data.db)
   } catch {
@@ -19,7 +20,7 @@ export async function checkApiDb(): Promise<boolean> {
 }
 
 export async function syncUser(user: User): Promise<void> {
-  const res = await fetch('/api/users/sync', {
+  const res = await fetch(apiUrl('/api/users/sync'), {
     method: 'POST',
     headers: headers(user.id),
     body: JSON.stringify(user),
@@ -31,7 +32,7 @@ export async function syncUser(user: User): Promise<void> {
 }
 
 export async function fetchBuilds(userId: string): Promise<Build[]> {
-  const res = await fetch('/api/builds', { headers: headers(userId) })
+  const res = await fetch(apiUrl('/api/builds'), { headers: headers(userId) })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     throw new Error(data.error ?? 'Failed to load builds')
@@ -40,7 +41,7 @@ export async function fetchBuilds(userId: string): Promise<Build[]> {
 }
 
 export async function createBuildApi(userId: string, build: Build): Promise<Build> {
-  const res = await fetch('/api/builds', {
+  const res = await fetch(apiUrl('/api/builds'), {
     method: 'POST',
     headers: headers(userId),
     body: JSON.stringify(build),
@@ -53,7 +54,7 @@ export async function createBuildApi(userId: string, build: Build): Promise<Buil
 }
 
 export async function updateBuildApi(userId: string, build: Build): Promise<Build> {
-  const res = await fetch(`/api/builds/${build.id}`, {
+  const res = await fetch(apiUrl(`/api/builds/${build.id}`), {
     method: 'PUT',
     headers: headers(userId),
     body: JSON.stringify(build),
@@ -66,7 +67,7 @@ export async function updateBuildApi(userId: string, build: Build): Promise<Buil
 }
 
 export async function deleteUserBuildsApi(userId: string): Promise<void> {
-  const res = await fetch('/api/builds', {
+  const res = await fetch(apiUrl('/api/builds'), {
     method: 'DELETE',
     headers: headers(userId),
   })
@@ -77,7 +78,7 @@ export async function deleteUserBuildsApi(userId: string): Promise<void> {
 }
 
 export async function resetDatabaseApi(): Promise<void> {
-  const res = await fetch('/api/admin/reset-db', { method: 'POST' })
+  const res = await fetch(apiUrl('/api/admin/reset-db'), { method: 'POST' })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
     throw new Error(data.error ?? 'Failed to reset database')

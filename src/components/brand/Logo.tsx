@@ -8,7 +8,7 @@ interface LogoProps {
 
 export function Logo({ to = '/', size = 'header' }: LogoProps) {
   return (
-    <Link to={to} className="inline-flex shrink-0 items-center">
+    <Link to={to} className="exist-logo-link">
       <Wordmark size={size} />
     </Link>
   )

@@ -7,105 +7,183 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { useNavigate } from 'react-router-dom'
+import type { Session } from '@supabase/supabase-js'
 import type { User } from '../types/user'
-import { clearUser, loadUser, saveUser } from '../lib/storage'
-import { getStableUserId, registerUserEmail } from '../lib/mergeBuilds'
-import { syncUser, checkApiDb } from '../services/buildsApi'
+import type { Profile } from '../types/profile'
+import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { authErrorMessage, resolveUser } from '../lib/authUtils'
+import { fetchProfile } from '../services/supabaseProfiles'
+import { clearUser } from '../lib/storage'
 
 type AuthMode = 'signin' | 'signup'
 
 interface AuthContextValue {
   user: User | null
+  profile: Profile | null
+  session: Session | null
+  loading: boolean
   isAuthenticated: boolean
-  signIn: (email: string, name?: string) => void
-  signUp: (email: string, name: string) => void
-  signOut: () => void
+  signInWithGoogle: () => Promise<void>
+  signInWithGitHub: () => Promise<void>
+  signInWithEmail: (email: string, password: string) => Promise<void>
+  signUpWithEmail: (email: string, password: string, fullName: string) => Promise<void>
+  signOut: () => Promise<void>
+  refreshProfile: () => Promise<void>
+  /** @deprecated Use /signin or /signup routes */
+  openAuth: (mode?: AuthMode) => void
   authModalOpen: boolean
   authModalMode: AuthMode
-  openAuth: (mode?: AuthMode) => void
   closeAuth: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-function persistUser(user: User, syncRemote = true) {
-  saveUser(user)
-  if (syncRemote) {
-    checkApiDb().then((enabled) => {
-      if (enabled) void syncUser(user).catch(() => {})
-    })
-  }
-}
-
-function createUser(email: string, name: string): User {
-  const normalized = email.trim().toLowerCase()
-  const id = getStableUserId(normalized)
-  const user: User = {
-    id,
-    name: name.trim() || normalized.split('@')[0],
-    email: normalized,
-    createdAt: new Date().toISOString(),
-  }
-  registerUserEmail(normalized, id)
-  return user
-}
+const AUTH_CALLBACK = `${window.location.origin}/auth/callback`
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(() => loadUser())
-  const [authModalOpen, setAuthModalOpen] = useState(false)
-  const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin')
+  const navigate = useNavigate()
+  const [session, setSession] = useState<Session | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  const user = useMemo(() => resolveUser(profile, session), [profile, session])
+
+  const loadProfile = useCallback(async (userId: string) => {
+    const p = await fetchProfile(userId)
+    setProfile(p)
+    return p
+  }, [])
+
+  const refreshProfile = useCallback(async () => {
+    if (!session?.user.id) return
+    await loadProfile(session.user.id)
+  }, [session?.user.id, loadProfile])
 
   useEffect(() => {
-    if (user) registerUserEmail(user.email, user.id)
-  }, [user])
+    if (!isSupabaseConfigured()) {
+      setLoading(false)
+      return
+    }
 
-  const signIn = useCallback((email: string, name?: string) => {
-    const normalized = email.trim().toLowerCase()
-    const existing = loadUser()
-    const next =
-      existing?.email === normalized
-        ? existing
-        : createUser(email, name ?? email.split('@')[0])
-    registerUserEmail(next.email, next.id)
-    persistUser(next)
-    setUser(next)
-    setAuthModalOpen(false)
+    let mounted = true
+
+    supabase.auth.getSession().then(({ data: { session: initial } }) => {
+      if (!mounted) return
+      setSession(initial)
+      if (initial?.user.id) {
+        void loadProfile(initial.user.id).finally(() => {
+          if (mounted) setLoading(false)
+        })
+      } else {
+        setLoading(false)
+      }
+    })
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession)
+      if (nextSession?.user.id) {
+        void loadProfile(nextSession.user.id)
+      } else {
+        setProfile(null)
+      }
+    })
+
+    return () => {
+      mounted = false
+      subscription.unsubscribe()
+    }
+  }, [loadProfile])
+
+  const signInWithOAuth = useCallback(async (provider: 'google' | 'github') => {
+    if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.')
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: AUTH_CALLBACK },
+    })
+    if (error) throw error
   }, [])
 
-  const signUp = useCallback((email: string, name: string) => {
-    const next = createUser(email, name)
-    persistUser(next)
-    setUser(next)
-    setAuthModalOpen(false)
+  const signInWithGoogle = useCallback(() => signInWithOAuth('google'), [signInWithOAuth])
+  const signInWithGitHub = useCallback(() => signInWithOAuth('github'), [signInWithOAuth])
+
+  const signInWithEmail = useCallback(async (email: string, password: string) => {
+    if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.')
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim().toLowerCase(),
+      password,
+    })
+    if (error) throw error
   }, [])
 
-  const signOut = useCallback(() => {
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string, fullName: string) => {
+      if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.')
+      const { error } = await supabase.auth.signUp({
+        email: email.trim().toLowerCase(),
+        password,
+        options: {
+          data: { full_name: fullName.trim() },
+          emailRedirectTo: AUTH_CALLBACK,
+        },
+      })
+      if (error) throw error
+    },
+    [],
+  )
+
+  const signOut = useCallback(async () => {
     clearUser()
-    setUser(null)
+    setProfile(null)
+    setSession(null)
+    if (isSupabaseConfigured()) {
+      await supabase.auth.signOut()
+    }
   }, [])
 
-  const openAuth = useCallback((mode: AuthMode = 'signin') => {
-    setAuthModalMode(mode)
-    setAuthModalOpen(true)
-  }, [])
+  const openAuth = useCallback(
+    (mode: AuthMode = 'signin') => {
+      navigate(mode === 'signup' ? '/signup' : '/signin')
+    },
+    [navigate],
+  )
 
-  const closeAuth = useCallback(() => {
-    setAuthModalOpen(false)
-  }, [])
+  const closeAuth = useCallback(() => {}, [])
 
   const value = useMemo(
     () => ({
       user,
-      isAuthenticated: Boolean(user),
-      signIn,
-      signUp,
+      profile,
+      session,
+      loading,
+      isAuthenticated: Boolean(session && user),
+      signInWithGoogle,
+      signInWithGitHub,
+      signInWithEmail,
+      signUpWithEmail,
       signOut,
-      authModalOpen,
-      authModalMode,
+      refreshProfile,
       openAuth,
+      authModalOpen: false,
+      authModalMode: 'signin' as AuthMode,
       closeAuth,
     }),
-    [user, signIn, signUp, signOut, authModalOpen, authModalMode, openAuth, closeAuth],
+    [
+      user,
+      profile,
+      session,
+      loading,
+      signInWithGoogle,
+      signInWithGitHub,
+      signInWithEmail,
+      signUpWithEmail,
+      signOut,
+      refreshProfile,
+      openAuth,
+      closeAuth,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
@@ -116,3 +194,5 @@ export function useAuth() {
   if (!context) throw new Error('useAuth must be used within AuthProvider')
   return context
 }
+
+export { authErrorMessage }

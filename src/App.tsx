@@ -9,7 +9,18 @@ import { MyBuildsPage } from './pages/MyBuildsPage'
 import { NewBuildPage } from './pages/NewBuildPage'
 import { BuildWorkspacePage } from './pages/BuildWorkspacePage'
 import { ProfilePage } from './pages/ProfilePage'
+import { PlansPage } from './pages/PlansPage'
+import { SignInPage } from './pages/SignInPage'
+import { SignUpPage } from './pages/SignUpPage'
+import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { LegacyProjectRedirect } from './components/routing/LegacyProjectRedirect'
+import { AdminRoute } from './components/admin/AdminRoute'
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage'
+import { AdminUsersPage } from './pages/admin/AdminUsersPage'
+import { AdminBuildsPage } from './pages/admin/AdminBuildsPage'
+import { AdminWaitlistPage } from './pages/admin/AdminWaitlistPage'
+import { AdminFeedbackPage } from './pages/admin/AdminFeedbackPage'
+import { AdminPlansLimitsPage } from './pages/admin/AdminPlansLimitsPage'
 
 function App() {
   return (
@@ -20,6 +31,20 @@ function App() {
           <Route path="/preview" element={<PreviewPage />} />
           <Route path="/examples" element={<ExamplesPage />} />
           <Route path="/manifesto" element={<ManifestoPage />} />
+          <Route path="/plans" element={<PlansPage />} />
+          <Route path="/pricing" element={<Navigate to="/plans" replace />} />
+          <Route path="/signin" element={<SignInPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+          <Route path="/admin" element={<AdminRoute />}>
+            <Route index element={<AdminDashboardPage />} />
+            <Route path="users" element={<AdminUsersPage />} />
+            <Route path="builds" element={<AdminBuildsPage />} />
+            <Route path="waitlist" element={<AdminWaitlistPage />} />
+            <Route path="feedback" element={<AdminFeedbackPage />} />
+            <Route path="plans" element={<AdminPlansLimitsPage />} />
+          </Route>
 
           <Route
             path="/app/builds"

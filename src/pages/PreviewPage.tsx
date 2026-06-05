@@ -12,7 +12,7 @@ import type { ExecutionSystem } from '../types/executionSystem'
 
 export function PreviewPage() {
   const navigate = useNavigate()
-  const { isAuthenticated, openAuth } = useAuth()
+  const { isAuthenticated } = useAuth()
   const { saveBuild, openUpgradeModal } = useBuilds()
   const [data, setData] = useState<ExecutionSystem | null>(() => loadPreview())
   const [saveModalOpen, setSaveModalOpen] = useState(false)
@@ -50,6 +50,11 @@ export function PreviewPage() {
     setTimeout(() => setCopied(false), 2000)
   }
 
+  const goToAuth = (path: '/signin' | '/signup') => {
+    setSaveModalOpen(false)
+    navigate(path, { state: { from: '/preview' } })
+  }
+
   return (
     <PublicLayout>
       <div className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
@@ -77,14 +82,8 @@ export function PreviewPage() {
       <SavePromptModal
         open={saveModalOpen}
         onClose={() => setSaveModalOpen(false)}
-        onSignIn={() => {
-          setSaveModalOpen(false)
-          openAuth('signin')
-        }}
-        onCreateAccount={() => {
-          setSaveModalOpen(false)
-          openAuth('signup')
-        }}
+        onSignIn={() => goToAuth('/signin')}
+        onCreateAccount={() => goToAuth('/signup')}
       />
     </PublicLayout>
   )

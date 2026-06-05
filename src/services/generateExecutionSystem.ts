@@ -1,4 +1,5 @@
 import type { ExecutionSystem } from '../types/executionSystem'
+import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
 
 export class GenerationError extends Error {
   constructor(message: string) {
@@ -11,26 +12,20 @@ export async function generateExecutionSystem(idea: string): Promise<ExecutionSy
   let response: Response
 
   try {
-    response = await fetch('/api/generate', {
+    response = await fetch(apiUrl('/api/generate'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idea }),
     })
   } catch {
-    throw new GenerationError(
-      'Could not reach the API. Run npm run dev (frontend + API) and open http://localhost:5173',
-    )
+    throw new GenerationError(apiNetworkErrorMessage())
   }
 
   let data: { error?: string }
   try {
     data = await response.json()
   } catch {
-    throw new GenerationError(
-      response.ok
-        ? 'Invalid response from server.'
-        : 'API unavailable. Run npm run dev and use http://localhost:5173 (not an old port).',
-    )
+    throw new GenerationError(response.ok ? 'Invalid response from server.' : apiBadResponseMessage())
   }
 
   if (!response.ok) {

@@ -7,19 +7,28 @@ import { BrandStatement, OutputPills, TransformLabel } from '../components/landi
 import { useGeneration } from '../context/GenerationContext'
 import { useAuth } from '../context/AuthContext'
 import { useBuilds } from '../context/BuildsContext'
+import { trackFreeLimitHit } from '../lib/adminStorage'
 import { generateExecutionSystem, GenerationError } from '../services/generateExecutionSystem'
+import { apiNetworkErrorMessage } from '../lib/api'
 import { savePreview } from '../lib/storage'
 
 export function LandingPage() {
   const navigate = useNavigate()
-  const { startGenerating, stopGenerating } = useGeneration()
-  const { isAuthenticated } = useAuth()
-  const { saveBuild, openUpgradeModal } = useBuilds()
+  const { isGenerating, startGenerating, stopGenerating } = useGeneration()
+  const { isAuthenticated, user } = useAuth()
+  const { saveBuild, openUpgradeModal, canCreateNewBuild } = useBuilds()
   const [error, setError] = useState<string | null>(null)
 
   const handleSubmit = async (idea: string) => {
-    startGenerating(idea)
     setError(null)
+
+    if (isAuthenticated && !canCreateNewBuild) {
+      trackFreeLimitHit(user?.email)
+      openUpgradeModal()
+      return
+    }
+
+    startGenerating(idea)
     try {
       const system = await generateExecutionSystem(idea)
 
@@ -35,7 +44,7 @@ export function LandingPage() {
       const message =
         err instanceof GenerationError
           ? err.message
-          : 'Could not reach the server. Run npm run dev to start both frontend and API.'
+          : apiNetworkErrorMessage()
       setError(message)
     } finally {
       stopGenerating()
@@ -44,7 +53,7 @@ export function LandingPage() {
 
   return (
     <PublicLayout>
-      <div className="exist-landing-bg relative min-h-[calc(100vh-4.5rem)] sm:min-h-[calc(100vh-4.25rem)]">
+      <div className="exist-landing-bg relative min-h-[calc(100vh-var(--exist-navbar-h))]">
         <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pb-24 sm:pt-12">
           <div className="mb-7 text-center sm:mb-8">
             <p className="mb-3 text-xs font-medium tracking-[0.22em] text-exist-muted uppercase sm:text-[11px] sm:tracking-[0.28em]">
@@ -71,7 +80,7 @@ export function LandingPage() {
             <div className="rounded-[1.25rem] border border-white/[0.04] bg-white/[0.015] p-3 sm:p-4 lg:p-5">
               <div className="grid items-start gap-5 lg:grid-cols-2 lg:gap-6 xl:gap-7">
                 <div className="lg:sticky lg:top-[4.5rem]">
-                  <LandingIdeaBlock onSubmit={handleSubmit} isLoading={false} error={error} />
+                  <LandingIdeaBlock onSubmit={handleSubmit} isLoading={isGenerating} error={error} />
                 </div>
 
                 <div className="space-y-4 lg:space-y-5">

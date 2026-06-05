@@ -12,10 +12,13 @@
     "start": "tsx server/index.ts",
     "lint": "eslint .",
     "preview": "vite preview",
-    "db:reset": "tsx scripts/db-reset.ts"
+    "db:reset": "tsx scripts/db-reset.ts",
+    "db:profiles": "tsx scripts/apply-profiles.ts",
+    "grant-admin": "tsx scripts/grant-admin.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
+    "@supabase/supabase-js": "^2.107.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",

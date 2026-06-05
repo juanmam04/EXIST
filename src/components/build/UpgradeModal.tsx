@@ -1,5 +1,12 @@
+import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
+import {
+  isBuilderWaitlistJoined,
+  joinBuilderWaitlist,
+} from '../../lib/planStorage'
+import { trackUpgradeModalClick, trackUpgradeModalView } from '../../lib/adminStorage'
 
 interface UpgradeModalProps {
   open: boolean
@@ -7,12 +14,24 @@ interface UpgradeModalProps {
 }
 
 export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
+  const alreadyJoined = isBuilderWaitlistJoined()
+
+  useEffect(() => {
+    if (open) trackUpgradeModalView()
+  }, [open])
+
+  const handleJoinWaitlist = () => {
+    joinBuilderWaitlist('upgrade_modal')
+    trackUpgradeModalClick()
+    onClose()
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="Upgrade to Builder">
+    <Modal open={open} onClose={onClose} title="Keep your Build moving">
       <div className="space-y-5">
         <p className="text-sm leading-relaxed text-exist-muted">
-          Free includes one Build snapshot and one session. Builder unlocks the full execution
-          workspace.
+          You&apos;ve hit the Free limit. Builder unlocks the full execution workspace — sessions,
+          Ask EXIST, scope control, launch mode, and more — for one active Build.
         </p>
 
         <div className="space-y-3 rounded-xl border border-exist-border bg-exist-bg p-4 text-sm">
@@ -24,19 +43,34 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
             </ul>
           </div>
           <div className="border-t border-exist-border pt-3">
-            <p className="font-medium text-exist-accent">Builder</p>
+            <p className="font-medium text-exist-accent">Builder · $12/mo</p>
             <ul className="mt-1 space-y-0.5 text-exist-muted">
               <li>· 1 active Build</li>
-              <li>· Unlimited sessions</li>
+              <li>· Unlimited sessions · Ask EXIST</li>
               <li>· Decision memory · Scope control</li>
-              <li>· Launch mode · Feedback-to-tasks</li>
+              <li>· Launch mode · Feedback → tasks</li>
             </ul>
           </div>
         </div>
 
-        <Button className="w-full" size="lg" onClick={onClose}>
-          Got it
-        </Button>
+        {alreadyJoined ? (
+          <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-4 py-3 text-center text-sm text-emerald-400">
+            You&apos;re on the Builder waitlist. We&apos;ll notify you when payments open.
+          </p>
+        ) : (
+          <Button className="w-full" size="lg" onClick={handleJoinWaitlist}>
+            Join Builder waitlist
+          </Button>
+        )}
+
+        <Link
+          to="/plans"
+          onClick={onClose}
+          className="block text-center text-sm text-exist-accent transition-colors hover:text-exist-accent-hover"
+        >
+          View plans →
+        </Link>
+
         <p className="text-center text-[11px] text-zinc-600">Payments coming soon.</p>
       </div>
     </Modal>

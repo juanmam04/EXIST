@@ -1,6 +1,9 @@
 import 'dotenv/config'
 import express from 'express'
 import cors from 'cors'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { generateWithAI } from './generate.js'
 import { generateNameOptions } from './generateName.js'
 import { checkDbConnection, isDbConfigured } from './db.js'
@@ -13,14 +16,38 @@ import {
   upsertUser,
 } from './buildsRepository.js'
 import { requireUserId, type AuthedRequest } from './authMiddleware.js'
+import {
+  getUserFromBearer,
+  isBootstrapEmail,
+  isSupabaseAuthConfigured,
+} from './supabaseAuth.js'
+import {
+  countAdmins,
+  getProfileById,
+  promoteProfileToAdmin,
+  setProfileRole,
+} from './adminRepository.js'
 import type { Build } from '../src/types/build.js'
 import type { User } from '../src/types/user.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
 const MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6'
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const distPath = path.join(__dirname, '../dist')
 
-app.use(cors())
+const clientOrigins = process.env.CLIENT_URL?.split(',').map((o) => o.trim()).filter(Boolean)
+
+app.use(
+  cors(
+    clientOrigins?.length
+      ? {
+          origin: clientOrigins,
+          credentials: true,
+        }
+      : undefined,
+  ),
+)
 app.use(express.json({ limit: '512kb' }))
 
 function dbUnavailable(res: express.Response) {
@@ -199,6 +226,93 @@ app.delete('/api/builds', requireUserId, async (req, res) => {
   }
 })
 
+app.post('/api/admin/promote-me', async (req, res) => {
+  if (!isDbConfigured()) {
+    dbUnavailable(res)
+    return
+  }
+  if (!isSupabaseAuthConfigured()) {
+    res.status(503).json({ error: 'Supabase auth is not configured on the server.' })
+    return
+  }
+
+  const authUser = await getUserFromBearer(req)
+  if (!authUser?.email) {
+    res.status(401).json({ error: 'Sign in required.' })
+    return
+  }
+
+  const email = authUser.email.toLowerCase()
+  const secret = process.env.ADMIN_SECRET
+  const bodySecret = typeof req.body?.secret === 'string' ? req.body.secret : ''
+  const secretOk = Boolean(secret && bodySecret && bodySecret === secret)
+
+  let allowed = secretOk
+  if (!allowed && isBootstrapEmail(email)) allowed = true
+  if (!allowed) {
+    const admins = await countAdmins()
+    if (admins === 0) allowed = true
+  }
+
+  if (!allowed) {
+    res.status(403).json({
+      error:
+        'Not allowed. Use ADMIN_SECRET, add your email to ADMIN_BOOTSTRAP_EMAILS, or become the first admin.',
+    })
+    return
+  }
+
+  try {
+    const fullName =
+      (authUser.user_metadata?.full_name as string | undefined) ??
+      (authUser.user_metadata?.name as string | undefined)
+    const profile = await promoteProfileToAdmin(authUser.id, email, fullName)
+    res.json({ ok: true, role: profile.role, email: profile.email })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to promote user.'
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/admin/set-user-role', async (req, res) => {
+  if (!isDbConfigured()) {
+    dbUnavailable(res)
+    return
+  }
+  if (!isSupabaseAuthConfigured()) {
+    res.status(503).json({ error: 'Supabase auth is not configured on the server.' })
+    return
+  }
+
+  const authUser = await getUserFromBearer(req)
+  if (!authUser) {
+    res.status(401).json({ error: 'Sign in required.' })
+    return
+  }
+
+  const callerProfile = await getProfileById(authUser.id)
+  if (callerProfile?.role !== 'admin') {
+    res.status(403).json({ error: 'Admin access required.' })
+    return
+  }
+
+  const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : ''
+  const role = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'user' ? 'user' : null
+
+  if (!userId || !role) {
+    res.status(400).json({ error: 'userId and role (admin|user) are required.' })
+    return
+  }
+
+  try {
+    const updated = await setProfileRole(userId, role)
+    res.json({ ok: true, role: updated.role, userId: updated.id })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update role.'
+    res.status(500).json({ error: message })
+  }
+})
+
 app.post('/api/admin/reset-db', async (req, res) => {
   if (!isDbConfigured()) {
     dbUnavailable(res)
@@ -220,8 +334,27 @@ app.post('/api/admin/reset-db', async (req, res) => {
   }
 })
 
+if (fs.existsSync(distPath)) {
+  app.use(express.static(distPath, { index: false, maxAge: '1h' }))
+
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) {
+      next()
+      return
+    }
+    res.sendFile(path.join(distPath, 'index.html'), (err) => {
+      if (err) next(err)
+    })
+  })
+}
+
 app.listen(PORT, async () => {
-  console.log(`EXIST API running on http://localhost:${PORT}`)
+  console.log(`EXIST server running on http://localhost:${PORT}`)
+  if (fs.existsSync(distPath)) {
+    console.log('✓ Serving frontend from dist/')
+  } else {
+    console.warn('⚠ dist/ not found — run npm run build for production, or npm run dev for local UI')
+  }
   if (!process.env.ANTHROPIC_API_KEY) {
     console.warn('⚠ ANTHROPIC_API_KEY not set — generation will fail until configured.')
   }

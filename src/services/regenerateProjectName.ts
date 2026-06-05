@@ -1,3 +1,4 @@
+import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
 import { GenerationError } from './generateExecutionSystem'
 
 export interface GenerateNameOptions {
@@ -12,26 +13,20 @@ export async function regenerateProjectNames(
   let response: Response
 
   try {
-    response = await fetch('/api/generate-name', {
+    response = await fetch(apiUrl('/api/generate-name'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(options),
     })
   } catch {
-    throw new GenerationError(
-      'Could not reach the API. Run npm run dev (frontend + API) and open http://localhost:5173',
-    )
+    throw new GenerationError(apiNetworkErrorMessage())
   }
 
   let data: { error?: string; names?: string[] }
   try {
     data = await response.json()
   } catch {
-    throw new GenerationError(
-      response.ok
-        ? 'Invalid response from server.'
-        : 'API unavailable. Run npm run dev and use http://localhost:5173.',
-    )
+    throw new GenerationError(response.ok ? 'Invalid response from server.' : apiBadResponseMessage())
   }
 
   if (!response.ok) {

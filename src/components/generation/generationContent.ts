@@ -10,6 +10,7 @@ export interface GenerationCopy {
   subtitle: string
   previewLabel: string
   progressLabel: string
+  timeEstimate: string
   tips: string[]
   stages: GenerationStage[]
   holdMessage: string
@@ -32,6 +33,7 @@ const COPY: Record<'es' | 'en', GenerationCopy> = {
     subtitle: 'Convirtiendo caos en un plan que podés construir',
     previewLabel: 'Salida en vivo',
     progressLabel: 'Armando tu workspace',
+    timeEstimate: 'Suele tardar 60–90 segundos',
     holdMessage: 'Últimos detalles — ya casi…',
     tips: [
       'Una idea clara hoy vale más que diez el viernes.',
@@ -84,6 +86,7 @@ const COPY: Record<'es' | 'en', GenerationCopy> = {
     subtitle: 'Turning messy input into something you can ship',
     previewLabel: 'Live output',
     progressLabel: 'Building your workspace',
+    timeEstimate: 'Usually takes 60–90 seconds',
     holdMessage: 'Final polish — almost there…',
     tips: [
       'One clear idea today beats ten vague ones on Friday.',

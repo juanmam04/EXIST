@@ -11,6 +11,7 @@ interface IdeaConsoleProps {
   id?: string
   useDefaultIfEmpty?: boolean
   requireNonEmpty?: boolean
+  defaultValue?: string
 }
 
 export function IdeaConsole({
@@ -23,8 +24,9 @@ export function IdeaConsole({
   id = 'idea-console',
   useDefaultIfEmpty = true,
   requireNonEmpty = false,
+  defaultValue = '',
 }: IdeaConsoleProps) {
-  const [idea, setIdea] = useState('')
+  const [idea, setIdea] = useState(defaultValue)
 
   const handleSubmit = () => {
     const value = idea.trim()

@@ -12,13 +12,15 @@ import type { Build, Decision, FeedbackItem } from '../types/build'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { loadBuilds, saveBuilds } from '../lib/storage'
 import { createBuildFromSystem } from '../lib/createBuildFromSystem'
-import { canCreateBuild, canAddSession } from '../lib/planLimits'
+import { canCreateBuild, canAddSession, getUserPlan } from '../lib/planLimits'
 import { transformFeedback } from '../lib/mockFeedback'
+import { mergeRemoteBuilds } from '../lib/mergeBuilds'
+import { isSupabaseConfigured } from '../lib/supabase'
 import {
-  adoptOrphanBuilds,
-  mergeRemoteBuilds,
-  reattachOrphanedBuilds,
-} from '../lib/mergeBuilds'
+  createSupabaseBuild,
+  fetchSupabaseBuilds,
+  updateSupabaseBuild,
+} from '../services/supabaseBuilds'
 import {
   checkApiDb,
   createBuildApi,
@@ -42,36 +44,60 @@ interface BuildsContextValue {
   openUpgradeModal: () => void
   closeUpgradeModal: () => void
   dbEnabled: boolean
+  buildsLoading: boolean
 }
 
 const BuildsContext = createContext<BuildsContextValue | null>(null)
 
 export function BuildsProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const [allBuilds, setAllBuilds] = useState<Build[]>(() => loadBuilds())
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
   const [dbEnabled, setDbEnabled] = useState(false)
+  const [buildsLoading, setBuildsLoading] = useState(false)
   const dbEnabledRef = useRef(false)
+  const supabaseEnabled = isSupabaseConfigured()
+
+  const userPlan = getUserPlan(profile?.plan ?? user?.plan)
 
   useEffect(() => {
+    if (supabaseEnabled) {
+      setDbEnabled(true)
+      dbEnabledRef.current = true
+      return
+    }
     checkApiDb().then((enabled) => {
       setDbEnabled(enabled)
       dbEnabledRef.current = enabled
     })
-  }, [])
+  }, [supabaseEnabled])
 
-  const pushBuildToServer = useCallback(
+  const pushBuildToExpress = useCallback(
     async (build: Build, mode: 'create' | 'update') => {
-      if (!dbEnabledRef.current || !user) return
+      if (supabaseEnabled || !dbEnabledRef.current || !user) return
       try {
         await syncUser(user)
         if (mode === 'create') await createBuildApi(user.id, build)
         else await updateBuildApi(user.id, build)
       } catch (error) {
-        console.warn('[EXIST] Failed to sync build to database:', error)
+        console.warn('[EXIST] Failed to sync build to API:', error)
       }
     },
-    [user],
+    [user, supabaseEnabled],
+  )
+
+  const pushBuildToSupabase = useCallback(
+    async (build: Build, mode: 'create' | 'update') => {
+      if (!supabaseEnabled) return
+      try {
+        if (mode === 'create') await createSupabaseBuild(build)
+        else await updateSupabaseBuild(build)
+      } catch (error) {
+        console.warn('[EXIST] Failed to sync build to Supabase:', error)
+        throw error
+      }
+    },
+    [supabaseEnabled],
   )
 
   useEffect(() => {
@@ -80,41 +106,62 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    setAllBuilds((prev) => {
-      const loaded = prev.length ? prev : loadBuilds()
-      const adopted = adoptOrphanBuilds(loaded, user.id)
-      const reattached = reattachOrphanedBuilds(adopted, user.id, user.email)
-      saveBuilds(reattached)
-      return reattached
-    })
-
-    if (!dbEnabled) return
-
     let cancelled = false
+    setBuildsLoading(true)
 
-    fetchBuilds(user.id)
-      .then((remote) => {
-        if (cancelled) return
-        setAllBuilds((prev) => {
-          const { merged, unsyncedIds } = mergeRemoteBuilds(prev, remote, user.id)
-          saveBuilds(merged)
+    const loadRemote = async () => {
+      try {
+        if (supabaseEnabled) {
+          const remote = await fetchSupabaseBuilds(user.id)
+          if (cancelled) return
+          setAllBuilds((prev) => {
+            const localForUser = (prev.length ? prev : loadBuilds()).filter(
+              (b) => b.userId === user.id,
+            )
+            const { merged, unsyncedIds } = mergeRemoteBuilds(localForUser, remote, user.id)
+            saveBuilds(merged)
 
-          for (const buildId of unsyncedIds) {
-            const build = merged.find((b) => b.id === buildId)
-            if (build) void pushBuildToServer(build, 'create')
-          }
+            for (const buildId of unsyncedIds) {
+              const build = merged.find((b) => b.id === buildId)
+              if (build) void pushBuildToSupabase(build, 'create').catch(() => {})
+            }
 
-          return merged
-        })
-      })
-      .catch(() => {
-        if (!cancelled) setAllBuilds(loadBuilds())
-      })
+            return merged
+          })
+          return
+        }
+
+        if (dbEnabledRef.current) {
+          const remote = await fetchBuilds(user.id)
+          if (cancelled) return
+          setAllBuilds((prev) => {
+            const localForUser = (prev.length ? prev : loadBuilds()).filter(
+              (b) => b.userId === user.id,
+            )
+            const { merged, unsyncedIds } = mergeRemoteBuilds(localForUser, remote, user.id)
+            saveBuilds(merged)
+            for (const buildId of unsyncedIds) {
+              const build = merged.find((b) => b.id === buildId)
+              if (build) void pushBuildToExpress(build, 'create')
+            }
+            return merged
+          })
+        }
+      } catch {
+        if (!cancelled) {
+          setAllBuilds(loadBuilds().filter((b) => b.userId === user.id))
+        }
+      } finally {
+        if (!cancelled) setBuildsLoading(false)
+      }
+    }
+
+    void loadRemote()
 
     return () => {
       cancelled = true
     }
-  }, [user?.id, user?.email, dbEnabled, pushBuildToServer])
+  }, [user?.id, supabaseEnabled, pushBuildToSupabase, pushBuildToExpress])
 
   const builds = useMemo(
     () => (user ? allBuilds.filter((b) => b.userId === user.id) : []),
@@ -128,9 +175,13 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
 
   const syncBuild = useCallback(
     async (build: Build, mode: 'create' | 'update') => {
-      await pushBuildToServer(build, mode)
+      if (supabaseEnabled) {
+        await pushBuildToSupabase(build, mode)
+        return
+      }
+      await pushBuildToExpress(build, mode)
     },
-    [pushBuildToServer],
+    [supabaseEnabled, pushBuildToSupabase, pushBuildToExpress],
   )
 
   const updateBuild = useCallback(
@@ -142,7 +193,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
         return updated
       })
       persistLocal(next)
-      if (updated) void syncBuild(updated, 'update')
+      if (updated) void syncBuild(updated, 'update').catch(() => {})
     },
     [allBuilds, persistLocal, syncBuild],
   )
@@ -151,16 +202,16 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
     (system: ExecutionSystem): Build | null => {
       if (!user) throw new Error('Must be logged in to save builds')
       const userBuilds = allBuilds.filter((b) => b.userId === user.id)
-      if (!canCreateBuild(userBuilds)) {
+      if (!canCreateBuild(userBuilds, userPlan)) {
         setUpgradeModalOpen(true)
         return null
       }
       const build = createBuildFromSystem(system, user.id)
       persistLocal([build, ...allBuilds])
-      void syncBuild(build, 'create')
+      void syncBuild(build, 'create').catch(() => {})
       return build
     },
-    [user, allBuilds, persistLocal, syncBuild],
+    [user, allBuilds, persistLocal, syncBuild, userPlan],
   )
 
   const getBuild = useCallback((id: string) => builds.find((b) => b.id === id), [builds])
@@ -203,15 +254,18 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
     [updateBuild],
   )
 
-  const canCreateNewBuild = useMemo(() => canCreateBuild(builds), [builds])
+  const canCreateNewBuild = useMemo(
+    () => canCreateBuild(builds, userPlan),
+    [builds, userPlan],
+  )
 
   const canAddSessionToBuild = useCallback(
     (buildId: string) => {
       const build = builds.find((b) => b.id === buildId)
       if (!build) return false
-      return canAddSession(build)
+      return canAddSession(build, userPlan)
     },
-    [builds],
+    [builds, userPlan],
   )
 
   const value = useMemo(
@@ -228,7 +282,8 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       upgradeModalOpen,
       openUpgradeModal: () => setUpgradeModalOpen(true),
       closeUpgradeModal: () => setUpgradeModalOpen(false),
-      dbEnabled,
+      dbEnabled: supabaseEnabled || dbEnabled,
+      buildsLoading,
     }),
     [
       builds,
@@ -240,7 +295,9 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       canCreateNewBuild,
       canAddSessionToBuild,
       upgradeModalOpen,
+      supabaseEnabled,
       dbEnabled,
+      buildsLoading,
     ],
   )
 

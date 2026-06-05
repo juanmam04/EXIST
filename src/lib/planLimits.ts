@@ -1,20 +1,29 @@
-import type { Build, UserPlan } from '../types/build'
+import type { UserPlan } from '../types/build'
+import type { ProfilePlan } from '../types/profile'
 
 export const PLAN_LIMITS = {
   free: { maxBuilds: 1, maxSessions: 1 },
   builder: { maxBuilds: 1, maxSessions: Infinity },
+  studio: { maxBuilds: 3, maxSessions: Infinity },
 } as const
 
-export function getUserPlan(): UserPlan {
+export function getUserPlan(plan?: ProfilePlan | UserPlan): UserPlan {
+  if (plan === 'builder') return 'builder'
   return 'free'
 }
 
-export function canCreateBuild(builds: Build[], plan: UserPlan = getUserPlan()): boolean {
-  const limit = PLAN_LIMITS[plan].maxBuilds
-  const activeBuilds = builds.filter((b) => b.workspace.currentMode !== 'iterate' || true)
-  return activeBuilds.length < limit
+export function canCreateBuild(
+  builds: { workspace: { currentMode: string } }[],
+  plan: UserPlan = 'free',
+): boolean {
+  const limit = PLAN_LIMITS[plan]?.maxBuilds ?? PLAN_LIMITS.free.maxBuilds
+  return builds.length < limit
 }
 
-export function canAddSession(build: Build, plan: UserPlan = getUserPlan()): boolean {
-  return build.workspace.sessions.length < PLAN_LIMITS[plan].maxSessions
+export function canAddSession(
+  build: { workspace: { sessions: unknown[] } },
+  plan: UserPlan = 'free',
+): boolean {
+  const max = PLAN_LIMITS[plan]?.maxSessions ?? PLAN_LIMITS.free.maxSessions
+  return build.workspace.sessions.length < max
 }

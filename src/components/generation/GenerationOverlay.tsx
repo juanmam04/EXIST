@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Wordmark } from '../brand/Wordmark'
+import { createPortal } from 'react-dom'
 import {
   getGenerationCopy,
   PROGRESS_CAP,
@@ -88,8 +88,11 @@ export function GenerationOverlay({ open, idea }: GenerationOverlayProps) {
       setElapsed(0)
       setTipIndex(0)
       setLineCount(0)
+      document.body.classList.remove('gen-overlay-open')
       return
     }
+
+    document.body.classList.add('gen-overlay-open')
 
     const start = Date.now()
     const tick = window.setInterval(() => setElapsed(Date.now() - start), 120)
@@ -100,6 +103,7 @@ export function GenerationOverlay({ open, idea }: GenerationOverlayProps) {
     return () => {
       window.clearInterval(tick)
       window.clearInterval(tipTimer)
+      document.body.classList.remove('gen-overlay-open')
     }
   }, [open, copy.tips.length])
 
@@ -129,28 +133,20 @@ export function GenerationOverlay({ open, idea }: GenerationOverlayProps) {
 
   const seconds = Math.floor(elapsed / 1000)
 
-  return (
-    <div
-      className="exist-landing-bg gen-overlay fixed inset-0 z-[200] overflow-y-auto"
-      role="status"
-      aria-live="polite"
-      aria-label={copy.title}
-    >
-      <div className="relative flex min-h-full items-center justify-center px-4 py-10 sm:px-6">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(10,132,255,0.08)_0%,transparent_55%)]" />
+  return createPortal(
+    <div className="gen-overlay" role="status" aria-live="polite" aria-label={copy.title}>
+      <div className="gen-overlay-grid" aria-hidden="true" />
+      <div className="gen-overlay-glow" aria-hidden="true" />
 
-        <div className="relative w-full max-w-xl">
-          <div className="mb-8 flex justify-center">
-            <Wordmark size="sm" />
-          </div>
-
+      <div className="gen-overlay-inner">
+        <div className="w-full max-w-xl">
           {preview && (
-            <p className="mb-8 text-center text-sm leading-relaxed text-zinc-500">
+            <p className="mb-5 text-center text-sm leading-relaxed text-zinc-500 sm:mb-7">
               &ldquo;{preview}&rdquo;
             </p>
           )}
 
-          <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0a0a0c]/90 shadow-[0_24px_80px_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+          <div className="overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0a0a0c]/95 shadow-[0_24px_80px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.05)]">
             <div className="border-b border-white/[0.06] px-5 py-4 sm:px-6">
               <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-exist-accent">
                 {copy.title}
@@ -183,7 +179,7 @@ export function GenerationOverlay({ open, idea }: GenerationOverlayProps) {
                 </p>
               </div>
 
-              <div className="mb-6 rounded-xl border border-white/[0.06] bg-black/40">
+              <div className="mb-6 rounded-xl border border-white/[0.06] bg-black/50">
                 <div className="flex items-center gap-2 border-b border-white/[0.05] px-4 py-2.5">
                   <span className="h-2 w-2 rounded-full bg-exist-accent gen-pulse-dot" />
                   <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
@@ -219,15 +215,18 @@ export function GenerationOverlay({ open, idea }: GenerationOverlayProps) {
                     style={{ width: `${progress}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between pt-1 text-[11px] text-zinc-600">
-                  <p className="max-w-[70%] truncate italic">{copy.tips[tipIndex]}</p>
-                  <span className="tabular-nums">{seconds}s</span>
+                <div className="flex items-center justify-between gap-3 pt-1 text-[11px] text-zinc-600">
+                  <p className="min-w-0 flex-1 truncate italic">{copy.tips[tipIndex]}</p>
+                  <span className="shrink-0 tabular-nums">{seconds}s</span>
                 </div>
               </div>
             </div>
           </div>
+
+          <p className="mt-5 text-center text-xs text-zinc-600">{copy.timeEstimate}</p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

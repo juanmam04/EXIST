@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AppLayout } from '../components/layout/AppLayout'
 import { ProjectNamePicker } from '../components/build/ProjectNamePicker'
-import { WorkspaceTabs, modeLabel } from '../components/build/WorkspaceTabs'
+import { WorkspaceTabs } from '../components/build/WorkspaceTabs'
 import { BuildOverviewTab } from '../components/build/tabs/BuildOverviewTab'
 import { BuildSessionsTab } from '../components/build/tabs/BuildSessionsTab'
 import { BuildScopeTab } from '../components/build/tabs/BuildScopeTab'
@@ -10,6 +10,8 @@ import { BuildPackTab } from '../components/build/tabs/BuildPackTab'
 import { BuildLaunchTab } from '../components/build/tabs/BuildLaunchTab'
 import { BuildFeedbackTab } from '../components/build/tabs/BuildFeedbackTab'
 import { BuildChangelogTab } from '../components/build/tabs/BuildChangelogTab'
+import { AskExistBlock } from '../components/build/AskExistBlock'
+import { BuildSummaryStrip } from '../components/build/BuildSummaryStrip'
 import { Button } from '../components/ui/Button'
 import { useBuilds } from '../context/BuildsContext'
 import type { WorkspaceTabId } from '../types/build'
@@ -64,13 +66,10 @@ export function BuildWorkspacePage() {
   return (
     <AppLayout>
       <div className="mx-auto max-w-4xl px-5 py-8 sm:px-6 sm:py-10">
-        <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="mb-6">
           <Button variant="ghost" size="sm" onClick={() => navigate('/app/builds')}>
             ← My Builds
           </Button>
-          <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[10px] font-medium text-zinc-500">
-            {modeLabel(build.workspace.currentMode)} mode
-          </span>
         </div>
 
         <header className="mb-8 space-y-2">
@@ -82,6 +81,10 @@ export function BuildWorkspacePage() {
           />
           <p className="max-w-2xl text-sm leading-relaxed text-exist-muted">{build.originalIdea}</p>
         </header>
+
+        <BuildSummaryStrip build={build} />
+
+        <AskExistBlock build={build} />
 
         <div className="mb-6 border-b border-exist-border pb-4">
           <WorkspaceTabs active={activeTab} onSelect={setTab} />

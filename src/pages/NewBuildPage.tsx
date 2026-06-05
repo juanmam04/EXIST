@@ -1,21 +1,35 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useState, useEffect } from 'react'
 import { AppLayout } from '../components/layout/AppLayout'
 import { IdeaConsole } from '../components/landing/IdeaConsole'
 import { useGeneration } from '../context/GenerationContext'
 import { useBuilds } from '../context/BuildsContext'
+import { useAuth } from '../context/AuthContext'
+import { trackFreeLimitHit } from '../lib/adminStorage'
 import { generateExecutionSystem, GenerationError } from '../services/generateExecutionSystem'
+import { apiNetworkErrorMessage } from '../lib/api'
+import { loadPendingIdea, clearPendingIdea } from '../lib/pendingIdea'
 
 const INCLUDES = ['Execution system', 'Build sessions', 'Scope control', 'Launch plan'] as const
 
 export function NewBuildPage() {
   const navigate = useNavigate()
-  const { startGenerating, stopGenerating } = useGeneration()
+  const location = useLocation()
+  const { isGenerating, startGenerating, stopGenerating } = useGeneration()
   const { saveBuild, canCreateNewBuild, openUpgradeModal } = useBuilds()
+  const { user } = useAuth()
   const [error, setError] = useState<string | null>(null)
+
+  const pendingFromState = (location.state as { pendingIdea?: string } | null)?.pendingIdea
+  const initialIdea = pendingFromState ?? loadPendingIdea() ?? ''
+
+  useEffect(() => {
+    if (pendingFromState) clearPendingIdea()
+  }, [pendingFromState])
 
   const handleSubmit = async (idea: string) => {
     if (!canCreateNewBuild) {
+      trackFreeLimitHit(user?.email)
       openUpgradeModal()
       return
     }
@@ -26,11 +40,12 @@ export function NewBuildPage() {
       const system = await generateExecutionSystem(idea)
       const build = saveBuild(system)
       if (build) navigate(`/app/builds/${build.id}`)
+      else openUpgradeModal()
     } catch (err) {
       const message =
         err instanceof GenerationError
           ? err.message
-          : 'Could not reach the server. Run npm run dev to start both frontend and API.'
+          : apiNetworkErrorMessage()
       setError(message)
     } finally {
       stopGenerating()
@@ -39,7 +54,7 @@ export function NewBuildPage() {
 
   return (
     <AppLayout>
-      <div className="exist-landing-bg relative min-h-[calc(100vh-4.5rem)] sm:min-h-[calc(100vh-4.25rem)]">
+      <div className="exist-landing-bg relative min-h-[calc(100vh-var(--exist-navbar-h))]">
         <div className="relative mx-auto max-w-3xl px-4 pb-16 pt-8 sm:px-6 sm:pb-20 sm:pt-10">
           <Link
             to="/app/builds"
@@ -63,7 +78,7 @@ export function NewBuildPage() {
           <div className="rounded-[1.25rem] border border-white/[0.04] bg-white/[0.015] p-3 sm:p-4">
             <IdeaConsole
               onSubmit={handleSubmit}
-              isLoading={false}
+              isLoading={isGenerating}
               error={error}
               id="new-build-idea"
               placeholder="What do you want to make exist?"
@@ -71,6 +86,7 @@ export function NewBuildPage() {
               inputLabel="Your idea"
               requireNonEmpty
               useDefaultIfEmpty={false}
+              defaultValue={initialIdea}
             />
           </div>
 
