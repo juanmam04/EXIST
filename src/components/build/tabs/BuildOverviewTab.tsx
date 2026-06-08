@@ -1,6 +1,7 @@
 import type { Build } from '../../../types/build'
 import { ReadinessMetric, WorkspaceField } from '../WorkspaceUI'
-import { modeLabel } from '../WorkspaceTabs'
+import { BuildStageBadge } from '../BuildStageBadge'
+import { stageRecommendations } from '../../../lib/buildStages'
 
 export function BuildOverviewTab({ build }: { build: Build }) {
   const { workspace, executionSystem } = build
@@ -13,15 +14,26 @@ export function BuildOverviewTab({ build }: { build: Build }) {
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2">
-        <WorkspaceField label="Current mode">
-          <span className="inline-flex rounded-full border border-exist-accent/25 bg-exist-accent/8 px-2.5 py-0.5 text-xs font-medium text-exist-accent">
-            {modeLabel(workspace.currentMode)}
-          </span>
+        <WorkspaceField label="Stage">
+          <BuildStageBadge stage={workspace.stage} size="md" />
         </WorkspaceField>
         <WorkspaceField label="Recent decision">{workspace.recentDecision}</WorkspaceField>
         <WorkspaceField label="Current objective">{workspace.currentObjective}</WorkspaceField>
         <WorkspaceField label="Next action">{workspace.nextAction}</WorkspaceField>
       </div>
+
+      <WorkspaceField label="Stage focus">
+        <div className="flex flex-wrap gap-2">
+          {stageRecommendations(workspace.stage).map((r) => (
+            <span
+              key={r}
+              className="rounded-full border border-exist-border bg-black/20 px-2.5 py-1 text-xs text-exist-muted"
+            >
+              {r}
+            </span>
+          ))}
+        </div>
+      </WorkspaceField>
 
       {workspace.blockers.length > 0 && (
         <WorkspaceField label="Blockers">

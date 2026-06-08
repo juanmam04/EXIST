@@ -1,4 +1,4 @@
-import type { Build, BuildSession, Decision } from '../types/build'
+import type { Build, BuildSession, BuildStage, BuildWorkspace, Decision } from '../types/build'
 import type { ExecutionSystem } from '../types/executionSystem'
 import type {
   AdminActivityEvent,
@@ -182,6 +182,47 @@ function mockSession(n: number, title: string, status: BuildSession['status']): 
   }
 }
 
+function mockPlatformFields(
+  stage: BuildStage,
+  slug: string,
+): Pick<
+  BuildWorkspace,
+  'stage' | 'momentum' | 'scores' | 'dailyCommand' | 'github' | 'publicMeta' | 'launchChecklist'
+> {
+  return {
+    stage,
+    momentum: '2 sessions this week',
+    scores: {
+      clarity: 58,
+      scopeControl: 52,
+      shippingMomentum: 44,
+      feedbackStrength: 22,
+      launchReadiness: 35,
+    },
+    dailyCommand: {
+      buildAction: 'Ship the next session milestone',
+      feedbackAction: 'Ask one user about the core loop',
+      publicAction: 'Share a progress update',
+    },
+    github: { status: 'disconnected' },
+    publicMeta: {
+      isPublic: false,
+      slug,
+      problem: 'Mock problem statement',
+      tagline: 'Mock tagline',
+      category: 'SaaS',
+      followerCount: 0,
+      waitlistCount: 0,
+      feedbackWanted: false,
+      roadmap: [],
+    },
+    launchChecklist: [
+      { id: 'lc-1', label: 'Landing page live', done: false },
+      { id: 'lc-2', label: 'Launch post drafted', done: false },
+    ],
+  }
+}
+
 export const MOCK_BUILDS: Build[] = [
   {
     id: 'mock-b-1',
@@ -203,6 +244,7 @@ export const MOCK_BUILDS: Build[] = [
       nextAction: 'Generate Session 02 — categorization rules',
       blockers: ['OCR accuracy on faded receipts'],
       recentDecision: 'Web-first, mobile later',
+      ...mockPlatformFields('building', 'gastosnap'),
       sessions: [
         mockSession(1, 'Receipt upload + OCR', 'done'),
         mockSession(2, 'Category rules', 'in_progress'),
@@ -240,6 +282,7 @@ export const MOCK_BUILDS: Build[] = [
       nextAction: 'Draft Product Hunt listing',
       blockers: ['Matching algorithm feels too random'],
       recentDecision: 'Manual matching for first 50 users',
+      ...mockPlatformFields('launching', 'buildpair'),
       sessions: [
         mockSession(1, 'Signup + profile', 'done'),
         mockSession(2, 'Pair matching', 'done'),
@@ -277,6 +320,7 @@ export const MOCK_BUILDS: Build[] = [
       nextAction: 'Review user feedback from beta',
       blockers: [],
       recentDecision: 'Invoices moved to Studio tier feature',
+      ...mockPlatformFields('iterating', 'flowdesk'),
       sessions: [
         mockSession(1, 'Client login + files', 'done'),
         mockSession(2, 'Approval threads', 'done'),

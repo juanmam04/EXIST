@@ -20,6 +20,9 @@ import { AdminUsersPage } from './pages/admin/AdminUsersPage'
 import { AdminBuildsPage } from './pages/admin/AdminBuildsPage'
 import { AdminWaitlistPage } from './pages/admin/AdminWaitlistPage'
 import { AdminFeedbackPage } from './pages/admin/AdminFeedbackPage'
+import { ThinkPage } from './pages/ThinkPage'
+import { ExplorePage } from './pages/ExplorePage'
+import { PublicBuildPage } from './pages/PublicBuildPage'
 import { AdminPlansLimitsPage } from './pages/admin/AdminPlansLimitsPage'
 
 function App() {
@@ -36,6 +39,10 @@ function App() {
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+          <Route path="/think" element={<ThinkPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/p/:slug" element={<PublicBuildPage />} />
 
           <Route path="/admin" element={<AdminRoute />}>
             <Route index element={<AdminDashboardPage />} />

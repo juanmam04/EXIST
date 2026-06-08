@@ -1,22 +1,24 @@
 import { useState } from 'react'
-import type { Build } from '../../types/build'
+import type { Build, WorkspaceTabId } from '../../types/build'
 import type { AskExistMessage, AskExistResponse } from '../../types/askExist'
 import { getSuggestionPrompt } from '../../lib/mockAskExist'
 import { askExist } from '../../services/askExistApi'
 import { trackAskExistMessage, logActivity } from '../../lib/adminStorage'
 import { Button } from '../ui/Button'
 
-const SUGGESTIONS = [
-  'What should I build next?',
-  'Generate AI builder instructions',
-  'Review my scope',
-  'Turn feedback into tasks',
-  'Prepare launch plan',
-  'Help me fix a bug',
-] as const
+const QUICK_COMMANDS: { label: string; tab?: WorkspaceTabId }[] = [
+  { label: 'What should I do now?' },
+  { label: 'Move to next stage' },
+  { label: 'Create GitHub repo', tab: 'github' },
+  { label: 'Generate next session', tab: 'sessions' },
+  { label: 'Write public update', tab: 'updates' },
+  { label: 'Turn feedback into tasks', tab: 'feedback' },
+  { label: 'Prepare launch', tab: 'launch' },
+]
 
 interface AskExistBlockProps {
   build: Build
+  onNavigateTab?: (tab: WorkspaceTabId) => void
 }
 
 function ResponsePanel({ response }: { response: AskExistResponse }) {
@@ -49,7 +51,7 @@ function ResponsePanel({ response }: { response: AskExistResponse }) {
   )
 }
 
-export function AskExistBlock({ build }: AskExistBlockProps) {
+export function AskExistBlock({ build, onNavigateTab }: AskExistBlockProps) {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [messages, setMessages] = useState<AskExistMessage[]>([])
@@ -82,8 +84,16 @@ export function AskExistBlock({ build }: AskExistBlockProps) {
     }
   }
 
-  const handleSuggestion = (label: string) => {
-    const prompt = getSuggestionPrompt(label)
+  const handleQuickCommand = (label: string, tab?: WorkspaceTabId) => {
+    if (tab && onNavigateTab) {
+      onNavigateTab(tab)
+      return
+    }
+    const prompt = label === 'What should I do now?'
+      ? `What should I do now for ${build.name}? Current stage: ${build.workspace.stage}.`
+      : label === 'Move to next stage'
+        ? `Should I move to the next stage? Current: ${build.workspace.stage}. What's missing?`
+        : getSuggestionPrompt(label)
     setInput(prompt)
     void submit(prompt)
   }
@@ -147,12 +157,12 @@ export function AskExistBlock({ build }: AskExistBlockProps) {
           </div>
 
           <div className="mt-4 flex flex-wrap gap-2">
-            {SUGGESTIONS.map((label) => (
+            {QUICK_COMMANDS.map(({ label, tab }) => (
               <button
                 key={label}
                 type="button"
                 disabled={loading}
-                onClick={() => handleSuggestion(label)}
+                onClick={() => handleQuickCommand(label, tab)}
                 className="rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:border-exist-accent/25 hover:bg-exist-accent/5 hover:text-zinc-200 disabled:opacity-50"
               >
                 {label}

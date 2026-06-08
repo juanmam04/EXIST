@@ -10,26 +10,36 @@ export function PublicNavbar() {
   return (
     <NavbarShell
       logo={<Logo />}
-      end={
-        <nav className="flex items-center gap-0.5 sm:gap-1">
+      center={
+        <nav className="hidden items-center gap-0.5 sm:flex">
           <Link
-            to="/examples"
-            className="hidden px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white sm:inline"
+            to="/explore"
+            className="px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white"
           >
-            Examples
+            Explore
           </Link>
           <Link
-            to="/manifesto"
-            className="hidden px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white sm:inline"
+            to="/think"
+            className="px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white"
           >
-            Manifesto
+            Think
           </Link>
           <Link
             to="/plans"
-            className="hidden px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white sm:inline"
+            className="px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white"
           >
-            Plans
+            Pricing
           </Link>
+          <Link
+            to="/manifesto"
+            className="px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white"
+          >
+            Manifesto
+          </Link>
+        </nav>
+      }
+      end={
+        <nav className="flex items-center gap-0.5 sm:gap-1">
           {isAuthenticated ? (
             <Link to="/app/builds" className="ml-1">
               <Button size="sm">My Builds</Button>

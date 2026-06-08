@@ -1,5 +1,5 @@
 import type { Build } from '../../types/build'
-import { modeLabel } from './WorkspaceTabs'
+import { BuildStageBadge } from './BuildStageBadge'
 
 interface BuildSummaryStripProps {
   build: Build
@@ -26,9 +26,7 @@ export function BuildSummaryStrip({ build }: BuildSummaryStripProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-        <span className="rounded-full border border-exist-accent/25 bg-exist-accent/8 px-2.5 py-0.5 text-xs font-medium text-exist-accent">
-          {modeLabel(workspace.currentMode)}
-        </span>
+        <BuildStageBadge stage={workspace.stage} size="md" />
         <div className="flex gap-3 text-[11px] text-zinc-500">
           <span>
             Build <span className="font-mono text-zinc-400">{workspace.buildReadiness}%</span>

@@ -46,16 +46,34 @@ export function AppNavbar() {
       center={
         <>
           <Link
+            to="/think"
+            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+          >
+            Think
+          </Link>
+          <Link
             to="/app/builds"
             className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
           >
             My Builds
           </Link>
           <Link
+            to="/explore"
+            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+          >
+            Explore
+          </Link>
+          <Link
             to="/app/builds/new"
             className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
           >
             New Build
+          </Link>
+          <Link
+            to="/plans"
+            className="hidden px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white sm:inline"
+          >
+            Pricing
           </Link>
           {user && isAdminUser(user, profile) && (
             <Link

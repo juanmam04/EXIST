@@ -1,5 +1,5 @@
+import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { LandingIdeaBlock } from '../components/landing/LandingIdeaBlock'
 import { ExecutionSystemPreview } from '../components/landing/ExecutionSystemPreview'
@@ -57,22 +57,49 @@ export function LandingPage() {
         <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pb-24 sm:pt-12">
           <div className="mb-7 text-center sm:mb-8">
             <p className="mb-3 text-xs font-medium tracking-[0.22em] text-exist-muted uppercase sm:text-[11px] sm:tracking-[0.28em]">
-              Execution engine for builders
+              Where builds begin
             </p>
 
             <h1 className="text-[2.875rem] font-semibold leading-[1.05] tracking-tight text-white sm:text-6xl md:text-[4.25rem]">
               Make ideas exist.
             </h1>
 
-            <p className="mx-auto mt-4 max-w-md text-lg font-medium text-zinc-400 sm:mt-3 sm:text-lg">
-              One idea in. One execution system out.
+            <p className="mx-auto mt-4 max-w-lg text-lg font-medium text-zinc-400 sm:mt-3 sm:text-lg">
+              Think with AI, start a Build, connect your repo, publish progress, collect feedback and launch.
             </p>
 
             <p className="mx-auto mt-3 max-w-xl text-base leading-relaxed text-exist-muted sm:mt-2.5 sm:text-base">
-              Drop a raw idea. Turn it into what to build, what to cut, how to build it, and how to
-              launch.
+              Don&apos;t post ideas into the void. Turn them into Builds.
             </p>
+
+            <div className="mx-auto mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                to={isAuthenticated ? '/app/builds/new' : '/signup'}
+                className="inline-flex items-center rounded-lg bg-exist-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-exist-accent-hover"
+              >
+                Start building
+              </Link>
+              <Link
+                to="/explore"
+                className="inline-flex items-center rounded-lg border border-exist-border px-5 py-2.5 text-sm text-exist-muted transition-colors hover:text-white"
+              >
+                Explore Builds
+              </Link>
+            </div>
           </div>
+
+          <section className="mx-auto mb-10 max-w-2xl text-center">
+            <h2 className="text-sm font-medium text-white">Where builds begin.</h2>
+            <p className="mt-2 text-sm leading-relaxed text-exist-muted">
+              EXIST gives builders a place to think, build, share and launch — with AI guiding execution at every stage.
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs text-zinc-500">
+              <span className="rounded-full border border-exist-border px-3 py-1">Think</span>
+              <span className="rounded-full border border-exist-border px-3 py-1">Build</span>
+              <span className="rounded-full border border-exist-border px-3 py-1">Share</span>
+              <span className="rounded-full border border-exist-border px-3 py-1">Launch</span>
+            </div>
+          </section>
 
           <div className="relative">
             <div className="pointer-events-none absolute -inset-x-8 top-1/2 -z-10 h-[480px] -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(10,132,255,0.09)_0%,transparent_68%)]" />

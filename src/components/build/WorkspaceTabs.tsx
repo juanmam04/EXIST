@@ -1,25 +1,16 @@
-import type { BuildMode, WorkspaceTabId } from '../../types/build'
+import type { WorkspaceTabId } from '../../types/build'
 
 export const WORKSPACE_TABS: { id: WorkspaceTabId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'askExist', label: 'Ask EXIST' },
   { id: 'sessions', label: 'Sessions' },
   { id: 'scope', label: 'Scope' },
-  { id: 'decisions', label: 'Decisions' },
-  { id: 'buildPack', label: 'Build Pack' },
-  { id: 'launch', label: 'Launch' },
+  { id: 'github', label: 'GitHub' },
   { id: 'feedback', label: 'Feedback' },
-  { id: 'changelog', label: 'Changelog' },
+  { id: 'updates', label: 'Updates' },
+  { id: 'launch', label: 'Launch' },
+  { id: 'settings', label: 'Settings' },
 ]
-
-export function modeLabel(mode: BuildMode): string {
-  const labels: Record<BuildMode, string> = {
-    idea: 'Idea',
-    build: 'Build',
-    launch: 'Launch',
-    iterate: 'Iterate',
-  }
-  return labels[mode]
-}
 
 interface WorkspaceTabsProps {
   active: WorkspaceTabId

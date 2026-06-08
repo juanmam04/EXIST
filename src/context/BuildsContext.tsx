@@ -12,6 +12,7 @@ import type { Build, Decision, FeedbackItem } from '../types/build'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { loadBuilds, saveBuilds } from '../lib/storage'
 import { createBuildFromSystem } from '../lib/createBuildFromSystem'
+import { normalizeBuild, normalizeBuilds } from '../lib/normalizeBuild'
 import { canCreateBuild, canAddSession, getUserPlan } from '../lib/planLimits'
 import { transformFeedback } from '../lib/mockFeedback'
 import { mergeRemoteBuilds } from '../lib/mergeBuilds'
@@ -51,7 +52,7 @@ const BuildsContext = createContext<BuildsContextValue | null>(null)
 
 export function BuildsProvider({ children }: { children: ReactNode }) {
   const { user, profile } = useAuth()
-  const [allBuilds, setAllBuilds] = useState<Build[]>(() => loadBuilds())
+  const [allBuilds, setAllBuilds] = useState<Build[]>(() => normalizeBuilds(loadBuilds()))
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false)
   const [dbEnabled, setDbEnabled] = useState(false)
   const [buildsLoading, setBuildsLoading] = useState(false)
@@ -189,7 +190,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       let updated: Build | undefined
       const next = allBuilds.map((b) => {
         if (b.id !== id) return b
-        updated = { ...updater(b), updatedAt: new Date().toISOString() }
+        updated = normalizeBuild({ ...updater(b), updatedAt: new Date().toISOString() })
         return updated
       })
       persistLocal(next)
@@ -214,7 +215,13 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
     [user, allBuilds, persistLocal, syncBuild, userPlan],
   )
 
-  const getBuild = useCallback((id: string) => builds.find((b) => b.id === id), [builds])
+  const getBuild = useCallback(
+    (id: string) => {
+      const found = builds.find((b) => b.id === id)
+      return found ? normalizeBuild(found) : undefined
+    },
+    [builds],
+  )
 
   const addDecision = useCallback(
     (buildId: string, text: string) => {

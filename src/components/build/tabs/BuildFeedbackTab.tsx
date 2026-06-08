@@ -1,19 +1,23 @@
 import { useState } from 'react'
 import type { Build } from '../../../types/build'
-import { useBuilds } from '../../../context/BuildsContext'
+import { useFeedback } from '../../../hooks/useFeedback'
 import { Button } from '../../ui/Button'
 
 export function BuildFeedbackTab({ build }: { build: Build }) {
-  const { addFeedback } = useBuilds()
+  const { feedback, addRawFeedback, convertToScope, convertToSession } = useFeedback(build)
   const [raw, setRaw] = useState('')
 
   const handleSubmit = () => {
-    addFeedback(build.id, raw)
+    addRawFeedback(raw)
     setRaw('')
   }
 
   return (
     <div className="space-y-6">
+      <p className="text-sm text-exist-muted">
+        Feedback becomes execution — convert insights into scope, sessions, or GitHub issues.
+      </p>
+
       <div className="space-y-3">
         <textarea
           value={raw}
@@ -27,11 +31,11 @@ export function BuildFeedbackTab({ build }: { build: Build }) {
         </Button>
       </div>
 
-      {build.workspace.feedback.length === 0 ? (
+      {feedback.length === 0 ? (
         <p className="text-sm text-exist-muted">No feedback processed yet.</p>
       ) : (
         <ul className="space-y-4">
-          {build.workspace.feedback.map((f) => (
+          {feedback.map((f) => (
             <li key={f.id} className="rounded-xl border border-exist-border bg-exist-surface/30 p-4">
               <p className="mb-3 text-sm italic text-zinc-500">&ldquo;{f.raw}&rdquo;</p>
               <div className="grid gap-3 text-sm sm:grid-cols-2">
@@ -43,14 +47,27 @@ export function BuildFeedbackTab({ build }: { build: Build }) {
                   <p className="text-[10px] uppercase tracking-wider text-zinc-600">Task</p>
                   <p className="text-zinc-300">{f.recommendedTask}</p>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-600">Copy change</p>
-                  <p className="text-zinc-400">{f.copyChange}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wider text-zinc-600">Priority</p>
-                  <p className="capitalize text-zinc-400">{f.priority}</p>
-                </div>
+                {f.scopeItem && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-zinc-600">Scope item</p>
+                    <p className="text-emerald-300/90">{f.scopeItem}</p>
+                  </div>
+                )}
+                {f.githubIssueMock && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-zinc-600">GitHub issue</p>
+                    <p className="text-zinc-400">{f.githubIssueMock}</p>
+                  </div>
+                )}
+              </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button variant="secondary" size="sm" onClick={() => convertToScope(f.id)}>
+                  Add to scope
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => convertToSession(f.id)}>
+                  Plan next session
+                </Button>
+                <Button variant="secondary" size="sm">Create GitHub issue (mock)</Button>
               </div>
             </li>
           ))}

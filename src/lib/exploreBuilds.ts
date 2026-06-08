@@ -1,0 +1,50 @@
+import type { ExploreBuild } from '../lib/mockExplore'
+import { MOCK_EXPLORE_BUILDS } from '../lib/mockExplore'
+import type { Build } from '../types/build'
+import { loadBuilds } from './storage'
+import { normalizeBuilds } from './normalizeBuild'
+
+function buildToExplore(b: Build, builderName: string): ExploreBuild {
+  const meta = b.workspace.publicMeta
+  const latest = b.workspace.changelog[0]
+  return {
+    id: b.id,
+    slug: meta.slug,
+    name: b.name,
+    builder: builderName,
+    stage: b.workspace.stage,
+    description: b.executionSystem.whatYoureBuilding,
+    problem: meta.problem,
+    latestUpdate: latest?.publicUpdate ?? b.workspace.nextAction,
+    followers: meta.followerCount,
+    waitlistCount: meta.waitlistCount,
+    repoConnected: b.workspace.github.status === 'connected',
+    feedbackWanted: meta.feedbackWanted,
+    category: meta.category,
+    updatedAt: b.updatedAt,
+    launchedAt: b.workspace.stage === 'launched' ? b.updatedAt : undefined,
+  }
+}
+
+export function getExploreBuilds(builderName = 'You'): ExploreBuild[] {
+  const localPublic = normalizeBuilds(loadBuilds())
+    .filter((b) => b.workspace.publicMeta.isPublic)
+    .map((b) => buildToExplore(b, builderName))
+
+  const mockIds = new Set(MOCK_EXPLORE_BUILDS.map((m) => m.slug))
+  const uniqueLocal = localPublic.filter((b) => !mockIds.has(b.slug))
+
+  return [...uniqueLocal, ...MOCK_EXPLORE_BUILDS].sort(
+    (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  )
+}
+
+export function getPublicBuildBySlug(slug: string, builderName = 'You'): ExploreBuild | null {
+  const all = getExploreBuilds(builderName)
+  return all.find((b) => b.slug === slug) ?? null
+}
+
+export function getBuildBySlug(slug: string): Build | null {
+  const builds = normalizeBuilds(loadBuilds())
+  return builds.find((b) => b.workspace.publicMeta.slug === slug) ?? null
+}
