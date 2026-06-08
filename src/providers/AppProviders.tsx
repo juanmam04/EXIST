@@ -1,5 +1,6 @@
 import { AuthProvider } from '../context/AuthContext'
 import { BuildsProvider, useBuilds } from '../context/BuildsContext'
+import { IdeasProvider } from '../context/IdeasContext'
 import { GenerationProvider } from '../context/GenerationContext'
 import { UpgradeModal } from '../components/build/UpgradeModal'
 import { GenerationOverlay } from '../components/generation/GenerationOverlay'
@@ -19,14 +20,16 @@ function GenerationOverlayHost() {
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <BuildsProvider>
-        <GenerationProvider>
-          <UpgradeModalHost />
-          <GenerationOverlayHost />
-          <PostAuthRedirectHandler />
-          {children}
-        </GenerationProvider>
-      </BuildsProvider>
+      <IdeasProvider>
+        <BuildsProvider>
+          <GenerationProvider>
+            <UpgradeModalHost />
+            <GenerationOverlayHost />
+            <PostAuthRedirectHandler />
+            {children}
+          </GenerationProvider>
+        </BuildsProvider>
+      </IdeasProvider>
     </AuthProvider>
   )
 }

@@ -21,6 +21,9 @@ import { AdminBuildsPage } from './pages/admin/AdminBuildsPage'
 import { AdminWaitlistPage } from './pages/admin/AdminWaitlistPage'
 import { AdminFeedbackPage } from './pages/admin/AdminFeedbackPage'
 import { ThinkPage } from './pages/ThinkPage'
+import { IdeaDetailPage } from './pages/IdeaDetailPage'
+import { IdeaTurnIntoBuildPage } from './pages/IdeaTurnIntoBuildPage'
+import { IdeasPage } from './pages/IdeasPage'
 import { ExplorePage } from './pages/ExplorePage'
 import { PublicBuildPage } from './pages/PublicBuildPage'
 import { AdminPlansLimitsPage } from './pages/admin/AdminPlansLimitsPage'
@@ -52,6 +55,31 @@ function App() {
             <Route path="feedback" element={<AdminFeedbackPage />} />
             <Route path="plans" element={<AdminPlansLimitsPage />} />
           </Route>
+
+          <Route
+            path="/ideas"
+            element={
+              <ProtectedRoute>
+                <IdeasPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ideas/:id"
+            element={
+              <ProtectedRoute>
+                <IdeaDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ideas/:id/build"
+            element={
+              <ProtectedRoute>
+                <IdeaTurnIntoBuildPage />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             path="/app/builds"

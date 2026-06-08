@@ -5,10 +5,16 @@ import { IdeaConsole } from '../components/landing/IdeaConsole'
 import { useGeneration } from '../context/GenerationContext'
 import { useBuilds } from '../context/BuildsContext'
 import { useAuth } from '../context/AuthContext'
+import { useIdeasContext } from '../context/IdeasContext'
 import { trackFreeLimitHit } from '../lib/adminStorage'
 import { generateExecutionSystem, GenerationError } from '../services/generateExecutionSystem'
 import { apiNetworkErrorMessage } from '../lib/api'
-import { loadPendingIdea, clearPendingIdea } from '../lib/pendingIdea'
+import {
+  loadPendingIdea,
+  clearPendingIdea,
+  consumePendingIdeaSourceId,
+  loadPendingIdeaSourceId,
+} from '../lib/pendingIdea'
 
 const INCLUDES = ['Execution system', 'Build sessions', 'Scope control', 'Launch plan'] as const
 
@@ -18,9 +24,12 @@ export function NewBuildPage() {
   const { isGenerating, startGenerating, stopGenerating } = useGeneration()
   const { saveBuild, canCreateNewBuild, openUpgradeModal } = useBuilds()
   const { user } = useAuth()
+  const { convertIdeaToBuild } = useIdeasContext()
   const [error, setError] = useState<string | null>(null)
 
-  const pendingFromState = (location.state as { pendingIdea?: string } | null)?.pendingIdea
+  const locationState = location.state as { pendingIdea?: string; sourceIdeaId?: string } | null
+  const pendingFromState = locationState?.pendingIdea
+  const sourceIdeaId = locationState?.sourceIdeaId ?? loadPendingIdeaSourceId()
   const initialIdea = pendingFromState ?? loadPendingIdea() ?? ''
 
   useEffect(() => {
@@ -39,8 +48,11 @@ export function NewBuildPage() {
     try {
       const system = await generateExecutionSystem(idea)
       const build = saveBuild(system)
-      if (build) navigate(`/app/builds/${build.id}`)
-      else openUpgradeModal()
+      if (build) {
+        const ideaId = sourceIdeaId ?? consumePendingIdeaSourceId()
+        if (ideaId) convertIdeaToBuild(ideaId, build.id)
+        navigate(`/app/builds/${build.id}`)
+      } else openUpgradeModal()
     } catch (err) {
       const message =
         err instanceof GenerationError
