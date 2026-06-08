@@ -16,6 +16,7 @@ import { normalizeBuild, normalizeBuilds } from '../lib/normalizeBuild'
 import { canCreateBuild, canAddSession, getUserPlan } from '../lib/planLimits'
 import { transformFeedback } from '../lib/mockFeedback'
 import { mergeRemoteBuilds } from '../lib/mergeBuilds'
+import { logActivity } from '../lib/adminStorage'
 import { isSupabaseConfigured } from '../lib/supabase'
 import {
   createSupabaseBuild,
@@ -209,6 +210,12 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       }
       const build = createBuildFromSystem(system, user.id)
       persistLocal([build, ...allBuilds])
+      logActivity({
+        type: 'build_created',
+        label: `Created build "${build.name}"`,
+        userEmail: user.email,
+        buildName: build.name,
+      })
       void syncBuild(build, 'create').catch(() => {})
       return build
     },

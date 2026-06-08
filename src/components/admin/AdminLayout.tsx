@@ -8,11 +8,15 @@ import { RoleBadge } from '../ui/RoleBadge'
 
 const NAV: { to: string; label: string; end?: boolean }[] = [
   { to: '/admin', label: 'Dashboard', end: true },
+  { to: '/admin/guide', label: 'Guide' },
   { to: '/admin/users', label: 'Users' },
+  { to: '/admin/ideas', label: 'Ideas' },
   { to: '/admin/builds', label: 'Builds' },
+  { to: '/admin/network', label: 'Network' },
+  { to: '/admin/launches', label: 'Launches' },
   { to: '/admin/waitlist', label: 'Waitlist' },
   { to: '/admin/feedback', label: 'Feedback' },
-  { to: '/admin/plans', label: 'Plans & Limits' },
+  { to: '/admin/plans', label: 'Plans' },
 ]
 
 interface AdminLayoutProps {
@@ -41,7 +45,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             Admin
           </p>
         </div>
-        <nav className="flex-1 space-y-0.5 p-3">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
           {NAV.map(({ to, label, end }) => (
             <NavLink
               key={to}

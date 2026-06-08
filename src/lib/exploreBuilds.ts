@@ -3,6 +3,7 @@ import { MOCK_EXPLORE_BUILDS } from '../lib/mockExplore'
 import type { Build } from '../types/build'
 import { loadBuilds } from './storage'
 import { normalizeBuilds } from './normalizeBuild'
+import { loadFeaturedBuildIds } from './adminStorage'
 
 function buildToExplore(b: Build, builderName: string): ExploreBuild {
   const meta = b.workspace.publicMeta
@@ -33,10 +34,14 @@ export function getExploreBuilds(builderName = 'You'): ExploreBuild[] {
 
   const mockIds = new Set(MOCK_EXPLORE_BUILDS.map((m) => m.slug))
   const uniqueLocal = localPublic.filter((b) => !mockIds.has(b.slug))
+  const featured = new Set(loadFeaturedBuildIds())
 
-  return [...uniqueLocal, ...MOCK_EXPLORE_BUILDS].sort(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  )
+  return [...uniqueLocal, ...MOCK_EXPLORE_BUILDS].sort((a, b) => {
+    const aFeatured = featured.has(a.id) ? 1 : 0
+    const bFeatured = featured.has(b.id) ? 1 : 0
+    if (aFeatured !== bFeatured) return bFeatured - aFeatured
+    return b.updatedAt.localeCompare(a.updatedAt)
+  })
 }
 
 export function getPublicBuildBySlug(slug: string, builderName = 'You'): ExploreBuild | null {

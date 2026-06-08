@@ -17,6 +17,7 @@ import {
   saveRefinedVersion as saveRefinedVersionService,
   updateIdea as updateIdeaService,
 } from '../services/ideaService'
+import { logActivity } from '../lib/adminStorage'
 import { useAuth } from './AuthContext'
 
 interface IdeasContextValue {
@@ -50,10 +51,15 @@ export function IdeasProvider({ children }: { children: ReactNode }) {
   const createIdea = useCallback(
     (data: CreateIdeaInput) => {
       const idea = createIdeaService({ ...data, userId: data.userId ?? user?.id ?? null })
+      logActivity({
+        type: 'idea_saved',
+        label: `Saved idea "${idea.title}"`,
+        userEmail: user?.email,
+      })
       refresh()
       return idea
     },
-    [refresh, user?.id],
+    [refresh, user?.id, user?.email],
   )
 
   const updateIdea = useCallback(
@@ -77,6 +83,13 @@ export function IdeasProvider({ children }: { children: ReactNode }) {
   const convertIdeaToBuild = useCallback(
     (id: string, buildId: string) => {
       const updated = convertIdeaToBuildService(id, buildId)
+      if (updated) {
+        logActivity({
+          type: 'idea_converted',
+          label: `Idea "${updated.title}" converted to Build`,
+          buildName: updated.title,
+        })
+      }
       refresh()
       return updated
     },

@@ -27,6 +27,10 @@ import { IdeasPage } from './pages/IdeasPage'
 import { ExplorePage } from './pages/ExplorePage'
 import { PublicBuildPage } from './pages/PublicBuildPage'
 import { AdminPlansLimitsPage } from './pages/admin/AdminPlansLimitsPage'
+import { AdminGuidePage } from './pages/admin/AdminGuidePage'
+import { AdminIdeasPage } from './pages/admin/AdminIdeasPage'
+import { AdminNetworkPage } from './pages/admin/AdminNetworkPage'
+import { AdminLaunchesPage } from './pages/admin/AdminLaunchesPage'
 
 function App() {
   return (
@@ -49,8 +53,12 @@ function App() {
 
           <Route path="/admin" element={<AdminRoute />}>
             <Route index element={<AdminDashboardPage />} />
+            <Route path="guide" element={<AdminGuidePage />} />
             <Route path="users" element={<AdminUsersPage />} />
+            <Route path="ideas" element={<AdminIdeasPage />} />
             <Route path="builds" element={<AdminBuildsPage />} />
+            <Route path="network" element={<AdminNetworkPage />} />
+            <Route path="launches" element={<AdminLaunchesPage />} />
             <Route path="waitlist" element={<AdminWaitlistPage />} />
             <Route path="feedback" element={<AdminFeedbackPage />} />
             <Route path="plans" element={<AdminPlansLimitsPage />} />
