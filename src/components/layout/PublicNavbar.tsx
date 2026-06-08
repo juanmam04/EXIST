@@ -11,7 +11,7 @@ export function PublicNavbar() {
     <NavbarShell
       logo={<Logo />}
       center={
-        <nav className="hidden items-center gap-0.5 sm:flex">
+        <nav className="flex items-center gap-0.5">
           <Link
             to="/think"
             className="px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white"
