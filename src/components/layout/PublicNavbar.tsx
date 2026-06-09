@@ -45,11 +45,12 @@ export function PublicNavbar() {
           >
             Manifesto
           </Link>
+          <InstallAppButton variant="ghost" label="Download" className="!px-3 !py-2 !text-[13px]" />
         </nav>
       }
       end={
         <nav className="flex items-center gap-0.5 sm:gap-1">
-          <InstallAppButton />
+          <InstallAppButton size="sm" className="sm:hidden" />
           {isAuthenticated ? (
             <>
               <Link

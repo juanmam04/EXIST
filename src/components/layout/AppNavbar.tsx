@@ -90,6 +90,7 @@ export function AppNavbar() {
               Admin
             </Link>
           )}
+          <InstallAppButton variant="ghost" label="Download" className="!px-3 !py-1.5 !text-sm" />
         </>
       }
       end={

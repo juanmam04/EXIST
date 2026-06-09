@@ -1,35 +1,46 @@
 import { useState } from 'react'
 import { usePwaInstall } from '../../hooks/usePwaInstall'
 import { Button } from '../ui/Button'
-import { Modal } from '../ui/Modal'
+import { InstallAppModal } from './InstallAppModal'
 
 interface InstallAppButtonProps {
   size?: 'sm' | 'md'
   variant?: 'primary' | 'secondary' | 'ghost'
   className?: string
+  label?: string
 }
 
 export function InstallAppButton({
   size = 'sm',
-  variant = 'ghost',
+  variant = 'secondary',
   className = '',
+  label = 'Download',
 }: InstallAppButtonProps) {
-  const { install, canInstall, installed, ios, hasNativePrompt } = usePwaInstall()
-  const [iosModalOpen, setIosModalOpen] = useState(false)
+  const { install, installed, platform, hasNativePrompt } = usePwaInstall()
+  const [modalOpen, setModalOpen] = useState(false)
   const [installing, setInstalling] = useState(false)
 
   if (installed) return null
 
-  if (!canInstall) return null
-
   const handleClick = async () => {
-    if (ios && !hasNativePrompt) {
-      setIosModalOpen(true)
+    if (hasNativePrompt) {
+      setInstalling(true)
+      try {
+        const ok = await install()
+        if (!ok) setModalOpen(true)
+      } finally {
+        setInstalling(false)
+      }
       return
     }
+    setModalOpen(true)
+  }
+
+  const handleNativeFromModal = async () => {
     setInstalling(true)
     try {
       await install()
+      setModalOpen(false)
     } finally {
       setInstalling(false)
     }
@@ -44,7 +55,7 @@ export function InstallAppButton({
         className={className}
         disabled={installing}
         onClick={() => void handleClick()}
-        title="Install exist as an app"
+        title="Download exist as an app"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path
@@ -55,28 +66,16 @@ export function InstallAppButton({
             strokeLinejoin="round"
           />
         </svg>
-        {installing ? 'Installing…' : 'Install app'}
+        {installing ? 'Installing…' : label}
       </Button>
 
-      <Modal open={iosModalOpen} onClose={() => setIosModalOpen(false)} title="Install exist">
-        <div className="space-y-4 text-sm text-exist-muted">
-          <p>On iPhone or iPad:</p>
-          <ol className="list-decimal space-y-2 pl-4">
-            <li>
-              Tap <strong className="text-white">Share</strong> in Safari
-            </li>
-            <li>
-              Choose <strong className="text-white">Add to Home Screen</strong>
-            </li>
-            <li>
-              Tap <strong className="text-white">Add</strong>
-            </li>
-          </ol>
-          <p className="text-xs text-zinc-600">
-            exist will open like a native app from your home screen.
-          </p>
-        </div>
-      </Modal>
+      <InstallAppModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        platform={platform}
+        hasNativePrompt={hasNativePrompt}
+        onNativeInstall={hasNativePrompt ? () => void handleNativeFromModal() : undefined}
+      />
     </>
   )
 }

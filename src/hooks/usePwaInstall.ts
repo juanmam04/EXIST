@@ -5,21 +5,36 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
 }
 
+export type InstallPlatform =
+  | 'ios'
+  | 'android'
+  | 'chrome-desktop'
+  | 'safari-desktop'
+  | 'firefox'
+  | 'other'
+
 function isStandalone(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
-    ('standalone' in navigator && (navigator as Navigator & { standalone?: boolean }).standalone === true)
+    ('standalone' in navigator &&
+      (navigator as Navigator & { standalone?: boolean }).standalone === true)
   )
 }
 
-function isIos(): boolean {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent)
+function detectPlatform(): InstallPlatform {
+  const ua = navigator.userAgent
+  if (/iPad|iPhone|iPod/.test(ua)) return 'ios'
+  if (/Android/.test(ua)) return 'android'
+  if (/Firefox/i.test(ua)) return 'firefox'
+  if (/Safari/i.test(ua) && !/Chrome/i.test(ua)) return 'safari-desktop'
+  if (/Chrome|Edg/i.test(ua)) return 'chrome-desktop'
+  return 'other'
 }
 
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [installed, setInstalled] = useState(isStandalone)
-  const [ios] = useState(isIos)
+  const [platform] = useState(detectPlatform)
 
   useEffect(() => {
     const onBeforeInstall = (e: Event) => {
@@ -50,16 +65,13 @@ export function usePwaInstall() {
     return outcome === 'accepted'
   }, [deferredPrompt])
 
-  const canInstall = !installed && (Boolean(deferredPrompt) || ios)
-
   return useMemo(
     () => ({
       install,
-      canInstall,
       installed,
-      ios,
+      platform,
       hasNativePrompt: Boolean(deferredPrompt),
     }),
-    [install, canInstall, installed, ios, deferredPrompt],
+    [install, installed, platform, deferredPrompt],
   )
 }
