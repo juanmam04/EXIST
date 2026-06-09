@@ -80,26 +80,28 @@ export function buildIdeaFromThinkConversation(
   const firstUser = userMessages[0]?.content ?? ''
   const lastExist = [...messages].reverse().find((m) => m.response)
   const response = lastExist?.response
+  const draft = response?.ideaDraft
   const rawText = userMessages.map((m) => m.content).join('\n\n')
+  const summary = response?.refinedIdea || draft?.solution || firstUser
 
   return {
     userId,
-    title: generateTitle(firstUser),
+    title: generateTitle(summary || firstUser),
     rawText,
-    summary: response?.refinedIdea ?? firstUser,
-    problem: response?.critique ?? '',
-    targetUser: '',
-    productType: detectProductType(firstUser),
+    summary,
+    problem: draft?.problem ?? '',
+    targetUser: draft?.targetUser ?? '',
+    productType: detectProductType(summary || firstUser),
     market: '',
     country: '',
     language: '',
     currency: '',
     monetization: '',
-    risks: response?.critique ? [response.critique] : [],
+    risks: response?.weakAssumptions?.length ? response.weakAssumptions : [],
     assumptions: response?.weakAssumptions ?? [],
-    firstUsers: '',
+    firstUsers: draft?.targetUser ?? '',
     possibleNames: [],
-    mvpSummary: response?.refinedIdea ?? '',
+    mvpSummary: draft?.mvp || response?.refinedIdea || '',
     phaseTwoSummary: '',
     conversationHistory: messages.map((m) => ({
       id: m.id,

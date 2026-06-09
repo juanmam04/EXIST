@@ -2,13 +2,12 @@ import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { useThinkSpace } from '../hooks/useThinkSpace'
-import { THINK_MODES } from '../lib/mockThinkSpace'
-import type { ThinkMode } from '../types/think'
 import { Button } from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
 import { useIdeasContext } from '../context/IdeasContext'
 import { buildIdeaFromThinkConversation } from '../lib/ideaFromThink'
 import { ThinkChatBox } from '../components/think/ThinkChatBox'
+import { EvolvingIdeaPanel } from '../components/think/EvolvingIdeaPanel'
 
 export function ThinkPage() {
   const navigate = useNavigate()
@@ -19,6 +18,9 @@ export function ThinkPage() {
     loading,
     assessing,
     validationError,
+    lastRefinedIdea,
+    ideaDraft,
+    buildReady,
     readiness,
     hasMessages,
     sendMessage,
@@ -31,7 +33,6 @@ export function ThinkPage() {
   } = useThinkSpace()
 
   const [input, setInput] = useState('')
-  const [activeMode, setActiveMode] = useState<ThinkMode>('improve')
   const [saveSuccess, setSaveSuccess] = useState(false)
 
   const requireAuth = (action: () => void) => {
@@ -45,7 +46,7 @@ export function ThinkPage() {
   const handleSend = () => {
     const text = input.trim()
     if (!text || loading || assessing) return
-    void sendMessage(text, activeMode).then((restored) => {
+    void sendMessage(text).then((restored) => {
       if (restored) setInput(restored)
       else setInput('')
     })
@@ -86,28 +87,16 @@ export function ThinkPage() {
             Think with EXIST
           </h1>
           <p className="mx-auto mt-2 max-w-md text-sm text-exist-muted">
-            Chat through your idea. Save it when it&apos;s worth keeping. Build when you&apos;re
-            ready.
+            Charla hasta llegar a una idea concreta. Corregí, empujá en contra, afiná. Cuando cierre,
+            guardala o pasala a Build.
           </p>
         </header>
 
-        {/* Mode lenses */}
-        <div className="mb-3 flex flex-wrap justify-center gap-2">
-          {THINK_MODES.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveMode(id)}
-              className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-                activeMode === id
-                  ? 'border-exist-accent/40 bg-exist-accent/10 text-exist-accent'
-                  : 'border-exist-border text-exist-muted hover:text-white'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <EvolvingIdeaPanel
+          ideaDraft={ideaDraft}
+          refinedIdea={lastRefinedIdea}
+          buildReady={buildReady}
+        />
 
         <ThinkChatBox
           messages={messages}
@@ -121,7 +110,7 @@ export function ThinkPage() {
           }}
           onSend={handleSend}
           onCancel={handleCancel}
-          placeholder="What are you thinking about building?"
+          placeholder="Escribí lo que estés pensando — puede estar incompleto"
         />
 
         {/* Actions */}

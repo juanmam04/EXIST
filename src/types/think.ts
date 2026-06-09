@@ -6,6 +6,13 @@ export type ThinkMode =
   | 'firstUsers'
   | 'toBuild'
 
+export interface ThinkIdeaDraft {
+  targetUser: string
+  problem: string
+  solution: string
+  mvp: string
+}
+
 export interface ThinkMessage {
   id: string
   role: 'user' | 'exist'
@@ -21,6 +28,7 @@ export interface ThinkResponse {
   nextQuestion: string
   buildReady: boolean
   refinedIdea: string
+  ideaDraft?: ThinkIdeaDraft
   language?: 'es' | 'en'
 }
 

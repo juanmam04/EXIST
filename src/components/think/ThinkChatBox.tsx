@@ -3,36 +3,9 @@ import type { ThinkMessage } from '../../types/think'
 import { onEnterSubmit } from '../../lib/onEnterSubmit'
 
 function ExistMessage({ message }: { message: ThinkMessage }) {
-  const r = message.response
-  if (!r) {
-    return (
-      <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-exist-border bg-exist-surface px-4 py-3 text-sm leading-relaxed text-zinc-300">
-        {message.content}
-      </div>
-    )
-  }
-
   return (
-    <div className="max-w-[90%] space-y-3 rounded-2xl rounded-bl-md border border-exist-accent/15 bg-exist-accent/[0.06] px-4 py-4 sm:max-w-[85%]">
-      <div className="flex items-center gap-2">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-exist-accent/20 text-[10px] font-bold text-exist-accent">
-          E
-        </span>
-        <span className="text-xs font-medium text-exist-accent">EXIST</span>
-      </div>
-      <p className="text-sm leading-relaxed text-white">{r.critique}</p>
-      <p className="text-sm leading-relaxed text-zinc-400">{r.betterAngle}</p>
-      {r.weakAssumptions.length > 0 && (
-        <ul className="space-y-0.5 text-sm text-zinc-500">
-          {r.weakAssumptions.map((a) => (
-            <li key={a}>· {a}</li>
-          ))}
-        </ul>
-      )}
-      <p className="text-xs text-zinc-500">{r.nextQuestion}</p>
-      <p className="rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2 text-xs text-zinc-400">
-        {r.language === 'es' ? 'Refinado' : 'Refined'}: {r.refinedIdea}
-      </p>
+    <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-exist-border bg-exist-surface px-4 py-3 text-sm leading-relaxed text-zinc-100">
+      <p className="whitespace-pre-wrap">{message.content}</p>
     </div>
   )
 }
@@ -41,15 +14,11 @@ function ThinkingDots({ onCancel }: { onCancel?: () => void }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-exist-border bg-exist-surface px-4 py-3">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-exist-accent/20 text-[10px] font-bold text-exist-accent">
-          E
-        </span>
-        <span className="text-xs text-exist-muted">EXIST is thinking…</span>
         <span className="flex gap-1">
           {[0, 1, 2].map((i) => (
             <span
               key={i}
-              className="h-1.5 w-1.5 animate-pulse rounded-full bg-exist-accent"
+              className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-500"
               style={{ animationDelay: `${i * 150}ms` }}
             />
           ))}
@@ -61,7 +30,7 @@ function ThinkingDots({ onCancel }: { onCancel?: () => void }) {
           onClick={onCancel}
           className="self-start text-xs text-zinc-500 transition-colors hover:text-white"
         >
-          Cancel reasoning
+          Cancelar
         </button>
       )}
     </div>
@@ -84,22 +53,21 @@ interface ThinkChatBoxProps {
 export function ThinkChatBox({
   messages,
   loading,
-  assessing = false,
   validationError,
   input,
   onInputChange,
   onSend,
   onCancel,
   disabled,
-  placeholder = 'Message EXIST…',
+  placeholder = 'Escribí lo que estés pensando…',
 }: ThinkChatBoxProps) {
-  const isBusy = loading || assessing
+  const isBusy = loading
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, loading, assessing])
+  }, [messages, loading])
 
   const canSend = !disabled && !isBusy && input.trim().length > 0
 
@@ -111,19 +79,18 @@ export function ThinkChatBox({
 
   return (
     <div className="flex min-h-[min(70vh,640px)] flex-col overflow-hidden rounded-2xl border border-exist-border bg-[#0a0a0c] shadow-[0_8px_48px_rgba(0,0,0,0.4)]">
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
         {messages.length === 0 && !isBusy && (
           <div className="flex h-full min-h-[280px] flex-col items-center justify-center text-center">
-            <p className="text-sm font-medium text-zinc-400">Start thinking with EXIST</p>
+            <p className="text-sm font-medium text-zinc-400">Charlá con EXIST</p>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-600">
-              Share an idea, ask for a big concept, pressure-test assumptions, or explore what to
-              build next.
+              Tirá una idea, aunque esté incompleta. Podés debatir, corregir y ir afinando
+              mensaje a mensaje.
             </p>
           </div>
         )}
 
-        <div className="space-y-6">
+        <div className="space-y-5">
           {messages.map((m) =>
             m.role === 'user' ? (
               <div key={m.id} className="flex justify-end">
@@ -137,16 +104,6 @@ export function ThinkChatBox({
               </div>
             ),
           )}
-          {assessing && (
-            <div className="flex justify-start">
-              <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-exist-border bg-exist-surface px-4 py-3">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-exist-accent/20 text-[10px] font-bold text-exist-accent">
-                  E
-                </span>
-                <span className="text-xs text-exist-muted">Checking if this is a real idea…</span>
-              </div>
-            </div>
-          )}
           {loading && (
             <div className="flex justify-start">
               <ThinkingDots onCancel={onCancel} />
@@ -156,7 +113,6 @@ export function ThinkChatBox({
         </div>
       </div>
 
-      {/* Input — fixed at bottom like ChatGPT */}
       <div className="border-t border-exist-border bg-exist-bg/80 p-3 sm:p-4">
         <div className="relative flex items-end gap-2 rounded-xl border border-exist-border bg-exist-surface focus-within:border-exist-accent/40">
           <textarea
@@ -178,7 +134,7 @@ export function ThinkChatBox({
             type="button"
             onClick={isBusy ? onCancel : handleSend}
             disabled={isBusy ? !onCancel : !canSend}
-            aria-label={isBusy ? 'Cancel' : 'Send message'}
+            aria-label={isBusy ? 'Cancelar' : 'Enviar'}
             className={`mb-2 mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-30 ${
               isBusy
                 ? 'border border-zinc-600 bg-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-white'
@@ -208,9 +164,7 @@ export function ThinkChatBox({
           </p>
         )}
         <p className="mt-2 text-center text-[11px] text-zinc-600">
-          {isBusy
-            ? 'Stop to cancel'
-            : 'Enter to send · Shift+Enter for new line'}
+          {isBusy ? 'Detener para cancelar' : 'Enter para enviar · Shift+Enter nueva línea'}
         </p>
       </div>
     </div>

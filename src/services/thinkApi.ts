@@ -1,6 +1,7 @@
-import type { ThinkMode, ThinkResponse } from '../types/think'
+import type { ThinkMessage, ThinkMode, ThinkResponse } from '../types/think'
 import { detectInputLanguage } from '../lib/detectLanguage'
 import { mockThinkResponse } from '../lib/mockThinkSpace'
+import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -20,15 +21,48 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-export async function askThinkExist(
+async function askThinkExistRemote(
   input: string,
-  mode: ThinkMode = 'improve',
+  history: ThinkMessage[],
+  language: 'es' | 'en',
   signal?: AbortSignal,
 ): Promise<ThinkResponse> {
-  const language = detectInputLanguage(input)
-  await delay(700 + Math.random() * 500, signal)
-  // Real API: POST /api/think with { input, mode, language }
-  return mockThinkResponse(input, mode, language)
+  const res = await fetch(apiUrl('/api/think'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ input, language, history }),
+    signal,
+  })
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(data?.error ?? apiBadResponseMessage())
+  }
+
+  return (await res.json()) as ThinkResponse
 }
 
-// Replace mock with POST /api/think when backend is ready
+export async function askThinkExist(
+  input: string,
+  _mode: ThinkMode = 'improve',
+  signal?: AbortSignal,
+  history: ThinkMessage[] = [],
+): Promise<ThinkResponse> {
+  const language = detectInputLanguage(input)
+
+  try {
+    return await askThinkExistRemote(input, history, language, signal)
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') throw err
+    if (err instanceof TypeError) {
+      // Network failure — fall back to local mock in dev
+      await delay(400 + Math.random() * 400, signal)
+      return mockThinkResponse(input, 'improve', language, history)
+    }
+    if (import.meta.env.DEV) {
+      await delay(400 + Math.random() * 400, signal)
+      return mockThinkResponse(input, 'improve', language, history)
+    }
+    throw new Error(err instanceof Error ? err.message : apiNetworkErrorMessage())
+  }
+}

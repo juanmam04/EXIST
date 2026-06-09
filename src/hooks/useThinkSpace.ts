@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { ThinkMessage, ThinkMode, ThinkReadiness } from '../types/think'
+import type { ThinkIdeaDraft, ThinkMessage, ThinkMode, ThinkReadiness } from '../types/think'
+import { EMPTY_IDEA_DRAFT } from '../lib/synthesizeThinkIdea'
 import { askThinkExist } from '../services/thinkApi'
-import { assessIdeaInput } from '../services/assessIdeaInput'
+import { assessThinkChatInput } from '../lib/assessThinkChatInput'
 import { savePendingIdea } from '../lib/pendingIdea'
 
 function isAbortError(err: unknown): boolean {
@@ -11,9 +12,10 @@ function isAbortError(err: unknown): boolean {
 export function useThinkSpace() {
   const [messages, setMessages] = useState<ThinkMessage[]>([])
   const [loading, setLoading] = useState(false)
-  const [assessing, setAssessing] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [lastRefinedIdea, setLastRefinedIdea] = useState('')
+  const [ideaDraft, setIdeaDraft] = useState<ThinkIdeaDraft>(EMPTY_IDEA_DRAFT)
+  const [buildReady, setBuildReady] = useState(false)
   const [readiness, setReadiness] = useState<ThinkReadiness>('drafting')
   const abortRef = useRef<AbortController | null>(null)
   const pendingUserMsgIdRef = useRef<string | null>(null)
@@ -23,26 +25,17 @@ export function useThinkSpace() {
     const trimmed = input.trim()
     if (!trimmed || loading) return null
 
+    const assessment = assessThinkChatInput(trimmed)
+    if (!assessment.valid) {
+      setValidationError(assessment.reason)
+      return trimmed
+    }
+
     abortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
     pendingInputRef.current = trimmed
     setValidationError(null)
-    setAssessing(true)
-
-    try {
-      const assessment = await assessIdeaInput(trimmed, controller.signal)
-      if (!assessment.valid) {
-        setValidationError(assessment.reason)
-        pendingInputRef.current = null
-        return trimmed
-      }
-    } catch (err) {
-      if (isAbortError(err)) return trimmed
-      throw err
-    } finally {
-      setAssessing(false)
-    }
 
     const userMsg: ThinkMessage = {
       id: crypto.randomUUID(),
@@ -51,12 +44,20 @@ export function useThinkSpace() {
       createdAt: new Date().toISOString(),
     }
     pendingUserMsgIdRef.current = userMsg.id
-    setMessages((prev) => [...prev, userMsg])
-    setLoading(true)
 
+    let historyBefore: ThinkMessage[] = []
+    setMessages((prev) => {
+      historyBefore = prev
+      return [...prev, userMsg]
+    })
+
+    setLoading(true)
     try {
-      const response = await askThinkExist(trimmed, mode, controller.signal)
-      setLastRefinedIdea(response.refinedIdea)
+      const response = await askThinkExist(trimmed, mode, controller.signal, historyBefore)
+      setLastRefinedIdea(response.refinedIdea || '')
+      setIdeaDraft(response.ideaDraft ?? EMPTY_IDEA_DRAFT)
+      setBuildReady(response.buildReady)
+      if (response.buildReady) setReadiness('ready')
       const existMsg: ThinkMessage = {
         id: crypto.randomUUID(),
         role: 'exist',
@@ -89,10 +90,10 @@ export function useThinkSpace() {
   }, [loading])
 
   const cancelReasoning = useCallback(() => {
-    if ((!loading && !assessing) || !abortRef.current) return null
+    if (!loading || !abortRef.current) return null
     abortRef.current.abort()
     return pendingInputRef.current
-  }, [loading, assessing])
+  }, [loading])
 
   const markReady = useCallback(() => setReadiness('ready'), [])
   const markDrafting = useCallback(() => setReadiness('drafting'), [])
@@ -115,23 +116,25 @@ export function useThinkSpace() {
     pendingUserMsgIdRef.current = null
     setMessages([])
     setLastRefinedIdea('')
+    setIdeaDraft(EMPTY_IDEA_DRAFT)
+    setBuildReady(false)
     setReadiness('drafting')
     setValidationError(null)
-    setAssessing(false)
     setLoading(false)
   }, [])
 
   const hasMessages = messages.length > 0
-  const isBusy = loading || assessing
 
   return useMemo(
     () => ({
       messages,
       loading,
-      assessing,
-      isBusy,
+      assessing: false,
+      isBusy: loading,
       validationError,
       lastRefinedIdea,
+      ideaDraft,
+      buildReady,
       readiness,
       hasMessages,
       sendMessage,
@@ -145,10 +148,10 @@ export function useThinkSpace() {
     [
       messages,
       loading,
-      assessing,
-      isBusy,
       validationError,
       lastRefinedIdea,
+      ideaDraft,
+      buildReady,
       readiness,
       hasMessages,
       sendMessage,
