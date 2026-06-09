@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react'
 import type { ThinkMessage } from '../../types/think'
+import { detectInputLanguage } from '../../lib/detectLanguage'
 import { onEnterSubmit } from '../../lib/onEnterSubmit'
+import { useVoiceInput } from '../../hooks/useVoiceInput'
+import { VoiceInputButton } from './VoiceInputButton'
 
 function ExistMessage({ message }: { message: ThinkMessage }) {
   return (
@@ -64,18 +67,38 @@ export function ThinkChatBox({
   const isBusy = loading
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const inputRef = useRef(input)
+  inputRef.current = input
+
+  const voice = useVoiceInput({
+    language: detectInputLanguage(input),
+    getBaseText: () => inputRef.current,
+    onTextChange: onInputChange,
+  })
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
 
-  const canSend = !disabled && !isBusy && input.trim().length > 0
+  const inputBlocked = disabled || isBusy || voice.isRecording || voice.isTranscribing
+  const canSend = !disabled && !isBusy && !voice.isRecording && !voice.isTranscribing && input.trim().length > 0
 
   const handleSend = () => {
     if (!canSend) return
     onSend()
     textareaRef.current?.focus()
   }
+
+  const resizeTextarea = () => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`
+  }
+
+  useEffect(() => {
+    resizeTextarea()
+  }, [input])
 
   return (
     <div className="flex min-h-[min(70vh,640px)] flex-col overflow-hidden rounded-2xl border border-exist-border bg-[#0a0a0c] shadow-[0_8px_48px_rgba(0,0,0,0.4)]">
@@ -84,8 +107,8 @@ export function ThinkChatBox({
           <div className="flex h-full min-h-[280px] flex-col items-center justify-center text-center">
             <p className="text-sm font-medium text-zinc-400">Tu co-founder de ideas</p>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-600">
-              Empezá con lo que tengas — un saludo, una frustración, algo que viste. EXIST te va
-              haciendo las preguntas para llegar a una idea concreta.
+              Escribí o grabá con el micrófono. EXIST transcribe y te ayuda a llegar a una idea
+              concreta.
             </p>
           </div>
         )}
@@ -114,21 +137,38 @@ export function ThinkChatBox({
       </div>
 
       <div className="border-t border-exist-border bg-exist-bg/80 p-3 sm:p-4">
-        <div className="relative flex items-end gap-2 rounded-xl border border-exist-border bg-exist-surface focus-within:border-exist-accent/40">
+        <div
+          className={`relative flex items-end gap-1 rounded-xl border bg-exist-surface transition-colors sm:gap-2 ${
+            voice.isRecording
+              ? 'border-red-500/40 ring-1 ring-red-500/20'
+              : 'border-exist-border focus-within:border-exist-accent/40'
+          }`}
+        >
           <textarea
             ref={textareaRef}
             value={input}
-            onChange={(e) => onInputChange(e.target.value)}
-            placeholder={placeholder}
+            onChange={(e) => {
+              onInputChange(e.target.value)
+              voice.clearError()
+            }}
+            placeholder={
+              voice.isRecording
+                ? 'Escuchando… hablá y lo transcribimos acá'
+                : voice.isTranscribing
+                  ? 'Transcribiendo audio…'
+                  : placeholder
+            }
             rows={1}
-            disabled={disabled || isBusy}
+            disabled={inputBlocked}
             className="max-h-32 min-h-[44px] flex-1 resize-none bg-transparent px-4 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-600 focus:outline-none disabled:opacity-50"
             onKeyDown={(e) => onEnterSubmit(e, handleSend, { disabled: !canSend })}
-            onInput={(e) => {
-              const el = e.currentTarget
-              el.style.height = 'auto'
-              el.style.height = `${Math.min(el.scrollHeight, 128)}px`
-            }}
+            onInput={resizeTextarea}
+          />
+          <VoiceInputButton
+            status={voice.status}
+            supported={voice.supported}
+            disabled={disabled || isBusy}
+            onToggle={voice.toggle}
           />
           <button
             type="button"
@@ -158,13 +198,19 @@ export function ThinkChatBox({
             )}
           </button>
         </div>
-        {validationError && (
+        {(validationError || voice.error) && (
           <p className="mt-2 rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-center text-xs text-red-400">
-            {validationError}
+            {validationError || voice.error}
           </p>
         )}
         <p className="mt-2 text-center text-[11px] text-zinc-600">
-          {isBusy ? 'Detener para cancelar' : 'Enter para enviar · Shift+Enter nueva línea'}
+          {voice.isRecording
+            ? 'Tocá el micrófono otra vez para terminar y transcribir'
+            : voice.isTranscribing
+              ? 'Transcribiendo…'
+              : voice.supported
+                ? 'Enter para enviar · Micrófono para hablar · Shift+Enter nueva línea'
+                : 'Enter para enviar · Shift+Enter nueva línea'}
         </p>
       </div>
     </div>

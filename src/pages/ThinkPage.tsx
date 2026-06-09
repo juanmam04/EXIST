@@ -25,6 +25,8 @@ export function ThinkPage() {
     weakAssumptions,
     readiness,
     hasMessages,
+    sessionRestored,
+    dismissSessionRestored,
     sendMessage,
     cancelReasoning,
     clearValidationError,
@@ -93,6 +95,19 @@ export function ThinkPage() {
             a llegar a algo real — aunque empieces con un hola o un dolor a medias.
           </p>
         </header>
+
+        {sessionRestored && hasMessages && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-exist-border bg-exist-surface/60 px-3 py-2">
+            <p className="text-xs text-zinc-400">Retomamos tu charla anterior</p>
+            <button
+              type="button"
+              onClick={dismissSessionRestored}
+              className="text-xs text-zinc-500 hover:text-white"
+            >
+              Ok
+            </button>
+          </div>
+        )}
 
         <EvolvingIdeaPanel
           ideaDraft={ideaDraft}

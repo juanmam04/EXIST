@@ -6,6 +6,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { generateWithAI } from './generate.js'
 import { generateNameOptions } from './generateName.js'
+import { thinkWithAI } from './think.js'
+import { transcribeWithWhisper } from './transcribe.js'
+import { parseThinkApiHistory } from '../src/lib/thinkHistory.js'
 import { checkDbConnection, isDbConfigured } from './db.js'
 import {
   deleteAllBuilds,
@@ -49,7 +52,7 @@ app.use(
       : undefined,
   ),
 )
-app.use(express.json({ limit: '512kb' }))
+app.use(express.json({ limit: '16mb' }))
 
 function dbUnavailable(res: express.Response) {
   res.status(503).json({ error: 'Database not configured or unavailable.' })
@@ -85,6 +88,57 @@ app.post('/api/generate', async (req, res) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Generation failed.'
     console.error('[EXIST] Generation error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/think', async (req, res) => {
+  const input = typeof req.body?.input === 'string' ? req.body.input.trim() : ''
+  const language = req.body?.language === 'es' ? 'es' : 'en'
+  const history = parseThinkApiHistory(req.body?.history)
+  const ideaDraft = req.body?.ideaDraft
+
+  if (!input) {
+    res.status(400).json({ error: 'Input is required.' })
+    return
+  }
+
+  if (input.length > 2000) {
+    res.status(400).json({ error: 'Message is too long. Keep it under 2000 characters.' })
+    return
+  }
+
+  try {
+    const response = await thinkWithAI(input, history, language, ideaDraft)
+    res.json(response)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Think failed.'
+    console.error('[EXIST] Think error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/transcribe', async (req, res) => {
+  const audio = typeof req.body?.audio === 'string' ? req.body.audio.trim() : ''
+  const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm'
+  const language = req.body?.language === 'en' ? 'en' : 'es'
+
+  if (!audio) {
+    res.status(400).json({ error: 'Audio is required.' })
+    return
+  }
+
+  try {
+    const buffer = Buffer.from(audio, 'base64')
+    if (buffer.length > 12 * 1024 * 1024) {
+      res.status(400).json({ error: 'Audio too large. Max 12MB.' })
+      return
+    }
+    const text = await transcribeWithWhisper(buffer, mimeType, language)
+    res.json({ text })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Transcription failed.'
+    console.error('[EXIST] Transcribe error:', message)
     res.status(500).json({ error: message })
   }
 })
