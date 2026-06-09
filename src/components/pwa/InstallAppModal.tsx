@@ -1,14 +1,11 @@
+import { useEffect, useState } from 'react'
 import { Modal } from '../ui/Modal'
 import { Button } from '../ui/Button'
-import type { InstallPlatform } from '../../hooks/usePwaInstall'
+import { usePwaInstall, type InstallPlatform } from '../../hooks/usePwaInstall'
 
 interface InstallAppModalProps {
   open: boolean
   onClose: () => void
-  platform: InstallPlatform
-  onNativeInstall?: () => void
-  hasNativePrompt?: boolean
-  installing?: boolean
 }
 
 function PlatformSteps({ platform }: { platform: InstallPlatform }) {
@@ -16,16 +13,16 @@ function PlatformSteps({ platform }: { platform: InstallPlatform }) {
     return (
       <ol className="list-decimal space-y-2 pl-4">
         <li>
-          Open this page in <strong className="text-white">Safari</strong>
+          Abrí esta página en <strong className="text-white">Safari</strong>
         </li>
         <li>
-          Tap <strong className="text-white">Share</strong> (cuadrado con flecha)
+          Tocá <strong className="text-white">Compartir</strong> (cuadrado con flecha)
         </li>
         <li>
-          Choose <strong className="text-white">Add to Home Screen</strong>
+          Elegí <strong className="text-white">Agregar a pantalla de inicio</strong>
         </li>
         <li>
-          Tap <strong className="text-white">Add</strong>
+          Tocá <strong className="text-white">Agregar</strong>
         </li>
       </ol>
     )
@@ -35,11 +32,11 @@ function PlatformSteps({ platform }: { platform: InstallPlatform }) {
     return (
       <ol className="list-decimal space-y-2 pl-4">
         <li>
-          Tap the <strong className="text-white">menu ⋮</strong> in Chrome
+          Tocá el <strong className="text-white">menú ⋮</strong> en Chrome
         </li>
         <li>
-          Choose <strong className="text-white">Install app</strong> or{' '}
-          <strong className="text-white">Add to Home screen</strong>
+          Elegí <strong className="text-white">Instalar app</strong> o{' '}
+          <strong className="text-white">Agregar a pantalla de inicio</strong>
         </li>
       </ol>
     )
@@ -49,18 +46,18 @@ function PlatformSteps({ platform }: { platform: InstallPlatform }) {
     return (
       <ol className="list-decimal space-y-2 pl-4">
         <li>
-          Look for the <strong className="text-white">install icon</strong> in the address bar
-          (monitor + arrow)
+          Buscá el ícono de <strong className="text-white">instalar</strong> en la barra de
+          direcciones (monitor + flecha)
         </li>
         <li>
-          Or menu <strong className="text-white">⋮</strong> →{' '}
-          <strong className="text-white">Install exist…</strong> /{' '}
-          <strong className="text-white">Save and share</strong> →{' '}
-          <strong className="text-white">Install</strong>
+          O menú <strong className="text-white">⋮</strong> →{' '}
+          <strong className="text-white">Instalar exist…</strong> /{' '}
+          <strong className="text-white">Guardar y compartir</strong> →{' '}
+          <strong className="text-white">Instalar</strong>
         </li>
         <li>
-          If you don&apos;t see it, refresh the page (<strong className="text-white">Cmd+R</strong>
-          ) and try again
+          Si no aparece, refrescá la página con{' '}
+          <strong className="text-white">Cmd+Shift+R</strong> (recarga forzada)
         </li>
       </ol>
     )
@@ -70,10 +67,10 @@ function PlatformSteps({ platform }: { platform: InstallPlatform }) {
     return (
       <ol className="list-decimal space-y-2 pl-4">
         <li>
-          Safari menu → <strong className="text-white">Add to Dock</strong>
+          Menú Safari → <strong className="text-white">Agregar al Dock</strong>
         </li>
         <li>
-          Or Share → <strong className="text-white">Add to Dock</strong>
+          O Compartir → <strong className="text-white">Agregar al Dock</strong>
         </li>
       </ol>
     )
@@ -82,57 +79,90 @@ function PlatformSteps({ platform }: { platform: InstallPlatform }) {
   if (platform === 'firefox') {
     return (
       <p>
-        Firefox on desktop doesn&apos;t support install yet. Open exist in{' '}
-        <strong className="text-white">Chrome</strong> or <strong className="text-white">Edge</strong>{' '}
-        to install, or use your phone.
+        Firefox en desktop no soporta instalar apps todavía. Abrí exist en{' '}
+        <strong className="text-white">Chrome</strong> o <strong className="text-white">Edge</strong>,
+        o usá tu celular.
       </p>
     )
   }
 
   return (
     <p>
-      Use <strong className="text-white">Chrome</strong>, <strong className="text-white">Edge</strong>,
-      or <strong className="text-white">Safari</strong> on mobile. Look for &ldquo;Install app&rdquo; or
-      &ldquo;Add to Home Screen&rdquo; in the browser menu.
+      Usá <strong className="text-white">Chrome</strong>, <strong className="text-white">Edge</strong> o{' '}
+      <strong className="text-white">Safari</strong> en el celular. Buscá &ldquo;Instalar app&rdquo; o
+      &ldquo;Agregar a pantalla de inicio&rdquo; en el menú del navegador.
     </p>
   )
 }
 
-export function InstallAppModal({
-  open,
-  onClose,
-  platform,
-  onNativeInstall,
-  hasNativePrompt,
-  installing,
-}: InstallAppModalProps) {
+export function InstallAppModal({ open, onClose }: InstallAppModalProps) {
+  const { install, platform, hasNativePrompt, refreshInstallState } = usePwaInstall()
+  const [installing, setInstalling] = useState(false)
+  const [installFailed, setInstallFailed] = useState(false)
+
+  useEffect(() => {
+    if (open) setInstallFailed(false)
+  }, [open])
+
+  const handleNativeInstall = async () => {
+    setInstalling(true)
+    setInstallFailed(false)
+    try {
+      const ok = await install()
+      if (ok) {
+        onClose()
+      } else {
+        setInstallFailed(true)
+      }
+    } finally {
+      setInstalling(false)
+    }
+  }
+
+  const handleRefresh = () => {
+    refreshInstallState()
+    window.location.reload()
+  }
+
   return (
-    <Modal open={open} onClose={onClose} title="Download exist">
+    <Modal open={open} onClose={onClose} title="Descargar exist">
       <div className="space-y-5 text-sm text-exist-muted">
         <p className="leading-relaxed">
-          Install exist on your device — opens like a native app, no App Store needed.
+          Instalá exist en tu dispositivo — se abre como una app nativa, sin App Store.
         </p>
 
-        <p className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-xs leading-relaxed text-zinc-500">
-          If you uninstalled the app, <strong className="text-zinc-300">refresh this page</strong>{' '}
-          (Cmd+R / Ctrl+R) so the browser can offer install again.
-        </p>
-
-        {hasNativePrompt && onNativeInstall && (
-          <Button className="w-full" disabled={installing} onClick={onNativeInstall}>
-            {installing ? 'Installing…' : 'Install now'}
-          </Button>
+        {hasNativePrompt ? (
+          <div className="space-y-3">
+            <Button className="w-full" disabled={installing} onClick={() => void handleNativeInstall()}>
+              {installing ? 'Instalando…' : 'Instalar ahora'}
+            </Button>
+            {installFailed && (
+              <p className="text-xs text-amber-400">
+                El instalador del navegador no respondió. Usá los pasos manuales de abajo o refrescá la
+                página.
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 text-xs leading-relaxed text-amber-200/90">
+            El navegador no ofreció instalación automática. Seguí los pasos manuales — sobre todo si
+            desinstalaste la app hace poco.
+          </p>
         )}
 
         <div>
           <p className="mb-2 text-xs font-medium uppercase tracking-wider text-zinc-500">
-            {hasNativePrompt ? 'Or install manually' : 'How to install'}
+            {hasNativePrompt ? 'O instalá manualmente' : 'Cómo instalar'}
           </p>
           <PlatformSteps platform={platform} />
         </div>
 
+        <Button variant="secondary" className="w-full" onClick={handleRefresh}>
+          Refrescar página
+        </Button>
+
         <p className="text-xs text-zinc-600">
-          Requires HTTPS in production. Local dev works in Chrome with the service worker enabled.
+          En producción necesitás HTTPS. En local funciona en Chrome con el service worker activo.
         </p>
       </div>
     </Modal>

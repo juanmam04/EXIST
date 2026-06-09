@@ -6,6 +6,7 @@ import { UpgradeModal } from '../components/build/UpgradeModal'
 import { GenerationOverlay } from '../components/generation/GenerationOverlay'
 import { useGeneration } from '../context/GenerationContext'
 import { PostAuthRedirectHandler } from '../components/routing/PostAuthRedirectHandler'
+import { PwaInstallProvider } from '../context/PwaInstallContext'
 
 function UpgradeModalHost() {
   const { upgradeModalOpen, closeUpgradeModal } = useBuilds()
@@ -19,6 +20,7 @@ function GenerationOverlayHost() {
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   return (
+    <PwaInstallProvider>
     <AuthProvider>
       <IdeasProvider>
         <BuildsProvider>
@@ -31,5 +33,6 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         </BuildsProvider>
       </IdeasProvider>
     </AuthProvider>
+    </PwaInstallProvider>
   )
 }

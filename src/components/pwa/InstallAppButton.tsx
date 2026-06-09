@@ -16,36 +16,10 @@ export function InstallAppButton({
   className = '',
   label = 'Download',
 }: InstallAppButtonProps) {
-  const { install, runningStandalone, platform, hasNativePrompt } = usePwaInstall()
+  const { runningStandalone } = usePwaInstall()
   const [modalOpen, setModalOpen] = useState(false)
-  const [installing, setInstalling] = useState(false)
 
   if (runningStandalone) return null
-
-  const handleClick = async () => {
-    if (hasNativePrompt) {
-      setInstalling(true)
-      try {
-        const ok = await install()
-        if (!ok) setModalOpen(true)
-      } finally {
-        setInstalling(false)
-      }
-      return
-    }
-    setModalOpen(true)
-  }
-
-  const handleNativeFromModal = async () => {
-    if (!hasNativePrompt) return
-    setInstalling(true)
-    try {
-      const ok = await install()
-      if (ok) setModalOpen(false)
-    } finally {
-      setInstalling(false)
-    }
-  }
 
   return (
     <>
@@ -54,8 +28,7 @@ export function InstallAppButton({
         size={size}
         variant={variant}
         className={className}
-        disabled={installing}
-        onClick={() => void handleClick()}
+        onClick={() => setModalOpen(true)}
         title="Download exist as an app"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -67,17 +40,10 @@ export function InstallAppButton({
             strokeLinejoin="round"
           />
         </svg>
-        {installing ? 'Installing…' : label}
+        {label}
       </Button>
 
-      <InstallAppModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        platform={platform}
-        hasNativePrompt={hasNativePrompt}
-        onNativeInstall={hasNativePrompt ? () => void handleNativeFromModal() : undefined}
-        installing={installing}
-      />
+      <InstallAppModal open={modalOpen} onClose={() => setModalOpen(false)} />
     </>
   )
 }
