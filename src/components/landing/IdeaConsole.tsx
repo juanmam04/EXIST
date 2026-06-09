@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { DEFAULT_IDEA } from '../../constants/defaultIdea'
+import { onEnterSubmit } from '../../lib/onEnterSubmit'
 
 interface IdeaConsoleProps {
   onSubmit: (idea: string) => void
@@ -56,12 +57,7 @@ export function IdeaConsole({
             rows={6}
             disabled={isLoading}
             className="min-h-[140px] w-full resize-none bg-transparent text-base leading-relaxed text-exist-text placeholder:text-zinc-600 focus:outline-none disabled:opacity-50 sm:min-h-[156px]"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                if (canSubmit) handleSubmit()
-              }
-            }}
+            onKeyDown={(e) => onEnterSubmit(e, handleSubmit, { disabled: !canSubmit })}
           />
         </div>
 

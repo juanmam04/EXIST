@@ -1,93 +1,86 @@
 import { useCallback, useMemo, useState } from 'react'
-import type { ThinkMode, ThinkReadiness, ThinkResponse, ThinkRevision } from '../types/think'
+import type { ThinkMessage, ThinkMode, ThinkReadiness } from '../types/think'
 import { askThinkExist } from '../services/thinkApi'
 import { savePendingIdea } from '../lib/pendingIdea'
 
 export function useThinkSpace() {
-  const [draft, setDraft] = useState('')
-  const [analysis, setAnalysis] = useState<ThinkResponse | null>(null)
-  const [revisions, setRevisions] = useState<ThinkRevision[]>([])
+  const [messages, setMessages] = useState<ThinkMessage[]>([])
   const [loading, setLoading] = useState(false)
+  const [lastRefinedIdea, setLastRefinedIdea] = useState('')
   const [readiness, setReadiness] = useState<ThinkReadiness>('drafting')
 
-  const refine = useCallback(
-    async (mode: ThinkMode = 'improve', focusNote?: string) => {
-      const base = draft.trim()
-      if (!base || loading) return
+  const sendMessage = useCallback(
+    async (input: string, mode: ThinkMode = 'improve') => {
+      const trimmed = input.trim()
+      if (!trimmed || loading) return
 
-      const input = focusNote?.trim() ? `${base}\n\n[Focus: ${focusNote.trim()}]` : base
+      const userMsg: ThinkMessage = {
+        id: crypto.randomUUID(),
+        role: 'user',
+        content: trimmed,
+        createdAt: new Date().toISOString(),
+      }
+      setMessages((prev) => [...prev, userMsg])
       setLoading(true)
 
       try {
-        const response = await askThinkExist(input, mode)
-        setAnalysis(response)
-        setRevisions((prev) => [
-          ...prev,
-          {
-            id: crypto.randomUUID(),
-            draft: base,
-            mode,
-            response,
-            createdAt: new Date().toISOString(),
-          },
-        ])
+        const response = await askThinkExist(trimmed, mode)
+        setLastRefinedIdea(response.refinedIdea)
+        const existMsg: ThinkMessage = {
+          id: crypto.randomUUID(),
+          role: 'exist',
+          content: response.critique,
+          response,
+          createdAt: new Date().toISOString(),
+        }
+        setMessages((prev) => [...prev, existMsg])
       } finally {
         setLoading(false)
       }
     },
-    [draft, loading],
+    [loading],
   )
-
-  const applyRefinedToDraft = useCallback(() => {
-    if (analysis?.refinedIdea) setDraft(analysis.refinedIdea)
-  }, [analysis])
 
   const markReady = useCallback(() => setReadiness('ready'), [])
   const markDrafting = useCallback(() => setReadiness('drafting'), [])
 
   const prepareBuild = useCallback(
     (idea?: string) => {
-      const toSave = idea?.trim() || analysis?.refinedIdea || draft.trim()
+      const toSave = idea?.trim() || lastRefinedIdea
       if (toSave) savePendingIdea(toSave)
       return toSave
     },
-    [analysis, draft],
+    [lastRefinedIdea],
   )
 
   const reset = useCallback(() => {
-    setDraft('')
-    setAnalysis(null)
-    setRevisions([])
+    setMessages([])
+    setLastRefinedIdea('')
     setReadiness('drafting')
   }, [])
 
-  const hasContent = draft.trim().length > 0
+  const hasMessages = messages.length > 0
 
   return useMemo(
     () => ({
-      draft,
-      setDraft,
-      analysis,
-      revisions,
+      messages,
       loading,
+      lastRefinedIdea,
       readiness,
-      hasContent,
-      refine,
-      applyRefinedToDraft,
+      hasMessages,
+      sendMessage,
       markReady,
       markDrafting,
       prepareBuild,
       reset,
     }),
     [
-      draft,
-      analysis,
-      revisions,
+      messages,
       loading,
+      lastRefinedIdea,
       readiness,
-      hasContent,
-      refine,
-      applyRefinedToDraft,
+      hasMessages,
+      sendMessage,
       markReady,
       markDrafting,
       prepareBuild,

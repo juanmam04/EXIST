@@ -5,6 +5,7 @@ import { isAdminUser, getUserRole } from '../../lib/adminAuth'
 import { Logo } from '../brand/Logo'
 import { RoleBadge } from '../ui/RoleBadge'
 import { NavbarShell } from './NavbarShell'
+import { InstallAppButton } from '../pwa/InstallAppButton'
 
 export function AppNavbar() {
   const { user, profile, signOut } = useAuth()
@@ -93,6 +94,7 @@ export function AppNavbar() {
       }
       end={
         <>
+          <InstallAppButton />
           {searchOpen ? (
             <form onSubmit={handleSearch} className="flex items-center">
               <input

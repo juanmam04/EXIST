@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Build, WorkspaceTabId } from '../../types/build'
 import type { AskExistMessage, AskExistResponse } from '../../types/askExist'
+import { onEnterSubmit } from '../../lib/onEnterSubmit'
 import { getSuggestionPrompt } from '../../lib/mockAskExist'
 import { askExist } from '../../services/askExistApi'
 import { trackAskExistMessage, logActivity } from '../../lib/adminStorage'
@@ -135,12 +136,9 @@ export function AskExistBlock({ build, onNavigateTab }: AskExistBlockProps) {
             rows={3}
             disabled={loading}
             className="w-full resize-none rounded-xl border border-white/[0.08] bg-black/30 px-4 py-3 text-sm leading-relaxed text-exist-text placeholder:text-zinc-600 focus:border-exist-accent/35 focus:outline-none disabled:opacity-60"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                void submit(input)
-              }
-            }}
+            onKeyDown={(e) =>
+              onEnterSubmit(e, () => void submit(input), { disabled: loading || !input.trim() })
+            }
           />
 
           <div className="mt-3 flex justify-end">

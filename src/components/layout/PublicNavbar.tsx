@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext'
 import { Button } from '../ui/Button'
 import { Logo } from '../brand/Logo'
 import { NavbarShell } from './NavbarShell'
+import { InstallAppButton } from '../pwa/InstallAppButton'
 
 export function PublicNavbar() {
   const { isAuthenticated } = useAuth()
@@ -48,6 +49,7 @@ export function PublicNavbar() {
       }
       end={
         <nav className="flex items-center gap-0.5 sm:gap-1">
+          <InstallAppButton />
           {isAuthenticated ? (
             <>
               <Link

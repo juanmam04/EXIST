@@ -9,6 +9,7 @@ import { Button } from '../components/ui/Button'
 import type { RefinedIdeaOutput } from '../types/idea'
 import { ThinkAnalysisPanel } from '../components/think/ThinkWorkspace'
 import { THINK_MODES } from '../lib/mockThinkSpace'
+import { onEnterSubmit } from '../lib/onEnterSubmit'
 import type { ThinkMode } from '../types/think'
 
 function DetailSection({ label, children }: { label: string; children: React.ReactNode }) {
@@ -80,11 +81,14 @@ export function IdeaDetailPage() {
     }
   }
 
-  const handleRefine = (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleRefine = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (thinking || !draft.trim()) return
     void refine(activeMode, focusNote)
     setFocusNote('')
   }
+
+  const canRefine = !thinking && draft.trim().length > 0
 
   const handleMarkReady = () => {
     updateIdea({ status: 'ready_to_build' })
@@ -260,6 +264,7 @@ export function IdeaDetailPage() {
                 onBlur={saveDraft}
                 rows={6}
                 className="w-full resize-none rounded-xl border border-exist-border bg-exist-surface px-4 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
+                onKeyDown={(e) => onEnterSubmit(e, () => handleRefine(), { disabled: !canRefine })}
               />
               <div className="flex flex-wrap gap-2">
                 {THINK_MODES.map(({ id, label }) => (
@@ -283,8 +288,9 @@ export function IdeaDetailPage() {
                   onChange={(e) => setFocusNote(e.target.value)}
                   placeholder="Optional focus…"
                   className="flex-1 rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
+                  onKeyDown={(e) => onEnterSubmit(e, () => handleRefine(), { disabled: !canRefine })}
                 />
-                <Button type="submit" disabled={thinking || !draft.trim()}>
+                <Button type="submit" disabled={!canRefine}>
                   {thinking ? 'Refining…' : 'Refine'}
                 </Button>
               </form>
