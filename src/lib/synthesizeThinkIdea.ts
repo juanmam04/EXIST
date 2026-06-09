@@ -34,6 +34,17 @@ function isVagueStart(text: string): boolean {
   )
 }
 
+function isGreeting(text: string): boolean {
+  const normalized = text
+    .trim()
+    .toLowerCase()
+    .replace(/[!?.¡¿]+$/g, '')
+    .replace(/\s+/g, ' ')
+  return /^(hola|hello|hi|hey|buenas|buen d[ií]a|buenos d[ií]as|good morning|good afternoon|good evening|qu[eé] tal|howdy|saludos|hey exist)$/.test(
+    normalized,
+  )
+}
+
 function pickLongest(current: string, candidate: string): string {
   const next = cleanSlot(candidate)
   if (!next) return current
@@ -230,6 +241,11 @@ export function conversationalThinkReply(
   }
 
   if (turn === 1) {
+    if (isGreeting(input)) {
+      return lang === 'es'
+        ? `Hola. ¿Qué vas a hacer existir hoy?\n\nPuede ser una idea a medias, un problema que viste, o algo que te ronda la cabeza.`
+        : `Hey. What are you going to make exist today?\n\nCould be half an idea, a problem you noticed, or something that's been on your mind.`
+    }
     if (isUnsure(input) || isVagueStart(input)) {
       return lang === 'es'
         ? `Dale. No hace falta tenerla clara — la vamos construyendo juntos.\n\n¿Para quién sería y qué les molesta hoy que te haga pensar "esto debería existir"?`
