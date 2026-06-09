@@ -39,12 +39,26 @@ function detectPlatform(): InstallPlatform {
   return 'other'
 }
 
+async function detectInstalledApp(): Promise<boolean> {
+  if (!('getInstalledRelatedApps' in navigator)) return false
+  try {
+    const nav = navigator as Navigator & {
+      getInstalledRelatedApps: () => Promise<{ id?: string; platform: string }[]>
+    }
+    const apps = await nav.getInstalledRelatedApps()
+    return apps.length > 0
+  } catch {
+    return false
+  }
+}
+
 interface PwaInstallContextValue {
   install: () => Promise<boolean>
   runningStandalone: boolean
+  alreadyInstalled: boolean
   platform: InstallPlatform
   hasNativePrompt: boolean
-  refreshInstallState: () => void
+  refreshInstallState: () => Promise<void>
 }
 
 const PwaInstallContext = createContext<PwaInstallContextValue | null>(null)
@@ -52,14 +66,17 @@ const PwaInstallContext = createContext<PwaInstallContextValue | null>(null)
 export function PwaInstallProvider({ children }: { children: ReactNode }) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
   const [runningStandalone, setRunningStandalone] = useState(isStandalone)
+  const [alreadyInstalled, setAlreadyInstalled] = useState(false)
   const [platform] = useState(detectPlatform)
 
-  const refreshInstallState = useCallback(() => {
+  const refreshInstallState = useCallback(async () => {
     setRunningStandalone(isStandalone())
+    const installed = await detectInstalledApp()
+    setAlreadyInstalled(installed)
   }, [])
 
   useEffect(() => {
-    refreshInstallState()
+    void refreshInstallState()
 
     const onBeforeInstall = (e: Event) => {
       e.preventDefault()
@@ -67,26 +84,28 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
     }
 
     const onInstalled = () => {
-      refreshInstallState()
+      void refreshInstallState()
       setDeferredPrompt(null)
     }
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refreshInstallState()
+      if (document.visibilityState === 'visible') void refreshInstallState()
     }
+
+    const onFocus = () => void refreshInstallState()
 
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
     window.addEventListener('appinstalled', onInstalled)
     document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', refreshInstallState)
-    window.addEventListener('pageshow', refreshInstallState)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('pageshow', onFocus)
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall)
       window.removeEventListener('appinstalled', onInstalled)
       document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', refreshInstallState)
-      window.removeEventListener('pageshow', refreshInstallState)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('pageshow', onFocus)
     }
   }, [refreshInstallState])
 
@@ -96,7 +115,7 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
       await deferredPrompt.prompt()
       const { outcome } = await deferredPrompt.userChoice
       setDeferredPrompt(null)
-      if (outcome === 'accepted') refreshInstallState()
+      if (outcome === 'accepted') await refreshInstallState()
       return outcome === 'accepted'
     } catch {
       setDeferredPrompt(null)
@@ -108,11 +127,12 @@ export function PwaInstallProvider({ children }: { children: ReactNode }) {
     () => ({
       install,
       runningStandalone,
+      alreadyInstalled,
       platform,
       hasNativePrompt: Boolean(deferredPrompt),
       refreshInstallState,
     }),
-    [install, runningStandalone, platform, deferredPrompt, refreshInstallState],
+    [install, runningStandalone, alreadyInstalled, platform, deferredPrompt, refreshInstallState],
   )
 
   return <PwaInstallContext.Provider value={value}>{children}</PwaInstallContext.Provider>

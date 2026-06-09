@@ -2,6 +2,7 @@ import type { Build } from '../types/build'
 import type { Idea } from '../types/idea'
 import { getIdeas } from '../services/ideaService'
 import { loadFeaturedBuildIds } from './adminStorage'
+import { getAppOrigin } from './appUrl'
 
 export function loadAllIdeas(): Idea[] {
   return getIdeas()
@@ -41,10 +42,8 @@ export function getFeaturedBuildIds(): string[] {
 }
 
 export function buildPublicUrl(slug: string): string {
-  if (typeof window !== 'undefined') {
-    return `${window.location.origin}/p/${slug}`
-  }
-  return `/p/${slug}`
+  const origin = getAppOrigin()
+  return origin ? `${origin}/p/${slug}` : `/p/${slug}`
 }
 
 export function buildWorkspaceUrl(buildId: string, tab?: string): string {

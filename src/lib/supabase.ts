@@ -15,6 +15,9 @@ export const supabase: SupabaseClient = createClient(
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,
+      storage: localStorage,
+      storageKey: 'exist-auth',
+      flowType: 'pkce',
     },
   },
 )

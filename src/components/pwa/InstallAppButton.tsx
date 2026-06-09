@@ -16,10 +16,12 @@ export function InstallAppButton({
   className = '',
   label = 'Download',
 }: InstallAppButtonProps) {
-  const { runningStandalone } = usePwaInstall()
+  const { runningStandalone, alreadyInstalled } = usePwaInstall()
   const [modalOpen, setModalOpen] = useState(false)
 
   if (runningStandalone) return null
+
+  const buttonLabel = alreadyInstalled ? 'Open app' : label
 
   return (
     <>
@@ -29,7 +31,7 @@ export function InstallAppButton({
         variant={variant}
         className={className}
         onClick={() => setModalOpen(true)}
-        title="Download exist as an app"
+        title={alreadyInstalled ? 'Abrir exist instalada' : 'Download exist as an app'}
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path
@@ -40,7 +42,7 @@ export function InstallAppButton({
             strokeLinejoin="round"
           />
         </svg>
-        {label}
+        {buttonLabel}
       </Button>
 
       <InstallAppModal open={modalOpen} onClose={() => setModalOpen(false)} />

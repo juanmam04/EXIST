@@ -4,17 +4,19 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
-import type { Session } from '@supabase/supabase-js'
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import type { User } from '../types/user'
 import type { Profile } from '../types/profile'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { authErrorMessage, resolveUser } from '../lib/authUtils'
 import { fetchProfile } from '../services/supabaseProfiles'
-import { clearUser } from '../lib/storage'
+import { clearUser, saveUser } from '../lib/storage'
+import { getAppOrigin } from '../lib/appUrl'
 
 type AuthMode = 'signin' | 'signup'
 
@@ -39,26 +41,49 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null)
 
-const AUTH_CALLBACK = `${window.location.origin}/auth/callback`
+function authCallbackUrl(): string {
+  return `${getAppOrigin()}/auth/callback`
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loading, setLoading] = useState(true)
+  const userInitiatedSignOut = useRef(false)
+  const initialAuthResolved = useRef(false)
 
   const user = useMemo(() => resolveUser(profile, session), [profile, session])
 
-  const loadProfile = useCallback(async (userId: string) => {
-    const p = await fetchProfile(userId)
-    setProfile(p)
-    return p
+  const syncUserCache = useCallback((nextSession: Session | null, nextProfile: Profile | null) => {
+    const resolved = resolveUser(nextProfile, nextSession)
+    if (resolved) saveUser(resolved)
+    else clearUser()
   }, [])
+
+  const loadProfile = useCallback(
+    async (userId: string, activeSession: Session) => {
+      const p = await fetchProfile(userId)
+      setProfile(p)
+      syncUserCache(activeSession, p)
+      return p
+    },
+    [syncUserCache],
+  )
 
   const refreshProfile = useCallback(async () => {
     if (!session?.user.id) return
-    await loadProfile(session.user.id)
-  }, [session?.user.id, loadProfile])
+    await loadProfile(session.user.id, session)
+  }, [session, loadProfile])
+
+  const refreshSession = useCallback(async () => {
+    if (!isSupabaseConfigured()) return
+    const { data } = await supabase.auth.getSession()
+    if (data.session) {
+      setSession(data.session)
+      await loadProfile(data.session.user.id, data.session)
+    }
+  }, [loadProfile])
 
   useEffect(() => {
     if (!isSupabaseConfigured()) {
@@ -68,40 +93,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let mounted = true
 
-    supabase.auth.getSession().then(({ data: { session: initial } }) => {
+    const finishInitialLoad = () => {
+      if (!mounted || initialAuthResolved.current) return
+      initialAuthResolved.current = true
+      setLoading(false)
+    }
+
+    void supabase.auth.getSession().then(({ data: { session: initial } }) => {
       if (!mounted) return
       setSession(initial)
       if (initial?.user.id) {
-        void loadProfile(initial.user.id).finally(() => {
-          if (mounted) setLoading(false)
-        })
+        void loadProfile(initial.user.id, initial).finally(finishInitialLoad)
       } else {
-        setLoading(false)
+        finishInitialLoad()
       }
     })
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, nextSession) => {
+      if (!mounted) return
+
+      if (event === 'SIGNED_OUT' && !userInitiatedSignOut.current) {
+        void supabase.auth.getSession().then(({ data: { session: recovered } }) => {
+          if (!mounted) return
+          if (recovered) {
+            setSession(recovered)
+            void loadProfile(recovered.user.id, recovered)
+          } else {
+            setSession(null)
+            setProfile(null)
+            clearUser()
+          }
+        })
+        finishInitialLoad()
+        return
+      }
+
       setSession(nextSession)
       if (nextSession?.user.id) {
-        void loadProfile(nextSession.user.id)
-      } else {
+        void loadProfile(nextSession.user.id, nextSession)
+      } else if (event === 'SIGNED_OUT') {
         setProfile(null)
+        clearUser()
       }
+
+      finishInitialLoad()
     })
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshSession()
+    }
+    const onFocus = () => void refreshSession()
+
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onFocus)
 
     return () => {
       mounted = false
       subscription.unsubscribe()
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onFocus)
     }
-  }, [loadProfile])
+  }, [loadProfile, refreshSession])
 
   const signInWithOAuth = useCallback(async (provider: 'google' | 'github') => {
     if (!isSupabaseConfigured()) throw new Error('Supabase is not configured.')
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: AUTH_CALLBACK },
+      options: { redirectTo: authCallbackUrl() },
     })
     if (error) throw error
   }, [])
@@ -126,7 +186,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
         options: {
           data: { full_name: fullName.trim() },
-          emailRedirectTo: AUTH_CALLBACK,
+          emailRedirectTo: authCallbackUrl(),
         },
       })
       if (error) throw error
@@ -135,12 +195,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const signOut = useCallback(async () => {
+    userInitiatedSignOut.current = true
     clearUser()
     setProfile(null)
     setSession(null)
     if (isSupabaseConfigured()) {
       await supabase.auth.signOut()
     }
+    userInitiatedSignOut.current = false
   }, [])
 
   const openAuth = useCallback(
@@ -158,7 +220,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       session,
       loading,
-      isAuthenticated: Boolean(session && user),
+      isAuthenticated: Boolean(session),
       signInWithGoogle,
       signInWithGitHub,
       signInWithEmail,
