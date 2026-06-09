@@ -28,12 +28,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const body = readJsonBody<{
     input?: string
     language?: 'es' | 'en'
+    locale?: string
     history?: unknown
     ideaDraft?: unknown
   }>(req)
 
   const input = typeof body.input === 'string' ? body.input.trim() : ''
   const language = body.language === 'es' ? 'es' : 'en'
+  const locale = typeof body.locale === 'string' ? body.locale : language === 'es' ? 'es' : 'en'
   const history = parseThinkApiHistory(body.history)
   const ideaDraft = readIdeaDraft(body.ideaDraft)
 
@@ -48,7 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const response = await thinkWithAI(input, history, language, ideaDraft)
+    const response = await thinkWithAI(input, history, language, locale, ideaDraft)
     res.status(200).json(response)
   } catch (error) {
     handleApiError(res, error, 'Think')

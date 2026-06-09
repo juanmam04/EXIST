@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react'
 import type { ThinkMessage } from '../../types/think'
-import { detectInputLanguage } from '../../lib/detectLanguage'
+import {
+  resolveSpeechLanguageTag,
+  whisperLanguageHint,
+} from '../../lib/resolveChatLanguage'
 import { onEnterSubmit } from '../../lib/onEnterSubmit'
 import { useVoiceInput } from '../../hooks/useVoiceInput'
 import { VoiceInputButton } from './VoiceInputButton'
@@ -71,7 +74,8 @@ export function ThinkChatBox({
   inputRef.current = input
 
   const voice = useVoiceInput({
-    language: detectInputLanguage(input),
+    speechLanguageTag: resolveSpeechLanguageTag(input, messages),
+    whisperLanguageHint: whisperLanguageHint(input, messages),
     getBaseText: () => inputRef.current,
     onTextChange: onInputChange,
   })

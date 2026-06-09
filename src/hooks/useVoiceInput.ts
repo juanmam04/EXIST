@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   getSpeechRecognition,
   isSpeechRecognitionSupported,
-  speechLanguageTag,
   type SpeechRecognitionEventLike,
   type SpeechRecognitionLike,
 } from '../lib/speechRecognition'
@@ -37,13 +36,15 @@ function transcriptFromSession(event: SpeechRecognitionEventLike): string {
 }
 
 interface UseVoiceInputOptions {
-  language?: 'es' | 'en'
+  speechLanguageTag: string
+  whisperLanguageHint?: string
   getBaseText: () => string
   onTextChange: (value: string) => void
 }
 
 export function useVoiceInput({
-  language = 'es',
+  speechLanguageTag,
+  whisperLanguageHint,
   getBaseText,
   onTextChange,
 }: UseVoiceInputOptions) {
@@ -121,7 +122,7 @@ export function useVoiceInput({
       const controller = new AbortController()
       abortRef.current = controller
 
-      const text = await transcribeAudioBlob(blob, language, controller.signal)
+      const text = await transcribeAudioBlob(blob, whisperLanguageHint, controller.signal)
       onTextChange(mergeText(baseTextRef.current, text))
       setError(null)
     } catch (err) {
@@ -138,7 +139,7 @@ export function useVoiceInput({
       cleanupStream()
       setStatus('idle')
     }
-  }, [cleanupStream, language, onTextChange])
+  }, [cleanupStream, whisperLanguageHint, onTextChange])
 
   const startRecording = useCallback(async () => {
     if (!supported || status !== 'idle') return
@@ -165,7 +166,7 @@ export function useVoiceInput({
       if (SpeechRecognition) {
         const recognition = new SpeechRecognition()
         recognitionRef.current = recognition
-        recognition.lang = speechLanguageTag(language)
+        recognition.lang = speechLanguageTag
         recognition.continuous = true
         recognition.interimResults = true
         recognition.maxAlternatives = 1
@@ -196,7 +197,7 @@ export function useVoiceInput({
       setError(message)
       setStatus('idle')
     }
-  }, [cleanupStream, getBaseText, language, onTextChange, status, supported])
+  }, [cleanupStream, getBaseText, speechLanguageTag, onTextChange, status, supported])
 
   const toggle = useCallback(() => {
     if (status === 'recording') void stopRecording()

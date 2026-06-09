@@ -65,6 +65,7 @@ function buildAnthropicMessages(
   history: ThinkApiHistoryMessage[],
   input: string,
   language: 'es' | 'en',
+  locale: string,
   currentDraft?: ThinkIdeaDraft,
 ): MessageParam[] {
   const messages: MessageParam[] = history.map((m) => ({
@@ -84,7 +85,7 @@ function buildAnthropicMessages(
 
   messages.push({
     role: 'user',
-    content: `${input}${draftNote}${turnNote}\n\n[Idioma: ${language === 'es' ? 'español' : 'inglés'}. Devolvé SOLO JSON.]`,
+    content: `${input}${draftNote}${turnNote}\n\n[Locale del usuario: ${locale}. Respondé en el MISMO idioma que usa en el hilo — español, inglés, portugués, francés, o el que sea. Devolvé SOLO JSON.]`,
   })
 
   return messages
@@ -94,10 +95,11 @@ export async function thinkWithAI(
   input: string,
   history: ThinkApiHistoryMessage[] = [],
   language: 'es' | 'en' = 'en',
+  locale = 'en',
   ideaDraftFromClient?: ThinkIdeaDraft,
 ): Promise<ThinkResponse> {
   const anthropic = getAnthropicClient()
-  const messages = buildAnthropicMessages(history, input, language, ideaDraftFromClient)
+  const messages = buildAnthropicMessages(history, input, language, locale, ideaDraftFromClient)
 
   const message = await anthropic.messages.create({
     model: MODEL,

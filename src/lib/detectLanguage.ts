@@ -8,10 +8,17 @@ const ENGLISH_MARKERS =
 
 const SPANISH_ARTICLES = /\b(el|la|los|las|un|una|unos|unas|de|del|al|en|y|o|u)\b/i
 
+function browserFallback(): InputLanguage {
+  if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('es')) {
+    return 'es'
+  }
+  return 'en'
+}
+
 /** Lightweight detection — good enough for think / build prompts */
 export function detectInputLanguage(text: string): InputLanguage {
   const lower = text.toLowerCase().trim()
-  if (!lower) return 'en'
+  if (!lower) return browserFallback()
 
   if (/[áéíóúñ¿¡]/.test(lower)) return 'es'
 
@@ -22,5 +29,5 @@ export function detectInputLanguage(text: string): InputLanguage {
   if (enHits > esHits) return 'en'
   if (SPANISH_ARTICLES.test(lower)) return 'es'
 
-  return 'en'
+  return browserFallback()
 }

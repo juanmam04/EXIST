@@ -95,6 +95,7 @@ app.post('/api/generate', async (req, res) => {
 app.post('/api/think', async (req, res) => {
   const input = typeof req.body?.input === 'string' ? req.body.input.trim() : ''
   const language = req.body?.language === 'es' ? 'es' : 'en'
+  const locale = typeof req.body?.locale === 'string' ? req.body.locale : language === 'es' ? 'es' : 'en'
   const history = parseThinkApiHistory(req.body?.history)
   const ideaDraft = req.body?.ideaDraft
 
@@ -109,7 +110,7 @@ app.post('/api/think', async (req, res) => {
   }
 
   try {
-    const response = await thinkWithAI(input, history, language, ideaDraft)
+    const response = await thinkWithAI(input, history, language, locale, ideaDraft)
     res.json(response)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Think failed.'
@@ -121,7 +122,10 @@ app.post('/api/think', async (req, res) => {
 app.post('/api/transcribe', async (req, res) => {
   const audio = typeof req.body?.audio === 'string' ? req.body.audio.trim() : ''
   const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm'
-  const language = req.body?.language === 'en' ? 'en' : 'es'
+  const language =
+    typeof req.body?.language === 'string' && req.body.language !== 'auto'
+      ? req.body.language
+      : undefined
 
   if (!audio) {
     res.status(400).json({ error: 'Audio is required.' })

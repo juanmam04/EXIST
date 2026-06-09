@@ -16,7 +16,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const audio = typeof body.audio === 'string' ? body.audio.trim() : ''
   const mimeType = typeof body.mimeType === 'string' ? body.mimeType : 'audio/webm'
-  const language = body.language === 'en' ? 'en' : 'es'
+  const language =
+    typeof body.language === 'string' && body.language !== 'auto' ? body.language : undefined
 
   if (!audio) {
     res.status(400).json({ error: 'Audio is required.' })

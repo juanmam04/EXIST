@@ -3,7 +3,7 @@ const WHISPER_URL = 'https://api.openai.com/v1/audio/transcriptions'
 export async function transcribeWithWhisper(
   audioBuffer: Buffer,
   mimeType: string,
-  language: 'es' | 'en' = 'es',
+  language?: string,
 ): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
@@ -18,7 +18,9 @@ export async function transcribeWithWhisper(
   const form = new FormData()
   form.append('file', file)
   form.append('model', 'whisper-1')
-  form.append('language', language)
+  if (language && language !== 'auto') {
+    form.append('language', language.slice(0, 2).toLowerCase())
+  }
   form.append('response_format', 'json')
 
   const res = await fetch(WHISPER_URL, {

@@ -23,7 +23,7 @@ function blobToBase64(blob: Blob): Promise<string> {
 
 export async function transcribeAudioBlob(
   blob: Blob,
-  language: 'es' | 'en' = 'es',
+  languageHint?: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const audio = await blobToBase64(blob)
@@ -31,7 +31,11 @@ export async function transcribeAudioBlob(
   const res = await fetch(apiUrl('/api/transcribe'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ audio, mimeType: blob.type || 'audio/webm', language }),
+    body: JSON.stringify({
+      audio,
+      mimeType: blob.type || 'audio/webm',
+      language: languageHint ?? 'auto',
+    }),
     signal,
   })
 

@@ -1,5 +1,5 @@
 import type { ThinkIdeaDraft, ThinkMessage, ThinkMode, ThinkResponse } from '../types/think'
-import { detectInputLanguage } from '../lib/detectLanguage'
+import { getBrowserLocale, resolveChatLanguage } from '../lib/resolveChatLanguage'
 import { mockThinkResponse } from '../lib/mockThinkSpace'
 import { toThinkApiHistory } from '../lib/thinkHistory'
 import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
@@ -26,6 +26,7 @@ async function askThinkExistRemote(
   input: string,
   history: ThinkMessage[],
   language: 'es' | 'en',
+  locale: string,
   ideaDraft?: ThinkIdeaDraft,
   signal?: AbortSignal,
 ): Promise<ThinkResponse> {
@@ -35,6 +36,7 @@ async function askThinkExistRemote(
     body: JSON.stringify({
       input,
       language,
+      locale,
       history: toThinkApiHistory(history),
       ideaDraft,
     }),
@@ -56,10 +58,11 @@ export async function askThinkExist(
   history: ThinkMessage[] = [],
   ideaDraft?: ThinkIdeaDraft,
 ): Promise<ThinkResponse> {
-  const language = detectInputLanguage(input)
+  const language = resolveChatLanguage(input, history)
+  const locale = getBrowserLocale()
 
   try {
-    return await askThinkExistRemote(input, history, language, ideaDraft, signal)
+    return await askThinkExistRemote(input, history, language, locale, ideaDraft, signal)
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
     if (err instanceof TypeError) {
