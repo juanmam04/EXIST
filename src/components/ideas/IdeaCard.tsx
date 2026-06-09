@@ -82,7 +82,7 @@ export function IdeaCard({ idea, onArchive }: IdeaCardProps) {
           className="flex-1 text-xs"
           onClick={() => navigate(`/ideas/${idea.id}?continue=1`)}
         >
-          Continue thinking
+          Keep refining
         </Button>
         <Button
           variant="ghost"

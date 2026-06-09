@@ -22,3 +22,14 @@ export interface ThinkResponse {
   buildReady: boolean
   refinedIdea: string
 }
+
+/** One refinement pass — stored for persistence, not shown as chat. */
+export interface ThinkRevision {
+  id: string
+  draft: string
+  mode: ThinkMode
+  response: ThinkResponse
+  createdAt: string
+}
+
+export type ThinkReadiness = 'drafting' | 'ready'

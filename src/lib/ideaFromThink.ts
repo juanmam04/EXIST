@@ -1,5 +1,6 @@
 import type { ThinkMessage } from '../types/think'
-import type { CreateIdeaInput } from '../types/idea'
+import type { CreateIdeaInput, IdeaStatus } from '../types/idea'
+import type { ThinkReadiness, ThinkResponse, ThinkRevision } from '../types/think'
 
 function detectProductType(text: string): string {
   const lower = text.toLowerCase()
@@ -16,6 +17,59 @@ function generateTitle(firstUserMessage: string): string {
   if (!cleaned) return 'Untitled idea'
   const words = cleaned.split(/\s+/).slice(0, 6).join(' ')
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+function revisionsToHistory(revisions: ThinkRevision[]): ThinkMessage[] {
+  return revisions.flatMap((r) => [
+    {
+      id: `${r.id}-draft`,
+      role: 'user' as const,
+      content: r.draft,
+      createdAt: r.createdAt,
+    },
+    {
+      id: `${r.id}-analysis`,
+      role: 'exist' as const,
+      content: r.response.critique,
+      response: r.response,
+      createdAt: r.createdAt,
+    },
+  ])
+}
+
+export function buildIdeaFromThinkWorkspace(
+  draft: string,
+  analysis: ThinkResponse | null,
+  revisions: ThinkRevision[],
+  userId: string | null,
+  readiness: ThinkReadiness,
+): CreateIdeaInput {
+  const rawText = draft.trim()
+  const status: IdeaStatus = readiness === 'ready' ? 'ready_to_build' : 'saved'
+
+  return {
+    userId,
+    title: generateTitle(rawText),
+    rawText,
+    summary: analysis?.refinedIdea ?? rawText,
+    problem: analysis?.critique ?? '',
+    targetUser: '',
+    productType: detectProductType(rawText),
+    market: '',
+    country: '',
+    language: '',
+    currency: '',
+    monetization: '',
+    risks: analysis?.critique ? [analysis.critique] : [],
+    assumptions: analysis?.weakAssumptions ?? [],
+    firstUsers: '',
+    possibleNames: [],
+    mvpSummary: analysis?.refinedIdea ?? '',
+    phaseTwoSummary: '',
+    conversationHistory: revisionsToHistory(revisions),
+    status,
+    convertedBuildId: null,
+  }
 }
 
 export function buildIdeaFromThinkConversation(

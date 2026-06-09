@@ -1,106 +1,138 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ThinkMessage, ThinkMode } from '../types/think'
-import type { Idea, IdeaConversationMessage } from '../types/idea'
+import type { ThinkMode, ThinkResponse, ThinkRevision } from '../types/think'
+import type { Idea } from '../types/idea'
 import { askThinkExist } from '../services/thinkApi'
 
-function toThinkMessages(history: IdeaConversationMessage[]): ThinkMessage[] {
-  return history.map((m) => ({
-    id: m.id,
-    role: m.role,
-    content: m.content,
-    response: m.response,
-    createdAt: m.createdAt,
-  }))
+function latestAnalysisFromIdea(idea: Idea | null): ThinkResponse | null {
+  if (!idea) return null
+  const last = [...idea.conversationHistory].reverse().find((m) => m.response)
+  return last?.response ?? null
 }
 
-function toConversationMessages(messages: ThinkMessage[]): IdeaConversationMessage[] {
-  return messages.map((m) => ({
-    id: m.id,
-    role: m.role,
-    content: m.content,
-    response: m.response,
-    createdAt: m.createdAt,
-  }))
+function revisionsFromIdea(idea: Idea | null): ThinkRevision[] {
+  if (!idea) return []
+  const revisions: ThinkRevision[] = []
+  for (let i = 0; i < idea.conversationHistory.length; i++) {
+    const msg = idea.conversationHistory[i]
+    if (msg.role === 'user' && idea.conversationHistory[i + 1]?.response) {
+      const next = idea.conversationHistory[i + 1]
+      revisions.push({
+        id: msg.id,
+        draft: msg.content,
+        mode: 'improve',
+        response: next.response!,
+        createdAt: msg.createdAt,
+      })
+      i++
+    }
+  }
+  return revisions
 }
 
-export function useThinker(
-  idea: Idea | null,
-  onUpdate: (data: Partial<Idea>) => void,
-) {
-  const [messages, setMessages] = useState<ThinkMessage[]>([])
+export function useThinker(idea: Idea | null, onUpdate: (data: Partial<Idea>) => void) {
+  const [draft, setDraft] = useState('')
+  const [analysis, setAnalysis] = useState<ThinkResponse | null>(null)
+  const [revisions, setRevisions] = useState<ThinkRevision[]>([])
   const [loading, setLoading] = useState(false)
-  const [lastRefinedIdea, setLastRefinedIdea] = useState('')
 
   useEffect(() => {
     if (idea) {
-      setMessages(toThinkMessages(idea.conversationHistory))
-      setLastRefinedIdea(idea.summary ?? '')
+      setDraft(idea.rawText)
+      setAnalysis(latestAnalysisFromIdea(idea))
+      setRevisions(revisionsFromIdea(idea))
     }
   }, [idea?.id])
 
-  const persistMessages = useCallback(
-    (next: ThinkMessage[]) => {
-      onUpdate({ conversationHistory: toConversationMessages(next) })
-    },
-    [onUpdate],
-  )
+  const refine = useCallback(
+    async (mode: ThinkMode = 'improve', focusNote?: string) => {
+      const base = draft.trim()
+      if (!base || loading) return
 
-  const sendMessage = useCallback(
-    async (input: string, mode: ThinkMode = 'improve') => {
-      const trimmed = input.trim()
-      if (!trimmed || loading) return
-
-      const userMsg: ThinkMessage = {
-        id: crypto.randomUUID(),
-        role: 'user',
-        content: trimmed,
-        createdAt: new Date().toISOString(),
-      }
-      const withUser = [...messages, userMsg]
-      setMessages(withUser)
+      const input = focusNote?.trim() ? `${base}\n\n[Focus: ${focusNote.trim()}]` : base
       setLoading(true)
 
       try {
-        const response = await askThinkExist(trimmed, mode)
-        setLastRefinedIdea(response.refinedIdea)
-        const existMsg: ThinkMessage = {
+        const response = await askThinkExist(input, mode)
+        const revision: ThinkRevision = {
           id: crypto.randomUUID(),
-          role: 'exist',
-          content: response.critique,
+          draft: base,
+          mode,
           response,
           createdAt: new Date().toISOString(),
         }
-        const next = [...withUser, existMsg]
-        setMessages(next)
-        persistMessages(next)
-        onUpdate({
-          summary: response.refinedIdea,
-          assumptions: response.weakAssumptions,
-          mvpSummary: response.refinedIdea,
-          status: idea?.status === 'saved' ? 'exploring' : idea?.status,
+        setAnalysis(response)
+        setRevisions((prev) => {
+          const next = [...prev, revision]
+          const history = next.flatMap((r) => [
+            {
+              id: `${r.id}-d`,
+              role: 'user' as const,
+              content: r.draft,
+              createdAt: r.createdAt,
+            },
+            {
+              id: `${r.id}-a`,
+              role: 'exist' as const,
+              content: r.response.critique,
+              response: r.response,
+              createdAt: r.createdAt,
+            },
+          ])
+          onUpdate({
+            rawText: draft,
+            conversationHistory: history,
+            summary: response.refinedIdea,
+            assumptions: response.weakAssumptions,
+            mvpSummary: response.refinedIdea,
+          })
+          return next
         })
       } finally {
         setLoading(false)
       }
     },
-    [loading, messages, persistMessages, onUpdate, idea?.status],
+    [draft, loading, onUpdate],
   )
 
+  const applyRefinedToDraft = useCallback(() => {
+    if (analysis?.refinedIdea) {
+      setDraft(analysis.refinedIdea)
+      onUpdate({ rawText: analysis.refinedIdea })
+    }
+  }, [analysis, onUpdate])
+
   const applySuggestedAction = useCallback(
-    (prompt: string, mode: ThinkMode = 'improve') => {
-      void sendMessage(prompt, mode)
+    (mode: ThinkMode) => {
+      void refine(mode)
     },
-    [sendMessage],
+    [refine],
   )
+
+  const saveDraft = useCallback(() => {
+    onUpdate({ rawText: draft })
+  }, [draft, onUpdate])
 
   return useMemo(
     () => ({
-      messages,
+      draft,
+      setDraft,
+      analysis,
+      revisions,
       loading,
-      lastRefinedIdea,
-      sendMessage,
+      refine,
+      applyRefinedToDraft,
       applySuggestedAction,
+      saveDraft,
     }),
-    [messages, loading, lastRefinedIdea, sendMessage, applySuggestedAction],
+    [
+      draft,
+      analysis,
+      revisions,
+      loading,
+      refine,
+      applyRefinedToDraft,
+      applySuggestedAction,
+      saveDraft,
+    ],
   )
 }

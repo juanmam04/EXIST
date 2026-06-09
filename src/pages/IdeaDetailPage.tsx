@@ -7,38 +7,9 @@ import { IdeaStatusBadge } from '../components/ideas/IdeaStatusBadge'
 import { RefinedIdeaPanel } from '../components/ideas/RefinedIdeaPanel'
 import { Button } from '../components/ui/Button'
 import type { RefinedIdeaOutput } from '../types/idea'
+import { ThinkAnalysisPanel } from '../components/think/ThinkWorkspace'
+import { THINK_MODES } from '../lib/mockThinkSpace'
 import type { ThinkMode } from '../types/think'
-
-const SUGGESTED_ACTIONS: { label: string; prompt: string; mode: ThinkMode }[] = [
-  { label: 'Improve this idea', prompt: 'Improve this idea and make it sharper', mode: 'improve' },
-  {
-    label: 'Find weak assumptions',
-    prompt: 'Kill weak assumptions in this idea',
-    mode: 'killAssumptions',
-  },
-  { label: 'Generate MVP', prompt: 'Define the smallest real MVP for this idea', mode: 'toBuild' },
-  {
-    label: 'Generate Phase 2',
-    prompt: 'What should phase 2 look like after MVP validation?',
-    mode: 'improve',
-  },
-  {
-    label: 'Generate business model',
-    prompt: 'Suggest a realistic business model for this idea',
-    mode: 'improve',
-  },
-  { label: 'Find first users', prompt: 'Find first users for this idea', mode: 'firstUsers' },
-  {
-    label: 'Compare with another idea',
-    prompt: 'Compare this idea with a simpler alternative',
-    mode: 'compare',
-  },
-  {
-    label: 'Make this more ambitious',
-    prompt: 'Make this idea more ambitious without losing focus',
-    mode: 'bigIdea',
-  },
-]
 
 function DetailSection({ label, children }: { label: string; children: React.ReactNode }) {
   if (!children || (typeof children === 'string' && !children.trim())) return null
@@ -71,12 +42,19 @@ export function IdeaDetailPage() {
     [updateIdea],
   )
 
-  const { messages, loading: thinking, sendMessage, applySuggestedAction } = useThinker(
-    idea,
-    handleUpdate,
-  )
+  const {
+    draft,
+    setDraft,
+    analysis,
+    revisions,
+    loading: thinking,
+    refine,
+    applyRefinedToDraft,
+    saveDraft,
+  } = useThinker(idea, handleUpdate)
 
-  const [input, setInput] = useState('')
+  const [activeMode, setActiveMode] = useState<ThinkMode>('improve')
+  const [focusNote, setFocusNote] = useState('')
   const [refined, setRefined] = useState<RefinedIdeaOutput | null>(null)
   const [refining, setRefining] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
@@ -102,10 +80,16 @@ export function IdeaDetailPage() {
     }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleRefine = (e: React.FormEvent) => {
     e.preventDefault()
-    void sendMessage(input)
-    setInput('')
+    void refine(activeMode, focusNote)
+    setFocusNote('')
+  }
+
+  const handleMarkReady = () => {
+    updateIdea({ status: 'ready_to_build' })
+    setSaveSuccess(true)
+    setTimeout(() => setSaveSuccess(false), 3000)
   }
 
   const handleSaveRefined = () => {
@@ -211,9 +195,17 @@ export function IdeaDetailPage() {
 
         <div className="mb-8 flex flex-wrap gap-2">
           <Button onClick={() => void handleGenerateRefined()} disabled={refining}>
-            {refining ? 'Generating…' : 'Generate idea from this discussion'}
+            {refining ? 'Generating…' : 'Generate structured idea'}
           </Button>
-          <Button variant="secondary" onClick={() => navigate(`/ideas/${idea.id}/build`)}>
+          {idea.status !== 'ready_to_build' && idea.status !== 'converted' && (
+            <Button variant="secondary" onClick={handleMarkReady}>
+              Mark as ready
+            </Button>
+          )}
+          <Button
+            variant={idea.status === 'ready_to_build' ? 'primary' : 'ghost'}
+            onClick={() => navigate(`/ideas/${idea.id}/build`)}
+          >
             Turn into Build
           </Button>
           {idea.status !== 'archived' && (
@@ -254,84 +246,64 @@ export function IdeaDetailPage() {
         )}
 
         <div ref={thinkRef} className="mb-8">
-          <h2 className="text-lg font-medium text-white">Continue thinking with EXIST</h2>
+          <h2 className="text-lg font-medium text-white">Refine this idea</h2>
           <p className="mt-1 text-sm text-exist-muted">
-            Ask EXIST to improve, challenge, or strengthen this idea before you build.
+            Edit your draft and pressure-test it. You decide when it&apos;s ready — this is not a
+            chat.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-4">
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              rows={3}
-              placeholder="Ask EXIST to improve this idea, challenge it, or turn it into a stronger product…"
-              className="w-full resize-none rounded-xl border border-exist-border bg-exist-surface px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
-              {SUGGESTED_ACTIONS.map(({ label, prompt, mode }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => applySuggestedAction(prompt, mode)}
-                  className="rounded-full border border-exist-border px-3 py-1 text-xs text-exist-muted transition-colors hover:border-zinc-600 hover:text-white"
-                >
-                  {label}
-                </button>
-              ))}
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <div className="space-y-4">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onBlur={saveDraft}
+                rows={6}
+                className="w-full resize-none rounded-xl border border-exist-border bg-exist-surface px-4 py-3 text-sm leading-relaxed text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
+              />
+              <div className="flex flex-wrap gap-2">
+                {THINK_MODES.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveMode(id)}
+                    className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                      activeMode === id
+                        ? 'border-exist-accent/40 bg-exist-accent/10 text-exist-accent'
+                        : 'border-exist-border text-exist-muted hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <form onSubmit={handleRefine} className="flex flex-col gap-3 sm:flex-row">
+                <input
+                  value={focusNote}
+                  onChange={(e) => setFocusNote(e.target.value)}
+                  placeholder="Optional focus…"
+                  className="flex-1 rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
+                />
+                <Button type="submit" disabled={thinking || !draft.trim()}>
+                  {thinking ? 'Refining…' : 'Refine'}
+                </Button>
+              </form>
+              {revisions.length > 0 && (
+                <p className="text-xs text-zinc-600">
+                  {revisions.length} refinement{revisions.length !== 1 ? 's' : ''} applied
+                </p>
+              )}
             </div>
-            <Button type="submit" className="mt-4" disabled={thinking || !input.trim()}>
-              {thinking ? 'Thinking…' : 'Ask EXIST'}
-            </Button>
-          </form>
+            <ThinkAnalysisPanel
+              analysis={analysis}
+              loading={thinking}
+              onApplyRefined={analysis ? applyRefinedToDraft : undefined}
+            />
+          </div>
         </div>
 
-        {messages.length > 0 && (
-          <div className="space-y-4">
-            <p className="text-[10px] uppercase tracking-wider text-zinc-500">Conversation history</p>
-            {messages.map((m) =>
-              m.role === 'user' ? (
-                <div
-                  key={m.id}
-                  className="rounded-xl border border-exist-border bg-white/[0.02] px-4 py-3 text-sm text-zinc-300"
-                >
-                  {m.content}
-                </div>
-              ) : m.response ? (
-                <div
-                  key={m.id}
-                  className="rounded-xl border border-exist-accent/15 bg-exist-accent/[0.04] p-4 space-y-3"
-                >
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-exist-accent">Critique</p>
-                    <p className="mt-1 text-sm text-white">{m.response.critique}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-zinc-500">Better angle</p>
-                    <p className="mt-1 text-sm text-zinc-300">{m.response.betterAngle}</p>
-                  </div>
-                  {m.response.weakAssumptions.length > 0 && (
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-zinc-500">
-                        Weak assumptions
-                      </p>
-                      <ul className="mt-1 space-y-0.5">
-                        {m.response.weakAssumptions.map((a) => (
-                          <li key={a} className="text-sm text-zinc-400">
-                            · {a}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              ) : null,
-            )}
-          </div>
-        )}
-
         <p className="mt-8 text-center text-xs text-zinc-600">
-          Thinking and idea refinement are free. Build execution requires Builder when you&apos;re
-          ready.
+          Continue refining for free. Build when you mark the idea as ready.
         </p>
       </div>
     </AppLayout>
