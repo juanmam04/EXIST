@@ -96,13 +96,13 @@ export function ExistNavbar() {
           <InstallAppButton
             variant="ghost"
             label="Download"
-            className="!px-3 !py-2 !text-[13px] sm:!py-1.5 sm:!text-sm"
+            className="hidden !px-3 !py-2 !text-[13px] sm:!inline-flex sm:!py-1.5 sm:!text-sm"
           />
         </nav>
       }
       end={
         <nav className="flex items-center gap-0.5 sm:gap-1">
-          <InstallAppButton size="sm" className="sm:hidden" />
+          <InstallAppButton size="sm" className="sm:!hidden" />
 
           {isAuthenticated ? (
             <>
