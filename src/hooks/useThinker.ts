@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ThinkMode, ThinkResponse, ThinkRevision } from '../types/think'
 import type { Idea } from '../types/idea'
 import { askThinkExist } from '../services/thinkApi'
+import { assessIdeaInput } from '../services/assessIdeaInput'
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError'
+}
 
 function latestAnalysisFromIdea(idea: Idea | null): ThinkResponse | null {
   if (!idea) return null
@@ -34,6 +39,10 @@ export function useThinker(idea: Idea | null, onUpdate: (data: Partial<Idea>) =>
   const [analysis, setAnalysis] = useState<ThinkResponse | null>(null)
   const [revisions, setRevisions] = useState<ThinkRevision[]>([])
   const [loading, setLoading] = useState(false)
+  const [assessing, setAssessing] = useState(false)
+  const [validationError, setValidationError] = useState<string | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const pendingFocusRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (idea) {
@@ -43,16 +52,44 @@ export function useThinker(idea: Idea | null, onUpdate: (data: Partial<Idea>) =>
     }
   }, [idea?.id])
 
+  const cancelRefine = useCallback(() => {
+    if ((!loading && !assessing) || !abortRef.current) return null
+    abortRef.current.abort()
+    return pendingFocusRef.current
+  }, [loading, assessing])
+
   const refine = useCallback(
     async (mode: ThinkMode = 'improve', focusNote?: string) => {
       const base = draft.trim()
-      if (!base || loading) return
+      if (!base || loading) return null
 
-      const input = focusNote?.trim() ? `${base}\n\n[Focus: ${focusNote.trim()}]` : base
+      const focus = focusNote?.trim() || ''
+      const input = focus ? `${base}\n\n[Focus: ${focus}]` : base
+
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      pendingFocusRef.current = focus || null
+      setValidationError(null)
+      setAssessing(true)
+
+      try {
+        const assessment = await assessIdeaInput(input, controller.signal)
+        if (!assessment.valid) {
+          setValidationError(assessment.reason)
+          return null
+        }
+      } catch (err) {
+        if (isAbortError(err)) return pendingFocusRef.current
+        throw err
+      } finally {
+        setAssessing(false)
+      }
+
       setLoading(true)
 
       try {
-        const response = await askThinkExist(input, mode)
+        const response = await askThinkExist(input, mode, controller.signal)
         const revision: ThinkRevision = {
           id: crypto.randomUUID(),
           draft: base,
@@ -87,7 +124,19 @@ export function useThinker(idea: Idea | null, onUpdate: (data: Partial<Idea>) =>
           })
           return next
         })
+        pendingFocusRef.current = null
+        return null
+      } catch (err) {
+        if (isAbortError(err)) {
+          const restored = pendingFocusRef.current
+          pendingFocusRef.current = null
+          return restored
+        }
+        throw err
       } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null
+        }
         setLoading(false)
       }
     },
@@ -119,7 +168,10 @@ export function useThinker(idea: Idea | null, onUpdate: (data: Partial<Idea>) =>
       analysis,
       revisions,
       loading,
+      assessing,
+      validationError,
       refine,
+      cancelRefine,
       applyRefinedToDraft,
       applySuggestedAction,
       saveDraft,
@@ -129,7 +181,10 @@ export function useThinker(idea: Idea | null, onUpdate: (data: Partial<Idea>) =>
       analysis,
       revisions,
       loading,
+      assessing,
+      validationError,
       refine,
+      cancelRefine,
       applyRefinedToDraft,
       applySuggestedAction,
       saveDraft,

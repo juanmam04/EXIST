@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth, authErrorMessage } from '../../context/AuthContext'
 import { isSupabaseConfigured } from '../../lib/supabase'
 import { Button } from '../ui/Button'
-import { Logo } from '../brand/Logo'
+import { BrandLockup } from '../brand/BrandLockup'
 
 interface AuthFormProps {
   mode: 'signin' | 'signup'
@@ -205,9 +205,9 @@ export function AuthPageShell({
 }) {
   return (
     <div className="exist-landing-bg flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <Link to="/" className="mb-8">
-        <Logo />
-      </Link>
+      <div className="mb-10">
+        <BrandLockup />
+      </div>
       <div className="w-full max-w-md rounded-2xl border border-exist-border bg-exist-surface p-8 shadow-2xl">
         <h1 className="text-xl font-semibold text-white">{title}</h1>
         <p className="mt-2 text-sm leading-relaxed text-exist-muted">{subtitle}</p>

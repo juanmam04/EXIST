@@ -17,9 +17,13 @@ export function ThinkPage() {
   const {
     messages,
     loading,
+    assessing,
+    validationError,
     readiness,
     hasMessages,
     sendMessage,
+    cancelReasoning,
+    clearValidationError,
     markReady,
     markDrafting,
     prepareBuild,
@@ -40,9 +44,16 @@ export function ThinkPage() {
 
   const handleSend = () => {
     const text = input.trim()
-    if (!text || loading) return
-    void sendMessage(text, activeMode)
-    setInput('')
+    if (!text || loading || assessing) return
+    void sendMessage(text, activeMode).then((restored) => {
+      if (restored) setInput(restored)
+      else setInput('')
+    })
+  }
+
+  const handleCancel = () => {
+    const restored = cancelReasoning()
+    if (restored) setInput(restored)
   }
 
   const handleSaveIdea = () => {
@@ -101,9 +112,15 @@ export function ThinkPage() {
         <ThinkChatBox
           messages={messages}
           loading={loading}
+          assessing={assessing}
+          validationError={validationError}
           input={input}
-          onInputChange={setInput}
+          onInputChange={(value) => {
+            setInput(value)
+            clearValidationError()
+          }}
           onSend={handleSend}
+          onCancel={handleCancel}
           placeholder="What are you thinking about building?"
         />
 

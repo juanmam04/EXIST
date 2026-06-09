@@ -21,6 +21,7 @@ export interface ThinkResponse {
   nextQuestion: string
   buildReady: boolean
   refinedIdea: string
+  language?: 'es' | 'en'
 }
 
 /** One refinement pass — stored for persistence, not shown as chat. */

@@ -15,11 +15,12 @@ export default defineConfig({
         'favicon-16x16.png',
         'favicon-32x32.png',
         'apple-touch-icon.png',
+        'logo-mark.png',
         'logo-mark.svg',
         'icons.svg',
       ],
       manifest: {
-        name: 'exist — Make ideas exist',
+        name: 'exist',
         short_name: 'exist',
         description:
           'Think with AI, start Builds, publish progress, collect feedback and launch.',

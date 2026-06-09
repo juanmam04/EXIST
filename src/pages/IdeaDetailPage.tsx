@@ -49,7 +49,10 @@ export function IdeaDetailPage() {
     analysis,
     revisions,
     loading: thinking,
+    assessing,
+    validationError,
     refine,
+    cancelRefine,
     applyRefinedToDraft,
     saveDraft,
   } = useThinker(idea, handleUpdate)
@@ -83,12 +86,19 @@ export function IdeaDetailPage() {
 
   const handleRefine = (e?: React.FormEvent) => {
     e?.preventDefault()
-    if (thinking || !draft.trim()) return
-    void refine(activeMode, focusNote)
-    setFocusNote('')
+    if (thinking || assessing || !draft.trim()) return
+    void refine(activeMode, focusNote).then((restored) => {
+      setFocusNote(restored ?? '')
+    })
   }
 
-  const canRefine = !thinking && draft.trim().length > 0
+  const handleCancelRefine = () => {
+    const restored = cancelRefine()
+    if (restored) setFocusNote(restored)
+  }
+
+  const isRefineBusy = thinking || assessing
+  const canRefine = !isRefineBusy && draft.trim().length > 0
 
   const handleMarkReady = () => {
     updateIdea({ status: 'ready_to_build' })
@@ -282,17 +292,28 @@ export function IdeaDetailPage() {
                   </button>
                 ))}
               </div>
-              <form onSubmit={handleRefine} className="flex flex-col gap-3 sm:flex-row">
-                <input
-                  value={focusNote}
-                  onChange={(e) => setFocusNote(e.target.value)}
-                  placeholder="Optional focus…"
-                  className="flex-1 rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
-                  onKeyDown={(e) => onEnterSubmit(e, () => handleRefine(), { disabled: !canRefine })}
-                />
-                <Button type="submit" disabled={!canRefine}>
-                  {thinking ? 'Refining…' : 'Refine'}
-                </Button>
+              <form onSubmit={handleRefine} className="flex flex-col gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <input
+                    value={focusNote}
+                    onChange={(e) => setFocusNote(e.target.value)}
+                    placeholder="Optional focus…"
+                    className="flex-1 rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
+                    onKeyDown={(e) => onEnterSubmit(e, () => handleRefine(), { disabled: !canRefine })}
+                  />
+                  {isRefineBusy ? (
+                    <Button type="button" variant="secondary" onClick={handleCancelRefine}>
+                      Cancel
+                    </Button>
+                  ) : (
+                    <Button type="submit" disabled={!canRefine}>
+                      Refine
+                    </Button>
+                  )}
+                </div>
+                {validationError && (
+                  <p className="text-sm text-red-400">{validationError}</p>
+                )}
               </form>
               {revisions.length > 0 && (
                 <p className="text-xs text-zinc-600">
@@ -303,7 +324,9 @@ export function IdeaDetailPage() {
             <ThinkAnalysisPanel
               analysis={analysis}
               loading={thinking}
+              assessing={assessing}
               onApplyRefined={analysis ? applyRefinedToDraft : undefined}
+              onCancel={handleCancelRefine}
             />
           </div>
         </div>

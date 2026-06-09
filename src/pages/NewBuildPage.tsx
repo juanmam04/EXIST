@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext'
 import { useIdeasContext } from '../context/IdeasContext'
 import { trackFreeLimitHit } from '../lib/adminStorage'
 import { generateExecutionSystem, GenerationError } from '../services/generateExecutionSystem'
+import { IdeaInputError } from '../services/assessIdeaInput'
 import { apiNetworkErrorMessage } from '../lib/api'
 import {
   loadPendingIdea,
@@ -55,7 +56,7 @@ export function NewBuildPage() {
       } else openUpgradeModal()
     } catch (err) {
       const message =
-        err instanceof GenerationError
+        err instanceof GenerationError || err instanceof IdeaInputError
           ? err.message
           : apiNetworkErrorMessage()
       setError(message)

@@ -1,5 +1,6 @@
 import type { ExecutionSystem } from '../types/executionSystem'
 import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
+import { requireTransformableIdea } from './assessIdeaInput'
 
 export class GenerationError extends Error {
   constructor(message: string) {
@@ -9,6 +10,8 @@ export class GenerationError extends Error {
 }
 
 export async function generateExecutionSystem(idea: string): Promise<ExecutionSystem> {
+  await requireTransformableIdea(idea)
+
   let response: Response
 
   try {

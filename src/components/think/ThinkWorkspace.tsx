@@ -4,14 +4,48 @@ import { Button } from '../ui/Button'
 interface ThinkAnalysisPanelProps {
   analysis: ThinkResponse | null
   loading?: boolean
+  assessing?: boolean
   onApplyRefined?: () => void
+  onCancel?: () => void
 }
 
-export function ThinkAnalysisPanel({ analysis, loading, onApplyRefined }: ThinkAnalysisPanelProps) {
+export function ThinkAnalysisPanel({
+  analysis,
+  loading,
+  assessing,
+  onApplyRefined,
+  onCancel,
+}: ThinkAnalysisPanelProps) {
+  if (assessing) {
+    return (
+      <div className="rounded-xl border border-exist-border bg-exist-surface/40 p-8 text-center">
+        <p className="text-sm text-exist-muted">Checking if this is transformable into a build…</p>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="mt-4 text-xs text-zinc-500 transition-colors hover:text-white"
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="rounded-xl border border-exist-border bg-exist-surface/40 p-8 text-center">
         <p className="text-sm text-exist-muted">EXIST is pressure-testing your idea…</p>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="mt-4 text-xs text-zinc-500 transition-colors hover:text-white"
+          >
+            Cancel reasoning
+          </button>
+        )}
       </div>
     )
   }
