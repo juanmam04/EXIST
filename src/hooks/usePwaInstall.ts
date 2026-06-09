@@ -16,6 +16,7 @@ export type InstallPlatform =
 function isStandalone(): boolean {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: fullscreen)').matches ||
     ('standalone' in navigator &&
       (navigator as Navigator & { standalone?: boolean }).standalone === true)
   )
@@ -33,45 +34,67 @@ function detectPlatform(): InstallPlatform {
 
 export function usePwaInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
-  const [installed, setInstalled] = useState(isStandalone)
+  const [runningStandalone, setRunningStandalone] = useState(isStandalone)
   const [platform] = useState(detectPlatform)
 
+  const syncStandalone = useCallback(() => {
+    setRunningStandalone(isStandalone())
+  }, [])
+
   useEffect(() => {
+    syncStandalone()
+
     const onBeforeInstall = (e: Event) => {
       e.preventDefault()
       setDeferredPrompt(e as BeforeInstallPromptEvent)
     }
 
     const onInstalled = () => {
-      setInstalled(true)
+      syncStandalone()
       setDeferredPrompt(null)
+    }
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') syncStandalone()
     }
 
     window.addEventListener('beforeinstallprompt', onBeforeInstall)
     window.addEventListener('appinstalled', onInstalled)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', syncStandalone)
+    window.addEventListener('pageshow', syncStandalone)
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onBeforeInstall)
       window.removeEventListener('appinstalled', onInstalled)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', syncStandalone)
+      window.removeEventListener('pageshow', syncStandalone)
     }
-  }, [])
+  }, [syncStandalone])
 
   const install = useCallback(async () => {
     if (!deferredPrompt) return false
-    await deferredPrompt.prompt()
-    const { outcome } = await deferredPrompt.userChoice
-    setDeferredPrompt(null)
-    if (outcome === 'accepted') setInstalled(true)
-    return outcome === 'accepted'
-  }, [deferredPrompt])
+    try {
+      await deferredPrompt.prompt()
+      const { outcome } = await deferredPrompt.userChoice
+      setDeferredPrompt(null)
+      if (outcome === 'accepted') syncStandalone()
+      return outcome === 'accepted'
+    } catch {
+      setDeferredPrompt(null)
+      return false
+    }
+  }, [deferredPrompt, syncStandalone])
 
   return useMemo(
     () => ({
       install,
-      installed,
+      /** Only true while running as the installed app */
+      runningStandalone,
       platform,
       hasNativePrompt: Boolean(deferredPrompt),
     }),
-    [install, installed, platform, deferredPrompt],
+    [install, runningStandalone, platform, deferredPrompt],
   )
 }

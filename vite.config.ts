@@ -20,6 +20,7 @@ export default defineConfig({
         'icons.svg',
       ],
       manifest: {
+        id: '/',
         name: 'exist',
         short_name: 'exist',
         description:

@@ -16,11 +16,11 @@ export function InstallAppButton({
   className = '',
   label = 'Download',
 }: InstallAppButtonProps) {
-  const { install, installed, platform, hasNativePrompt } = usePwaInstall()
+  const { install, runningStandalone, platform, hasNativePrompt } = usePwaInstall()
   const [modalOpen, setModalOpen] = useState(false)
   const [installing, setInstalling] = useState(false)
 
-  if (installed) return null
+  if (runningStandalone) return null
 
   const handleClick = async () => {
     if (hasNativePrompt) {
@@ -37,10 +37,11 @@ export function InstallAppButton({
   }
 
   const handleNativeFromModal = async () => {
+    if (!hasNativePrompt) return
     setInstalling(true)
     try {
-      await install()
-      setModalOpen(false)
+      const ok = await install()
+      if (ok) setModalOpen(false)
     } finally {
       setInstalling(false)
     }
@@ -75,6 +76,7 @@ export function InstallAppButton({
         platform={platform}
         hasNativePrompt={hasNativePrompt}
         onNativeInstall={hasNativePrompt ? () => void handleNativeFromModal() : undefined}
+        installing={installing}
       />
     </>
   )
