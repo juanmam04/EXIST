@@ -99,10 +99,10 @@ export function buildIdeaFromThinkConversation(
     monetization: '',
     risks: response?.weakAssumptions?.length ? response.weakAssumptions : [],
     assumptions: response?.weakAssumptions ?? [],
-    firstUsers: draft?.targetUser ?? '',
+    firstUsers: draft?.firstUsers ?? '',
     possibleNames: [],
-    mvpSummary: draft?.mvp || response?.refinedIdea || '',
-    phaseTwoSummary: '',
+    mvpSummary: draft?.mvp || draft?.solution || response?.refinedIdea || '',
+    phaseTwoSummary: draft?.wedge ?? '',
     conversationHistory: messages.map((m) => ({
       id: m.id,
       role: m.role,

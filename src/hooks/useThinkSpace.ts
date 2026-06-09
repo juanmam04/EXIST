@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ThinkIdeaDraft, ThinkMessage, ThinkMode, ThinkReadiness } from '../types/think'
 import { EMPTY_IDEA_DRAFT } from '../lib/synthesizeThinkIdea'
 import { askThinkExist } from '../services/thinkApi'
@@ -11,15 +11,27 @@ function isAbortError(err: unknown): boolean {
 
 export function useThinkSpace() {
   const [messages, setMessages] = useState<ThinkMessage[]>([])
+  const messagesRef = useRef<ThinkMessage[]>([])
   const [loading, setLoading] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [lastRefinedIdea, setLastRefinedIdea] = useState('')
   const [ideaDraft, setIdeaDraft] = useState<ThinkIdeaDraft>(EMPTY_IDEA_DRAFT)
+  const ideaDraftRef = useRef<ThinkIdeaDraft>(EMPTY_IDEA_DRAFT)
   const [buildReady, setBuildReady] = useState(false)
+  const [betterAngle, setBetterAngle] = useState('')
+  const [weakAssumptions, setWeakAssumptions] = useState<string[]>([])
   const [readiness, setReadiness] = useState<ThinkReadiness>('drafting')
   const abortRef = useRef<AbortController | null>(null)
   const pendingUserMsgIdRef = useRef<string | null>(null)
   const pendingInputRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
+
+  useEffect(() => {
+    ideaDraftRef.current = ideaDraft
+  }, [ideaDraft])
 
   const sendMessage = useCallback(async (input: string, mode: ThinkMode = 'improve') => {
     const trimmed = input.trim()
@@ -45,18 +57,27 @@ export function useThinkSpace() {
     }
     pendingUserMsgIdRef.current = userMsg.id
 
-    let historyBefore: ThinkMessage[] = []
-    setMessages((prev) => {
-      historyBefore = prev
-      return [...prev, userMsg]
-    })
+    const historyBefore = messagesRef.current
+    const withUser = [...historyBefore, userMsg]
+    messagesRef.current = withUser
+    setMessages(withUser)
 
     setLoading(true)
     try {
-      const response = await askThinkExist(trimmed, mode, controller.signal, historyBefore)
+      const response = await askThinkExist(
+        trimmed,
+        mode,
+        controller.signal,
+        historyBefore,
+        ideaDraftRef.current,
+      )
       setLastRefinedIdea(response.refinedIdea || '')
-      setIdeaDraft(response.ideaDraft ?? EMPTY_IDEA_DRAFT)
+      const nextDraft = response.ideaDraft ?? EMPTY_IDEA_DRAFT
+      setIdeaDraft(nextDraft)
+      ideaDraftRef.current = nextDraft
       setBuildReady(response.buildReady)
+      setBetterAngle(response.betterAngle || '')
+      setWeakAssumptions(response.weakAssumptions ?? [])
       if (response.buildReady) setReadiness('ready')
       const existMsg: ThinkMessage = {
         id: crypto.randomUUID(),
@@ -65,16 +86,20 @@ export function useThinkSpace() {
         response,
         createdAt: new Date().toISOString(),
       }
-      setMessages((prev) => [...prev, existMsg])
+      const withExist = [...withUser, existMsg]
+      messagesRef.current = withExist
+      setMessages(withExist)
       pendingInputRef.current = null
       pendingUserMsgIdRef.current = null
       return null
     } catch (err) {
       if (isAbortError(err)) {
         const msgId = pendingUserMsgIdRef.current
-        if (msgId) {
-          setMessages((prev) => prev.filter((m) => m.id !== msgId))
-        }
+        const restoredHistory = msgId
+          ? messagesRef.current.filter((m) => m.id !== msgId)
+          : historyBefore
+        messagesRef.current = restoredHistory
+        setMessages(restoredHistory)
         const restored = pendingInputRef.current
         pendingInputRef.current = null
         pendingUserMsgIdRef.current = null
@@ -114,10 +139,14 @@ export function useThinkSpace() {
     abortRef.current = null
     pendingInputRef.current = null
     pendingUserMsgIdRef.current = null
+    messagesRef.current = []
+    ideaDraftRef.current = EMPTY_IDEA_DRAFT
     setMessages([])
     setLastRefinedIdea('')
     setIdeaDraft(EMPTY_IDEA_DRAFT)
     setBuildReady(false)
+    setBetterAngle('')
+    setWeakAssumptions([])
     setReadiness('drafting')
     setValidationError(null)
     setLoading(false)
@@ -135,6 +164,8 @@ export function useThinkSpace() {
       lastRefinedIdea,
       ideaDraft,
       buildReady,
+      betterAngle,
+      weakAssumptions,
       readiness,
       hasMessages,
       sendMessage,
@@ -152,6 +183,8 @@ export function useThinkSpace() {
       lastRefinedIdea,
       ideaDraft,
       buildReady,
+      betterAngle,
+      weakAssumptions,
       readiness,
       hasMessages,
       sendMessage,

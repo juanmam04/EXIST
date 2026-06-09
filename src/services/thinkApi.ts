@@ -1,6 +1,7 @@
-import type { ThinkMessage, ThinkMode, ThinkResponse } from '../types/think'
+import type { ThinkIdeaDraft, ThinkMessage, ThinkMode, ThinkResponse } from '../types/think'
 import { detectInputLanguage } from '../lib/detectLanguage'
 import { mockThinkResponse } from '../lib/mockThinkSpace'
+import { toThinkApiHistory } from '../lib/thinkHistory'
 import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -25,12 +26,18 @@ async function askThinkExistRemote(
   input: string,
   history: ThinkMessage[],
   language: 'es' | 'en',
+  ideaDraft?: ThinkIdeaDraft,
   signal?: AbortSignal,
 ): Promise<ThinkResponse> {
   const res = await fetch(apiUrl('/api/think'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ input, language, history }),
+    body: JSON.stringify({
+      input,
+      language,
+      history: toThinkApiHistory(history),
+      ideaDraft,
+    }),
     signal,
   })
 
@@ -47,15 +54,15 @@ export async function askThinkExist(
   _mode: ThinkMode = 'improve',
   signal?: AbortSignal,
   history: ThinkMessage[] = [],
+  ideaDraft?: ThinkIdeaDraft,
 ): Promise<ThinkResponse> {
   const language = detectInputLanguage(input)
 
   try {
-    return await askThinkExistRemote(input, history, language, signal)
+    return await askThinkExistRemote(input, history, language, ideaDraft, signal)
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
     if (err instanceof TypeError) {
-      // Network failure — fall back to local mock in dev
       await delay(400 + Math.random() * 400, signal)
       return mockThinkResponse(input, 'improve', language, history)
     }

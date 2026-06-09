@@ -21,6 +21,8 @@ export function ThinkPage() {
     lastRefinedIdea,
     ideaDraft,
     buildReady,
+    betterAngle,
+    weakAssumptions,
     readiness,
     hasMessages,
     sendMessage,
@@ -84,11 +86,11 @@ export function ThinkPage() {
             Think Space
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-            Think with EXIST
+            Encontrá tu idea
           </h1>
-          <p className="mx-auto mt-2 max-w-md text-sm text-exist-muted">
-            Charla hasta llegar a una idea concreta. Corregí, empujá en contra, afiná. Cuando cierre,
-            guardala o pasala a Build.
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-exist-muted">
+            Un co-founder en chat. Te hace las preguntas que importan, conecta los puntos, y te ayuda
+            a llegar a algo real — aunque empieces con un hola o un dolor a medias.
           </p>
         </header>
 
@@ -96,6 +98,8 @@ export function ThinkPage() {
           ideaDraft={ideaDraft}
           refinedIdea={lastRefinedIdea}
           buildReady={buildReady}
+          betterAngle={betterAngle}
+          weakAssumptions={weakAssumptions}
         />
 
         <ThinkChatBox

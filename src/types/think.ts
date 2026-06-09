@@ -6,11 +6,16 @@ export type ThinkMode =
   | 'firstUsers'
   | 'toBuild'
 
+/** Idea acumulada turno a turno — cada campo se va llenando con la charla */
 export interface ThinkIdeaDraft {
   targetUser: string
   problem: string
+  insight: string
+  alternatives: string
   solution: string
+  wedge: string
   mvp: string
+  firstUsers: string
 }
 
 export interface ThinkMessage {

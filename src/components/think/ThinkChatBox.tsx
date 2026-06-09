@@ -82,10 +82,10 @@ export function ThinkChatBox({
       <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
         {messages.length === 0 && !isBusy && (
           <div className="flex h-full min-h-[280px] flex-col items-center justify-center text-center">
-            <p className="text-sm font-medium text-zinc-400">Charlá con EXIST</p>
+            <p className="text-sm font-medium text-zinc-400">Tu co-founder de ideas</p>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-600">
-              Tirá una idea, aunque esté incompleta. Podés debatir, corregir y ir afinando
-              mensaje a mensaje.
+              Empezá con lo que tengas — un saludo, una frustración, algo que viste. EXIST te va
+              haciendo las preguntas para llegar a una idea concreta.
             </p>
           </div>
         )}

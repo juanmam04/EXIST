@@ -30,20 +30,16 @@ export function mockThinkResponse(
   lang: InputLanguage = detectInputLanguage(input),
   history: ThinkMessage[] = [],
 ): ThinkResponse {
-  const { critique, refinedIdea, ideaDraft, buildReady } = buildThinkResponseFromConversation(
-    input,
-    history,
-    lang,
-  )
+  const result = buildThinkResponseFromConversation(input, history, lang)
 
   return {
-    critique,
-    betterAngle: '',
-    weakAssumptions: [],
-    nextQuestion: '',
-    buildReady,
-    refinedIdea,
-    ideaDraft,
+    critique: result.critique,
+    betterAngle: result.betterAngle,
+    weakAssumptions: result.weakAssumptions,
+    nextQuestion: result.nextQuestion,
+    buildReady: result.buildReady,
+    refinedIdea: result.refinedIdea,
+    ideaDraft: result.ideaDraft,
     language: lang,
   }
 }
