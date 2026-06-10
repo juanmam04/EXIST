@@ -52,6 +52,12 @@ export function AppNavbar() {
             Think
           </Link>
           <Link
+            to="/app/ideas"
+            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+          >
+            My Ideas
+          </Link>
+          <Link
             to="/app/builds"
             className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
           >

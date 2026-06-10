@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { ExploreBuildCard } from '../components/explore/ExploreBuildCard'
 import { useExplore } from '../hooks/useExplore'
@@ -13,6 +14,8 @@ export function ExplorePage() {
     setQuery,
   } = useExplore()
 
+  const totalBuilds = Object.values(sections).flat().length
+
   return (
     <PublicLayout>
       <div className="mx-auto max-w-6xl px-5 py-12 sm:py-16">
@@ -22,7 +25,7 @@ export function ExplorePage() {
             Discover what builders are making exist
           </h1>
           <p className="mt-3 max-w-xl text-sm text-exist-muted">
-            Builds, updates, feedback, launches — a network around execution, not empty posts.
+            Only real public builds appear here — publish yours from Build Settings when ready.
           </p>
         </div>
 
@@ -52,22 +55,34 @@ export function ExplorePage() {
           />
         </div>
 
-        <div className="space-y-12">
-          {sectionMeta.map(({ id, title }) => {
-            const items = sections[id] ?? []
-            if (items.length === 0) return null
-            return (
-              <section key={id}>
-                <h2 className="mb-4 text-lg font-medium text-white">{title}</h2>
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {items.map((build) => (
-                    <ExploreBuildCard key={build.id} build={build} />
-                  ))}
-                </div>
-              </section>
-            )
-          })}
-        </div>
+        {totalBuilds === 0 ? (
+          <div className="rounded-xl border border-dashed border-exist-border px-6 py-16 text-center">
+            <p className="text-sm text-exist-muted">No public builds yet.</p>
+            <p className="mt-2 text-sm text-zinc-500">
+              When builders publish their progress, they will show up here.
+            </p>
+            <Link to="/think" className="mt-6 inline-block text-sm text-exist-accent hover:underline">
+              Start in Think Space →
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-12">
+            {sectionMeta.map(({ id, title }) => {
+              const items = sections[id] ?? []
+              if (items.length === 0) return null
+              return (
+                <section key={id}>
+                  <h2 className="mb-4 text-lg font-medium text-white">{title}</h2>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {items.map((build) => (
+                      <ExploreBuildCard key={build.id} build={build} />
+                    ))}
+                  </div>
+                </section>
+              )
+            })}
+          </div>
+        )}
       </div>
     </PublicLayout>
   )

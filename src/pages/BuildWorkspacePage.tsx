@@ -50,6 +50,12 @@ function BuildWorkspaceContent({ build }: { build: Build }) {
           ← My Builds
         </Button>
         <div className="flex items-center gap-2">
+          <Link
+            to={`/app/builds/${build.id}/studio`}
+            className="rounded-lg border border-exist-accent/30 bg-exist-accent/10 px-3 py-1 text-xs font-medium text-exist-accent hover:bg-exist-accent/20"
+          >
+            Open Studio
+          </Link>
           <BuildStageBadge stage={build.workspace.stage} size="md" />
           {meta.isPublic && (
             <Link to={publicUrl} className="text-xs text-exist-accent hover:underline">

@@ -6,8 +6,11 @@ import { PreviewPage } from './pages/PreviewPage'
 import { ExamplesPage } from './pages/ExamplesPage'
 import { ManifestoPage } from './pages/ManifestoPage'
 import { MyBuildsPage } from './pages/MyBuildsPage'
+import { MyIdeasPage } from './pages/MyIdeasPage'
+import { IdeaDetailPage } from './pages/IdeaDetailPage'
 import { NewBuildPage } from './pages/NewBuildPage'
 import { BuildWorkspacePage } from './pages/BuildWorkspacePage'
+import { BuildStudioPage } from './pages/BuildStudioPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { PlansPage } from './pages/PlansPage'
 import { SignInPage } from './pages/SignInPage'
@@ -66,6 +69,30 @@ function App() {
             element={
               <ProtectedRoute>
                 <NewBuildPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/ideas"
+            element={
+              <ProtectedRoute>
+                <MyIdeasPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/ideas/:id"
+            element={
+              <ProtectedRoute>
+                <IdeaDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/app/builds/:id/studio"
+            element={
+              <ProtectedRoute>
+                <BuildStudioPage />
               </ProtectedRoute>
             }
           />

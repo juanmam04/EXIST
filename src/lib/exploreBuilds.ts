@@ -1,5 +1,4 @@
 import type { ExploreBuild } from '../lib/mockExplore'
-import { MOCK_EXPLORE_BUILDS } from '../lib/mockExplore'
 import type { Build } from '../types/build'
 import { loadBuilds } from './storage'
 import { normalizeBuilds } from './normalizeBuild'
@@ -27,16 +26,10 @@ function buildToExplore(b: Build, builderName: string): ExploreBuild {
 }
 
 export function getExploreBuilds(builderName = 'You'): ExploreBuild[] {
-  const localPublic = normalizeBuilds(loadBuilds())
+  return normalizeBuilds(loadBuilds())
     .filter((b) => b.workspace.publicMeta.isPublic)
     .map((b) => buildToExplore(b, builderName))
-
-  const mockIds = new Set(MOCK_EXPLORE_BUILDS.map((m) => m.slug))
-  const uniqueLocal = localPublic.filter((b) => !mockIds.has(b.slug))
-
-  return [...uniqueLocal, ...MOCK_EXPLORE_BUILDS].sort(
-    (a, b) => b.updatedAt.localeCompare(a.updatedAt),
-  )
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
 export function getPublicBuildBySlug(slug: string, builderName = 'You'): ExploreBuild | null {

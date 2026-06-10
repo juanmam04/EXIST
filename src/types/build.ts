@@ -1,4 +1,6 @@
+import type { BuildConfig } from './buildConfig'
 import type { ExecutionSystem } from './executionSystem'
+import type { StudioState } from './studio'
 
 export type BuildMode = 'idea' | 'build' | 'launch' | 'iterate'
 export type BuildStage = 'thinking' | 'building' | 'testing' | 'launching' | 'iterating' | 'launched'
@@ -129,6 +131,7 @@ export interface BuildWorkspace {
   decisions: Decision[]
   feedback: FeedbackItem[]
   changelog: ChangelogEntry[]
+  studio?: StudioState
 }
 
 export interface Build {
@@ -136,6 +139,8 @@ export interface Build {
   userId: string
   name: string
   originalIdea: string
+  ideaId?: string
+  buildConfig?: BuildConfig
   createdAt: string
   updatedAt: string
   executionSystem: ExecutionSystem

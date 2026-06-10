@@ -65,6 +65,7 @@ function defaultWorkspace(partial: BuildWorkspace, build: Build): BuildWorkspace
     decisions: partial.decisions ?? [],
     feedback: partial.feedback ?? [],
     changelog: partial.changelog ?? [],
+    studio: partial.studio,
   }
 
   merged.scores = computeBuildScores({ ...build, workspace: merged })

@@ -151,7 +151,9 @@ export function PublicBuildPage() {
               <Button size="sm" variant="secondary">Request access</Button>
             </div>
             {submitted && (
-              <p className="mt-3 text-sm text-emerald-300/90">Thanks — feedback will flow into the builder&apos;s workspace.</p>
+              <p className="mt-3 text-sm text-zinc-400">
+                Thanks for your feedback. Public feedback collection is not connected to the builder workspace yet.
+              </p>
             )}
           </section>
         </div>

@@ -1,6 +1,8 @@
 import type { Build, BuildSession, BuildWorkspace, Decision, ScopeItem } from '../types/build'
+import type { BuildConfig } from '../types/buildConfig'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { mockProgress } from './mockProgress'
+import { createInitialStudio } from './studioEngine'
 
 function scopeItem(text: string): ScopeItem {
   return { id: crypto.randomUUID(), text }
@@ -14,6 +16,7 @@ export function createBuildFromSystem(
   system: ExecutionSystem,
   userId: string,
   id: string = crypto.randomUUID(),
+  options?: { ideaId?: string; buildConfig?: BuildConfig },
 ): Build {
   const buildOrder = system.build.buildOrder
   const mvp = system.smallestRealVersion
@@ -116,7 +119,7 @@ export function createBuildFromSystem(
       slug: system.projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 48),
       problem: system.product.coreProblem,
       tagline: system.launch.positioning,
-      category: 'SaaS',
+      category: options?.buildConfig?.productType ?? 'SaaS',
       followerCount: 0,
       waitlistCount: 0,
       feedbackWanted: false,
@@ -149,14 +152,20 @@ export function createBuildFromSystem(
     ],
   }
 
-  return {
+  const draft: Build = {
     id,
     userId,
     name: system.projectName,
     originalIdea: system.originalIdea,
+    ideaId: options?.ideaId,
+    buildConfig: options?.buildConfig,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     executionSystem: system,
     workspace,
   }
+
+  draft.workspace.studio = createInitialStudio(draft)
+
+  return draft
 }

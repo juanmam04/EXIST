@@ -64,12 +64,48 @@ Respond ONLY with valid JSON matching this exact structure:
   }
 }`
 
-export function buildUserPrompt(idea: string): string {
-  return `Generate a complete execution system for this idea:
+export interface BuildContextInput {
+  productType?: string
+  country?: string
+  market?: string
+  language?: string
+  currency?: string
+  modules?: string[]
+  stack?: string[]
+}
 
-"${idea}"
+export function buildUserPrompt(idea: string, context?: BuildContextInput): string {
+  const lines = [
+    `Generate a complete execution system for this idea:`,
+    '',
+    `"${idea}"`,
+    '',
+    'Be specific to this idea. Every section should reflect what THIS product actually is, not generic startup advice.',
+  ]
 
-Be specific to this idea. Every section should reflect what THIS product actually is, not generic startup advice.
-Use the same language as the idea above for all text fields.
-Write for clarity — a smart non-developer should understand every section without googling technical terms.`
+  if (context) {
+    lines.push('', 'Build configuration:')
+    if (context.productType) lines.push(`- Product type: ${context.productType}`)
+    if (context.market) lines.push(`- Market: ${context.market}`)
+    if (context.country) lines.push(`- Country: ${context.country}`)
+    if (context.language) lines.push(`- Language: ${context.language}`)
+    if (context.currency) lines.push(`- Currency: ${context.currency}`)
+    if (context.modules?.length) lines.push(`- Modules: ${context.modules.join(', ')}`)
+    if (context.stack?.length) lines.push(`- Stack: ${context.stack.join(', ')}`)
+    lines.push(
+      '',
+      `Align screens, data model, and build order with the product type and modules above.`,
+      `Write all text in ${context.language ?? 'the same language as the idea'}.`,
+    )
+  } else {
+    lines.push(
+      'Use the same language as the idea above for all text fields.',
+    )
+  }
+
+  lines.push(
+    'Write for clarity — a smart non-developer should understand every section without googling technical terms.',
+  )
+
+  return lines.join('\n')
 }

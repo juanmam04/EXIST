@@ -8,7 +8,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
-  const body = readJsonBody<{ idea?: string }>(req)
+  const body = readJsonBody<{ idea?: string; context?: Record<string, unknown> }>(req)
   const idea = typeof body.idea === 'string' ? body.idea.trim() : ''
 
   if (!idea) {
@@ -22,7 +22,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const system = await generateWithAI(idea)
+    const system = await generateWithAI(idea, body.context)
     res.status(200).json(system)
   } catch (error) {
     handleApiError(res, error, 'Generation')

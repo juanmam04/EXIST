@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { generateWithAI } from './generate.js'
+import { thinkWithAI } from './think.js'
 import { generateNameOptions } from './generateName.js'
 import { checkDbConnection, isDbConfigured } from './db.js'
 import {
@@ -68,6 +69,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.post('/api/generate', async (req, res) => {
   const idea = typeof req.body?.idea === 'string' ? req.body.idea.trim() : ''
+  const context = req.body?.context
 
   if (!idea) {
     res.status(400).json({ error: 'Idea is required.' })
@@ -80,12 +82,43 @@ app.post('/api/generate', async (req, res) => {
   }
 
   try {
-    const system = await generateWithAI(idea)
+    const system = await generateWithAI(idea, context && typeof context === 'object' ? context : undefined)
     res.json(system)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Generation failed.'
     console.error('[EXIST] Generation error:', message)
     res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/think', async (req, res) => {
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : ''
+  const modeRaw = typeof req.body?.mode === 'string' ? req.body.mode : 'improve'
+  const modes = new Set(['bigIdea', 'improve', 'compare', 'killAssumptions', 'firstUsers', 'toBuild'])
+  const mode = modes.has(modeRaw) ? modeRaw : 'improve'
+
+  if (!message) {
+    res.status(400).json({ error: 'Message is required.' })
+    return
+  }
+
+  if (message.length > 4000) {
+    res.status(400).json({ error: 'Message is too long.' })
+    return
+  }
+
+  try {
+    const response = await thinkWithAI({
+      message,
+      mode: mode as import('../src/types/think.js').ThinkMode,
+      history: Array.isArray(req.body?.history) ? req.body.history : undefined,
+      refinedIdea: typeof req.body?.refinedIdea === 'string' ? req.body.refinedIdea : undefined,
+    })
+    res.json(response)
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'Think failed.'
+    console.error('[EXIST] Think error:', msg)
+    res.status(500).json({ error: msg })
   }
 })
 

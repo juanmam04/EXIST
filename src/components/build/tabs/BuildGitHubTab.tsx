@@ -29,6 +29,10 @@ export function BuildGitHubTab({ build }: { build: Build }) {
 
   return (
     <div className="space-y-6">
+      <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+        GitHub integration is a preview — repo connection is simulated. Real OAuth and API coming soon.
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-medium text-white">GitHub</h3>

@@ -1,3 +1,4 @@
+import type { BuildConfig } from '../types/buildConfig'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
 
@@ -8,14 +9,29 @@ export class GenerationError extends Error {
   }
 }
 
-export async function generateExecutionSystem(idea: string): Promise<ExecutionSystem> {
+export async function generateExecutionSystem(
+  idea: string,
+  config?: BuildConfig,
+): Promise<ExecutionSystem> {
   let response: Response
+
+  const context = config
+    ? {
+        productType: config.productType,
+        country: config.country,
+        market: config.market,
+        language: config.language,
+        currency: config.currency,
+        modules: config.modules,
+        stack: config.stack,
+      }
+    : undefined
 
   try {
     response = await fetch(apiUrl('/api/generate'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idea }),
+      body: JSON.stringify({ idea, context }),
     })
   } catch {
     throw new GenerationError(apiNetworkErrorMessage())

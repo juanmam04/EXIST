@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { useThinkSpace } from '../hooks/useThinkSpace'
@@ -13,14 +13,18 @@ function ThinkResponsePanel({
   weakAssumptions,
   nextQuestion,
   refinedIdea,
+  onSaveIdea,
   onCreateBuild,
+  showSave,
 }: {
   critique: string
   betterAngle: string
   weakAssumptions: string[]
   nextQuestion: string
   refinedIdea: string
+  onSaveIdea?: () => void
   onCreateBuild: () => void
+  showSave: boolean
 }) {
   return (
     <div className="rounded-xl border border-exist-accent/15 bg-exist-accent/[0.04] p-5 space-y-4">
@@ -44,7 +48,14 @@ function ThinkResponsePanel({
         <p className="text-[10px] uppercase tracking-wider text-zinc-500">Next question</p>
         <p className="mt-1 text-sm text-zinc-300">{nextQuestion}</p>
       </div>
-      <Button onClick={onCreateBuild}>Create Build from this</Button>
+      <div className="flex flex-wrap gap-2">
+        {showSave && onSaveIdea && (
+          <Button variant="secondary" onClick={onSaveIdea}>
+            View in My Ideas
+          </Button>
+        )}
+        <Button onClick={onCreateBuild}>Turn into Build</Button>
+      </div>
       <p className="text-xs text-zinc-600">Refined: {refinedIdea}</p>
     </div>
   )
@@ -53,7 +64,7 @@ function ThinkResponsePanel({
 export function ThinkPage() {
   const navigate = useNavigate()
   const { isAuthenticated } = useAuth()
-  const { messages, loading, sendMessage, prepareBuild } = useThinkSpace()
+  const { messages, loading, error, activeIdea, ideaId, sendMessage, prepareBuild } = useThinkSpace()
   const [input, setInput] = useState('')
   const [activeMode, setActiveMode] = useState<ThinkMode>('improve')
 
@@ -64,9 +75,17 @@ export function ThinkPage() {
   }
 
   const handleCreateBuild = () => {
-    prepareBuild()
-    if (isAuthenticated) navigate('/app/builds/new')
-    else navigate('/signup')
+    const { text, ideaId: id } = prepareBuild()
+    if (!isAuthenticated) {
+      navigate('/signup')
+      return
+    }
+    navigate('/app/builds/new', { state: { pendingIdea: text, ideaId: id } })
+  }
+
+  const handleViewIdea = () => {
+    if (ideaId) navigate(`/app/ideas/${ideaId}`)
+    else if (isAuthenticated) navigate('/app/ideas')
   }
 
   return (
@@ -78,8 +97,13 @@ export function ThinkPage() {
             Think with EXIST
           </h1>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-exist-muted sm:text-base">
-            Explore ideas, pressure-test them, and turn the right one into a Build.
+            Free thinking space — pressure-test ideas before you commit to a Build.
           </p>
+          {isAuthenticated && (
+            <Link to="/app/ideas" className="mt-3 inline-block text-sm text-exist-accent hover:underline">
+              My Ideas →
+            </Link>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="mb-4">
@@ -112,7 +136,19 @@ export function ThinkPage() {
           <Button type="submit" className="mt-4" disabled={loading || !input.trim()}>
             {loading ? 'Thinking…' : 'Ask EXIST'}
           </Button>
+          {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+          {!isAuthenticated && (
+            <p className="mt-2 text-xs text-zinc-600">
+              Sign in to save ideas automatically to My Ideas.
+            </p>
+          )}
         </form>
+
+        {activeIdea && (
+          <p className="mb-4 text-xs text-emerald-400/90">
+            Saving to: {activeIdea.title}
+          </p>
+        )}
 
         <div className="space-y-4">
           {messages.map((m) =>
@@ -129,13 +165,15 @@ export function ThinkPage() {
                 nextQuestion={m.response.nextQuestion}
                 refinedIdea={m.response.refinedIdea}
                 onCreateBuild={handleCreateBuild}
+                onSaveIdea={handleViewIdea}
+                showSave={isAuthenticated && Boolean(ideaId)}
               />
             ) : null,
           )}
         </div>
 
         <p className="mt-8 text-center text-xs text-zinc-600">
-          EXIST responds as product strategist, brutal cofounder, execution coach, growth thinker, and technical planner.
+          EXIST responds as product strategist, brutal cofounder, and execution coach — powered by AI.
         </p>
       </div>
     </PublicLayout>

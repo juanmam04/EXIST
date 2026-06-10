@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { Build, Decision, FeedbackItem } from '../types/build'
+import type { BuildConfig } from '../types/buildConfig'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { loadBuilds, saveBuilds } from '../lib/storage'
 import { createBuildFromSystem } from '../lib/createBuildFromSystem'
@@ -34,7 +35,10 @@ import { useAuth } from './AuthContext'
 interface BuildsContextValue {
   builds: Build[]
   buildCount: number
-  saveBuild: (system: ExecutionSystem) => Build | null
+  saveBuild: (
+    system: ExecutionSystem,
+    options?: { ideaId?: string; buildConfig?: BuildConfig },
+  ) => Build | null
   getBuild: (id: string) => Build | undefined
   updateBuild: (id: string, updater: (build: Build) => Build) => void
   addDecision: (buildId: string, text: string) => void
@@ -200,14 +204,17 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
   )
 
   const saveBuild = useCallback(
-    (system: ExecutionSystem): Build | null => {
+    (
+      system: ExecutionSystem,
+      options?: { ideaId?: string; buildConfig?: BuildConfig },
+    ): Build | null => {
       if (!user) throw new Error('Must be logged in to save builds')
       const userBuilds = allBuilds.filter((b) => b.userId === user.id)
       if (!canCreateBuild(userBuilds, userPlan)) {
         setUpgradeModalOpen(true)
         return null
       }
-      const build = createBuildFromSystem(system, user.id)
+      const build = createBuildFromSystem(system, user.id, crypto.randomUUID(), options)
       persistLocal([build, ...allBuilds])
       void syncBuild(build, 'create').catch(() => {})
       return build
