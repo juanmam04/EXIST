@@ -1,12 +1,11 @@
+import { ExistMark } from './ExistMark'
+
 interface LogoMarkProps {
   className?: string
+  size?: number
 }
 
-/** Compact mark — favicon companion & tight spaces */
-export function LogoMark({ className = '' }: LogoMarkProps) {
-  return (
-    <span className={`logo-mark ${className}`.trim()} aria-hidden="true">
-      e<span className="logo-square-dot logo-square-dot-mark" aria-hidden="true" />
-    </span>
-  )
+/** Compact mark for tight spaces */
+export function LogoMark({ className = '', size = 28 }: LogoMarkProps) {
+  return <ExistMark size={size} className={className} />
 }

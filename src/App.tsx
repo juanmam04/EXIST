@@ -24,9 +24,16 @@ import { AdminBuildsPage } from './pages/admin/AdminBuildsPage'
 import { AdminWaitlistPage } from './pages/admin/AdminWaitlistPage'
 import { AdminFeedbackPage } from './pages/admin/AdminFeedbackPage'
 import { ThinkPage } from './pages/ThinkPage'
+import { IdeaDetailPage } from './pages/IdeaDetailPage'
+import { IdeaTurnIntoBuildPage } from './pages/IdeaTurnIntoBuildPage'
+import { IdeasPage } from './pages/IdeasPage'
 import { ExplorePage } from './pages/ExplorePage'
 import { PublicBuildPage } from './pages/PublicBuildPage'
 import { AdminPlansLimitsPage } from './pages/admin/AdminPlansLimitsPage'
+import { AdminGuidePage } from './pages/admin/AdminGuidePage'
+import { AdminIdeasPage } from './pages/admin/AdminIdeasPage'
+import { AdminNetworkPage } from './pages/admin/AdminNetworkPage'
+import { AdminLaunchesPage } from './pages/admin/AdminLaunchesPage'
 
 function App() {
   return (
@@ -49,12 +56,41 @@ function App() {
 
           <Route path="/admin" element={<AdminRoute />}>
             <Route index element={<AdminDashboardPage />} />
+            <Route path="guide" element={<AdminGuidePage />} />
             <Route path="users" element={<AdminUsersPage />} />
+            <Route path="ideas" element={<AdminIdeasPage />} />
             <Route path="builds" element={<AdminBuildsPage />} />
+            <Route path="network" element={<AdminNetworkPage />} />
+            <Route path="launches" element={<AdminLaunchesPage />} />
             <Route path="waitlist" element={<AdminWaitlistPage />} />
             <Route path="feedback" element={<AdminFeedbackPage />} />
             <Route path="plans" element={<AdminPlansLimitsPage />} />
           </Route>
+
+          <Route
+            path="/ideas"
+            element={
+              <ProtectedRoute>
+                <IdeasPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ideas/:id"
+            element={
+              <ProtectedRoute>
+                <IdeaDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ideas/:id/build"
+            element={
+              <ProtectedRoute>
+                <IdeaTurnIntoBuildPage />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             path="/app/builds"

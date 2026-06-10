@@ -32,8 +32,35 @@ export function BuildDetailModal({
         <div className="flex flex-wrap gap-2">
           <AdminBadge label={ws.currentMode} tone={ws.currentMode} />
           {featured && <AdminBadge label="Featured" tone="builder" />}
+          {ws.publicMeta.isPublic ? (
+            <AdminBadge label="Public" tone="builder" />
+          ) : (
+            <AdminBadge label="Private" tone="neutral" />
+          )}
           <span className="text-xs text-zinc-600">Owner: {ownerName}</span>
         </div>
+
+        {ws.publicMeta.isPublic && (
+          <section>
+            <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+              Public page
+            </p>
+            <p className="mt-1 text-sm">
+              <a
+                href={`/p/${ws.publicMeta.slug}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-exist-accent hover:underline"
+              >
+                /p/{ws.publicMeta.slug}
+              </a>
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              Category: {ws.publicMeta.category || '—'} · Followers: {ws.publicMeta.followerCount} ·
+              Waitlist: {ws.publicMeta.waitlistCount}
+            </p>
+          </section>
+        )}
 
         <section>
           <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">

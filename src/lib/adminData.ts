@@ -1,4 +1,5 @@
 import type { Build } from '../types/build'
+import type { Idea } from '../types/idea'
 import type { User } from '../types/user'
 import type {
   AdminActivityEvent,
@@ -25,6 +26,15 @@ import {
   MOCK_USERS,
   MOCK_WAITLIST,
 } from './adminMockData'
+import {
+  countIdeasByStatus,
+  getFeaturedBuildIds,
+  getFeedbackWantedBuilds,
+  getLaunchedBuilds,
+  getLaunchingBuilds,
+  getPublicBuilds,
+  loadAllIdeas,
+} from './adminPlatform'
 
 export interface AdminDbProfile {
   id: string
@@ -246,11 +256,13 @@ function mergeFeedback(stored: AdminFeedbackEntry[], fromBuilds: AdminFeedbackEn
 
 export interface AdminDataSnapshot {
   builds: Build[]
+  ideas: Idea[]
   users: AdminUserRow[]
   waitlist: AdminWaitlistEntry[]
   feedback: AdminFeedbackEntry[]
   activity: AdminActivityEvent[]
   metrics: AdminMetrics
+  ideaCounts: ReturnType<typeof countIdeasByStatus>
 }
 
 export function getAdminDataSnapshot(dbProfiles: AdminDbProfile[] = []): AdminDataSnapshot {
@@ -272,13 +284,19 @@ export function getAdminDataSnapshot(dbProfiles: AdminDbProfile[] = []): AdminDa
   const buildsToday = builds.filter((b) => isToday(b.createdAt)).length
   const activeBuilds = builds.filter((b) => b.workspace.currentMode !== 'idea').length
   const freeUsers = users.filter((u) => u.plan === 'free').length
+  const ideas = loadAllIdeas()
+  const ideaCounts = countIdeasByStatus(ideas)
+  const publicBuilds = getPublicBuilds(builds)
+  const featuredIds = getFeaturedBuildIds()
 
   return {
     builds,
+    ideas,
     users,
     waitlist,
     feedback,
     activity,
+    ideaCounts,
     metrics: {
       totalUsers: users.length,
       totalBuilds: builds.length,
@@ -290,6 +308,14 @@ export function getAdminDataSnapshot(dbProfiles: AdminDbProfile[] = []): AdminDa
       upgradeModalViews: m.upgradeModalViews,
       upgradeModalClicks: m.upgradeModalClicks,
       askExistMessages: m.askExistMessages,
+      totalIdeas: ideas.filter((i) => i.status !== 'archived').length,
+      ideasReadyToBuild: ideaCounts.readyToBuild,
+      ideasConverted: ideaCounts.converted,
+      publicBuilds: publicBuilds.length,
+      featuredBuilds: featuredIds.length,
+      launchingBuilds: getLaunchingBuilds(builds).length,
+      launchedBuilds: getLaunchedBuilds(builds).length,
+      feedbackWantedBuilds: getFeedbackWantedBuilds(builds).length,
     },
   }
 }

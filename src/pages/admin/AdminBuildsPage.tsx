@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAdmin } from '../../context/AdminContext'
 import { getBuildOwnerName } from '../../lib/adminData'
 import { loadFeaturedBuildIds, toggleFeaturedBuild } from '../../lib/adminStorage'
@@ -49,13 +50,13 @@ export function AdminBuildsPage() {
       <AdminTable
         columns={[
           'Build',
+          'Public',
           'Original idea',
           'Owner',
           'Mode',
           'Build %',
           'Launch %',
           'Sessions',
-          'Created',
           'Updated',
           'Actions',
         ]}
@@ -64,6 +65,8 @@ export function AdminBuildsPage() {
         {builds.map((build) => {
           const owner = getBuildOwnerName(build, data.users)
           const featured = featuredIds.includes(build.id)
+          const isPublic = build.workspace.publicMeta.isPublic
+          const slug = build.workspace.publicMeta.slug
           return (
             <AdminTableRow key={build.id}>
               <AdminTableCell>
@@ -71,6 +74,20 @@ export function AdminBuildsPage() {
                   <span className="font-medium text-white">{build.name}</span>
                   {featured && <AdminBadge label="Featured" tone="builder" />}
                 </div>
+              </AdminTableCell>
+              <AdminTableCell>
+                {isPublic ? (
+                  <a
+                    href={`/p/${slug}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-exist-accent hover:underline"
+                  >
+                    Public
+                  </a>
+                ) : (
+                  <span className="text-xs text-zinc-600">Private</span>
+                )}
               </AdminTableCell>
               <AdminTableCell className="max-w-[200px] truncate text-exist-muted">
                 {build.originalIdea}
@@ -82,7 +99,6 @@ export function AdminBuildsPage() {
               <AdminTableCell>{build.workspace.buildReadiness}%</AdminTableCell>
               <AdminTableCell>{build.workspace.launchReadiness}%</AdminTableCell>
               <AdminTableCell>{build.workspace.sessions.length}</AdminTableCell>
-              <AdminTableCell className="text-exist-muted">{fmt(build.createdAt)}</AdminTableCell>
               <AdminTableCell className="text-exist-muted">{fmt(build.updatedAt)}</AdminTableCell>
               <AdminTableCell>
                 <div className="flex flex-wrap gap-1">
@@ -90,6 +106,11 @@ export function AdminBuildsPage() {
                   <AdminActionButton onClick={() => handleFeatured(build.id)}>
                     {featured ? 'Unfeature' : 'Featured'}
                   </AdminActionButton>
+                  {!isPublic && (
+                    <Link to={`/app/builds/${build.id}?tab=settings`}>
+                      <AdminActionButton>Publish</AdminActionButton>
+                    </Link>
+                  )}
                   <AdminActionButton onClick={() => setSessionsBuild(build)}>
                     Sessions
                   </AdminActionButton>

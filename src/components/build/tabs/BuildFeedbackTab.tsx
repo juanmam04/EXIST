@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Build } from '../../../types/build'
 import { useFeedback } from '../../../hooks/useFeedback'
+import { onEnterSubmit } from '../../../lib/onEnterSubmit'
 import { Button } from '../../ui/Button'
 
 export function BuildFeedbackTab({ build }: { build: Build }) {
@@ -25,6 +26,7 @@ export function BuildFeedbackTab({ build }: { build: Build }) {
           placeholder="Paste user feedback, interview notes, or your own observations…"
           rows={4}
           className="w-full resize-none rounded-xl border border-exist-border bg-exist-bg px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
+          onKeyDown={(e) => onEnterSubmit(e, handleSubmit, { disabled: !raw.trim() })}
         />
         <Button onClick={handleSubmit} disabled={!raw.trim()}>
           Process feedback

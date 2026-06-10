@@ -6,11 +6,24 @@ import { useGeneration } from '../context/GenerationContext'
 import { useBuilds } from '../context/BuildsContext'
 import { useIdeas } from '../context/IdeasContext'
 import { useAuth } from '../context/AuthContext'
+import { useIdeasContext } from '../context/IdeasContext'
 import { trackFreeLimitHit } from '../lib/adminStorage'
 import { generateExecutionSystem, GenerationError } from '../services/generateExecutionSystem'
+import { IdeaInputError } from '../services/assessIdeaInput'
 import { apiNetworkErrorMessage } from '../lib/api'
+<<<<<<< HEAD
 import { loadPendingIdea, clearPendingIdea } from '../lib/pendingIdea'
 import { useState } from 'react'
+=======
+import {
+  loadPendingIdea,
+  clearPendingIdea,
+  consumePendingIdeaSourceId,
+  loadPendingIdeaSourceId,
+} from '../lib/pendingIdea'
+
+const INCLUDES = ['Execution system', 'Build sessions', 'Scope control', 'Launch plan'] as const
+>>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
 
 export function NewBuildPage() {
   const navigate = useNavigate()
@@ -19,13 +32,21 @@ export function NewBuildPage() {
   const { saveBuild, canCreateNewBuild, openUpgradeModal } = useBuilds()
   const { markConverted, getIdea } = useIdeas()
   const { user } = useAuth()
+  const { convertIdeaToBuild } = useIdeasContext()
   const [error, setError] = useState<string | null>(null)
 
+<<<<<<< HEAD
   const state = location.state as { pendingIdea?: string; ideaId?: string } | null
   const pendingFromState = state?.pendingIdea
   const ideaIdFromState = state?.ideaId
   const linkedIdea = ideaIdFromState ? getIdea(ideaIdFromState) : undefined
   const initialIdea = pendingFromState ?? linkedIdea?.refinedIdea ?? loadPendingIdea() ?? ''
+=======
+  const locationState = location.state as { pendingIdea?: string; sourceIdeaId?: string } | null
+  const pendingFromState = locationState?.pendingIdea
+  const sourceIdeaId = locationState?.sourceIdeaId ?? loadPendingIdeaSourceId()
+  const initialIdea = pendingFromState ?? loadPendingIdea() ?? ''
+>>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
 
   useEffect(() => {
     if (pendingFromState) clearPendingIdea()
@@ -41,6 +62,7 @@ export function NewBuildPage() {
     startGenerating(idea)
     setError(null)
     try {
+<<<<<<< HEAD
       const system = await generateExecutionSystem(idea, config)
       const build = saveBuild(system, { ideaId: config.ideaId, buildConfig: config })
       if (build) {
@@ -49,9 +71,18 @@ export function NewBuildPage() {
       } else {
         openUpgradeModal()
       }
+=======
+      const system = await generateExecutionSystem(idea)
+      const build = saveBuild(system)
+      if (build) {
+        const ideaId = sourceIdeaId ?? consumePendingIdeaSourceId()
+        if (ideaId) convertIdeaToBuild(ideaId, build.id)
+        navigate(`/app/builds/${build.id}`)
+      } else openUpgradeModal()
+>>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
     } catch (err) {
       const message =
-        err instanceof GenerationError
+        err instanceof GenerationError || err instanceof IdeaInputError
           ? err.message
           : apiNetworkErrorMessage()
       setError(message)

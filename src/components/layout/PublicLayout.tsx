@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { PublicNavbar } from './PublicNavbar'
+import { ExistNavbar } from './ExistNavbar'
 import { NavbarMainOffset } from './NavbarShell'
 
 interface PublicLayoutProps {
@@ -9,7 +9,7 @@ interface PublicLayoutProps {
 export function PublicLayout({ children }: PublicLayoutProps) {
   return (
     <div className="min-h-screen bg-exist-bg">
-      <PublicNavbar />
+      <ExistNavbar />
       <NavbarMainOffset>{children}</NavbarMainOffset>
     </div>
   )

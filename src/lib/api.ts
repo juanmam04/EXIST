@@ -1,20 +1,21 @@
-/** User-facing API errors — never expose localhost/npm hints in production. */
+import { getApiBase, isLocalDev } from './appUrl'
+
 export function apiUrl(path: string): string {
-  const base = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+  const base = getApiBase()
   const normalized = path.startsWith('/') ? path : `/${path}`
   return `${base}${normalized}`
 }
 
 export function apiNetworkErrorMessage(): string {
-  if (import.meta.env.PROD) {
-    return 'Could not reach EXIST. Check your connection and try again.'
+  if (!isLocalDev()) {
+    return 'No pudimos conectar con EXIST. Revisá tu conexión e intentá de nuevo.'
   }
-  return 'Could not reach the API. Run npm run dev (frontend + API) and open http://localhost:5173'
+  return 'No se pudo conectar con la API. Corré npm run dev y abrí http://localhost:5173'
 }
 
 export function apiBadResponseMessage(): string {
-  if (import.meta.env.PROD) {
-    return 'Something went wrong on our side. Please try again in a moment.'
+  if (!isLocalDev()) {
+    return 'Algo falló del lado nuestro. Intentá de nuevo en un momento.'
   }
-  return 'API unavailable. Run npm run dev and use http://localhost:5173 (not an old port).'
+  return 'API no disponible. Corré npm run dev y usá http://localhost:5173'
 }

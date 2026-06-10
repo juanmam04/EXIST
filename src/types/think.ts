@@ -6,6 +6,18 @@ export type ThinkMode =
   | 'firstUsers'
   | 'toBuild'
 
+/** Idea acumulada turno a turno — cada campo se va llenando con la charla */
+export interface ThinkIdeaDraft {
+  targetUser: string
+  problem: string
+  insight: string
+  alternatives: string
+  solution: string
+  wedge: string
+  mvp: string
+  firstUsers: string
+}
+
 export interface ThinkMessage {
   id: string
   role: 'user' | 'exist'
@@ -21,4 +33,17 @@ export interface ThinkResponse {
   nextQuestion: string
   buildReady: boolean
   refinedIdea: string
+  ideaDraft?: ThinkIdeaDraft
+  language?: 'es' | 'en'
 }
+
+/** One refinement pass — stored for persistence, not shown as chat. */
+export interface ThinkRevision {
+  id: string
+  draft: string
+  mode: ThinkMode
+  response: ThinkResponse
+  createdAt: string
+}
+
+export type ThinkReadiness = 'drafting' | 'ready'

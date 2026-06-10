@@ -1,0 +1,119 @@
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AppLayout } from '../components/layout/AppLayout'
+import { useIdea } from '../hooks/useIdea'
+import { useBuilds } from '../context/BuildsContext'
+import { useAuth } from '../context/AuthContext'
+import { getUserPlan } from '../lib/planLimits'
+import { ideaToBuildPrompt } from '../lib/ideaFromThink'
+import { savePendingIdea, savePendingIdeaSourceId } from '../lib/pendingIdea'
+import { Button } from '../components/ui/Button'
+
+export function IdeaTurnIntoBuildPage() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const { idea, loading } = useIdea(id)
+  const { canCreateNewBuild, openUpgradeModal } = useBuilds()
+  const { profile } = useAuth()
+  const plan = getUserPlan(profile?.plan)
+
+  const handleCreateBuildPreview = () => {
+    if (!idea) return
+    const prompt = ideaToBuildPrompt(idea)
+    savePendingIdea(prompt)
+    savePendingIdeaSourceId(idea.id)
+    if (!canCreateNewBuild) {
+      openUpgradeModal()
+      return
+    }
+    navigate('/app/builds/new', { state: { pendingIdea: prompt, sourceIdeaId: idea.id } })
+  }
+
+  if (loading) {
+    return (
+      <AppLayout>
+        <div className="mx-auto max-w-2xl px-5 py-16 text-center text-exist-muted">Loading…</div>
+      </AppLayout>
+    )
+  }
+
+  if (!idea) {
+    return (
+      <AppLayout>
+        <div className="mx-auto max-w-2xl px-5 py-16 text-center">
+          <p className="text-exist-muted">Idea not found.</p>
+          <Link to="/ideas" className="mt-4 inline-block text-sm text-exist-accent">
+            ← My Ideas
+          </Link>
+        </div>
+      </AppLayout>
+    )
+  }
+
+  return (
+    <AppLayout>
+      <div className="exist-landing-bg relative min-h-[calc(100vh-var(--exist-navbar-h))]">
+        <div className="relative mx-auto max-w-2xl px-5 py-14 sm:px-6 sm:py-20">
+          <Link
+            to={`/ideas/${idea.id}`}
+            className="inline-flex text-sm text-exist-muted transition-colors hover:text-white"
+          >
+            ← Back to idea
+          </Link>
+
+          <header className="mt-8 text-center">
+            <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-exist-muted">
+              Idea → Build
+            </p>
+            <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white">
+              Ready to build this?
+            </h1>
+            <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-exist-muted sm:text-base">
+              This idea has been saved and refined. Turn it into a Build when you&apos;re ready to
+              create real software.
+            </p>
+          </header>
+
+          <div className="mt-10 rounded-xl border border-exist-border bg-exist-surface/50 p-6">
+            <h2 className="text-lg font-medium text-white">{idea.title}</h2>
+            <p className="mt-2 text-sm text-zinc-400">{idea.summary || idea.rawText}</p>
+            <div className="mt-4 flex flex-wrap gap-2 text-[10px]">
+              {idea.productType && (
+                <span className="rounded-full border border-white/10 px-2 py-0.5 text-zinc-400">
+                  {idea.productType}
+                </span>
+              )}
+              {idea.mvpSummary && (
+                <span className="rounded-full border border-white/10 px-2 py-0.5 text-zinc-400">
+                  MVP defined
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+            <Button onClick={handleCreateBuildPreview} className="sm:min-w-[180px]">
+              Create Build Preview
+            </Button>
+            {plan === 'free' && (
+              <Button variant="secondary" onClick={openUpgradeModal} className="sm:min-w-[180px]">
+                Upgrade to Builder
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              onClick={() => navigate(`/ideas/${idea.id}`)}
+              className="sm:min-w-[180px]"
+            >
+              Save for later
+            </Button>
+          </div>
+
+          <p className="mt-10 text-center text-xs text-zinc-600">
+            Think for free. Build when you&apos;re ready. Product type, market, MVP, and risks from
+            this idea will prefill your new Build.
+          </p>
+        </div>
+      </div>
+    </AppLayout>
+  )
+}

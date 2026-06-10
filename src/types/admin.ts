@@ -40,6 +40,9 @@ export interface AdminActivityEvent {
   id: string
   type:
     | 'build_created'
+    | 'build_published'
+    | 'idea_saved'
+    | 'idea_converted'
     | 'waitlist_joined'
     | 'session_generated'
     | 'ask_exist'
@@ -75,6 +78,14 @@ export interface AdminMetrics {
   upgradeModalViews: number
   upgradeModalClicks: number
   askExistMessages: number
+  totalIdeas: number
+  ideasReadyToBuild: number
+  ideasConverted: number
+  publicBuilds: number
+  featuredBuilds: number
+  launchingBuilds: number
+  launchedBuilds: number
+  feedbackWantedBuilds: number
 }
 
 export interface AdminMockLimits {
