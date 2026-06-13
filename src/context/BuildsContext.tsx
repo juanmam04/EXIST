@@ -15,6 +15,7 @@ import { loadBuilds, saveBuilds } from '../lib/storage'
 import { createBuildFromSystem } from '../lib/createBuildFromSystem'
 import { normalizeBuild, normalizeBuilds } from '../lib/normalizeBuild'
 import { canCreateBuild, canAddSession, getUserPlan } from '../lib/planLimits'
+import { isAdminUser } from '../lib/adminAuth'
 import { transformFeedback } from '../lib/mockFeedback'
 import { mergeRemoteBuilds } from '../lib/mergeBuilds'
 import { logActivity } from '../lib/adminStorage'
@@ -64,7 +65,9 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
   const dbEnabledRef = useRef(false)
   const supabaseEnabled = isSupabaseConfigured()
 
-  const userPlan = getUserPlan(profile?.plan ?? user?.plan)
+  const isAdmin = isAdminUser(user, profile)
+  const planOptions = useMemo(() => ({ isAdmin }), [isAdmin])
+  const userPlan = getUserPlan(profile?.plan ?? user?.plan, planOptions)
 
   useEffect(() => {
     if (supabaseEnabled) {
@@ -211,7 +214,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
     ): Build | null => {
       if (!user) throw new Error('Must be logged in to save builds')
       const userBuilds = allBuilds.filter((b) => b.userId === user.id)
-      if (!canCreateBuild(userBuilds, userPlan)) {
+      if (!canCreateBuild(userBuilds, userPlan, planOptions)) {
         setUpgradeModalOpen(true)
         return null
       }
@@ -226,7 +229,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       void syncBuild(build, 'create').catch(() => {})
       return build
     },
-    [user, allBuilds, persistLocal, syncBuild, userPlan],
+    [user, allBuilds, persistLocal, syncBuild, userPlan, planOptions],
   )
 
   const getBuild = useCallback(
@@ -276,17 +279,17 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
   )
 
   const canCreateNewBuild = useMemo(
-    () => canCreateBuild(builds, userPlan),
-    [builds, userPlan],
+    () => canCreateBuild(builds, userPlan, planOptions),
+    [builds, userPlan, planOptions],
   )
 
   const canAddSessionToBuild = useCallback(
     (buildId: string) => {
       const build = builds.find((b) => b.id === buildId)
       if (!build) return false
-      return canAddSession(build, userPlan)
+      return canAddSession(build, userPlan, planOptions)
     },
-    [builds, userPlan],
+    [builds, userPlan, planOptions],
   )
 
   const value = useMemo(
@@ -301,7 +304,10 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       canCreateNewBuild,
       canAddSessionToBuild,
       upgradeModalOpen,
-      openUpgradeModal: () => setUpgradeModalOpen(true),
+      openUpgradeModal: () => {
+        if (isAdmin) return
+        setUpgradeModalOpen(true)
+      },
       closeUpgradeModal: () => setUpgradeModalOpen(false),
       dbEnabled: supabaseEnabled || dbEnabled,
       buildsLoading,
@@ -319,6 +325,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       supabaseEnabled,
       dbEnabled,
       buildsLoading,
+      isAdmin,
     ],
   )
 

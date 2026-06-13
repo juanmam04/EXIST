@@ -4,6 +4,7 @@ import { useIdea } from '../hooks/useIdea'
 import { useBuilds } from '../context/BuildsContext'
 import { useAuth } from '../context/AuthContext'
 import { getUserPlan } from '../lib/planLimits'
+import { isAdminUser } from '../lib/adminAuth'
 import { ideaToBuildPrompt } from '../lib/ideaFromThink'
 import { savePendingIdea, savePendingIdeaSourceId } from '../lib/pendingIdea'
 import { Button } from '../components/ui/Button'
@@ -15,8 +16,9 @@ export function IdeaTurnIntoBuildPage() {
   const navigate = useNavigate()
   const { idea, loading } = useIdea(id)
   const { canCreateNewBuild, openUpgradeModal } = useBuilds()
-  const { profile } = useAuth()
-  const plan = getUserPlan(profile?.plan)
+  const { profile, user } = useAuth()
+  const isAdmin = isAdminUser(user, profile)
+  const plan = getUserPlan(profile?.plan, { isAdmin })
 
   const handleCreateBuildPreview = () => {
     if (!idea) return
@@ -95,7 +97,7 @@ export function IdeaTurnIntoBuildPage() {
             <Button onClick={handleCreateBuildPreview} className="sm:min-w-[180px]">
               {t('build.createBuildPreview')}
             </Button>
-            {plan === 'free' && (
+            {plan === 'free' && !isAdmin && (
               <Button variant="secondary" onClick={openUpgradeModal} className="sm:min-w-[180px]">
                 {t('build.upgradeToBuilder')}
               </Button>

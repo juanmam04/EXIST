@@ -5,6 +5,7 @@ import { PricingCard } from '../components/plans/PricingCard'
 import { PLANS } from '../content/plans'
 import { useAuth } from '../context/AuthContext'
 import { getUserPlan } from '../lib/planLimits'
+import { isAdminUser } from '../lib/adminAuth'
 import {
   isBuilderWaitlistJoined,
   isStudioWaitlistJoined,
@@ -16,8 +17,9 @@ import { useTranslation } from 'react-i18next'
 export function PlansPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const { isAuthenticated, profile } = useAuth()
-  const currentPlan = getUserPlan(profile?.plan)
+  const { isAuthenticated, profile, user } = useAuth()
+  const isAdmin = isAdminUser(user, profile)
+  const currentPlan = getUserPlan(profile?.plan, { isAdmin })
 
   const [builderWaitlist, setBuilderWaitlist] = useState(isBuilderWaitlistJoined)
   const [studioWaitlist, setStudioWaitlist] = useState(isStudioWaitlistJoined)

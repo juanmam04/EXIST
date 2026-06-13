@@ -20,6 +20,7 @@ import { StudioWorkspaceCard } from '../components/studio/StudioWorkspaceCard'
 import { useBuilds } from '../context/BuildsContext'
 import { useAuth } from '../context/AuthContext'
 import { canAccessBuildStudio, getUserPlan } from '../lib/planLimits'
+import { isAdminUser } from '../lib/adminAuth'
 import { useBuildStages } from '../hooks/useBuildStages'
 import { usePublicBuilds } from '../hooks/usePublicBuilds'
 import { resolveWorkspaceTab } from '../lib/normalizeBuild'
@@ -31,8 +32,9 @@ function BuildWorkspaceContent({ build }: { build: Build }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { updateBuild, openUpgradeModal } = useBuilds()
-  const { profile } = useAuth()
-  const canStudio = canAccessBuildStudio(getUserPlan(profile?.plan))
+  const { profile, user } = useAuth()
+  const isAdmin = isAdminUser(user, profile)
+  const canStudio = canAccessBuildStudio(getUserPlan(profile?.plan, { isAdmin }), { isAdmin })
   const { advanceStage } = useBuildStages(build)
   const { meta, publicUrl } = usePublicBuilds(build)
 
