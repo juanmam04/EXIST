@@ -41,7 +41,7 @@ export function ProjectNamePicker({
         err instanceof GenerationError
           ? err.message
           : es
-            ? 'No se pudieron generar nombres. Intentá de nuevo.'
+            ? 'No se pudieron generar nombres. Inténtalo de nuevo.'
             : 'Could not generate names. Try again.',
       )
     } finally {
@@ -86,7 +86,7 @@ export function ProjectNamePicker({
       {options.length > 0 && (
         <div className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
           <p className="mb-3 text-xs font-medium uppercase tracking-wider text-zinc-500">
-            {es ? 'Elegí un nombre' : 'Pick a name'}
+            {es ? 'Elige un nombre' : 'Pick a name'}
           </p>
           <div className="flex flex-wrap gap-2">
             {options.map((option) => (

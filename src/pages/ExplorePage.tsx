@@ -2,8 +2,10 @@ import { Link } from 'react-router-dom'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { ExploreBuildCard } from '../components/explore/ExploreBuildCard'
 import { useExplore } from '../hooks/useExplore'
+import { useTranslation } from 'react-i18next'
 
 export function ExplorePage() {
+  const { t } = useTranslation()
   const {
     sections,
     sectionMeta,
@@ -20,12 +22,12 @@ export function ExplorePage() {
     <PublicLayout>
       <div className="mx-auto max-w-6xl px-5 py-12 sm:py-16">
         <div className="mb-10">
-          <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-exist-muted">Explore</p>
+          <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-exist-muted">{t('explore.title')}</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            Discover what builders are making exist
+            {t('explore.headline')}
           </h1>
           <p className="mt-3 max-w-xl text-sm text-exist-muted">
-            Only real public builds appear here — publish yours from Build Settings when ready.
+            {t('explore.subtitle')}
           </p>
         </div>
 
@@ -50,19 +52,19 @@ export function ExplorePage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search builds…"
+            placeholder={t('explore.searchPlaceholder')}
             className="w-full rounded-lg border border-exist-border bg-exist-surface px-3 py-2 text-sm text-white sm:max-w-xs"
           />
         </div>
 
         {totalBuilds === 0 ? (
           <div className="rounded-xl border border-dashed border-exist-border px-6 py-16 text-center">
-            <p className="text-sm text-exist-muted">No public builds yet.</p>
+            <p className="text-sm text-exist-muted">{t('explore.empty')}</p>
             <p className="mt-2 text-sm text-zinc-500">
-              When builders publish their progress, they will show up here.
+              {t('explore.emptyHint')}
             </p>
             <Link to="/think" className="mt-6 inline-block text-sm text-exist-accent hover:underline">
-              Start in Think Space →
+              {t('explore.startThink')}
             </Link>
           </div>
         ) : (

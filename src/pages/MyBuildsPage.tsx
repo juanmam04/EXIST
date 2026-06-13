@@ -4,8 +4,10 @@ import { BuildCard } from '../components/builds/BuildCard'
 import { EmptyBuilds } from '../components/builds/EmptyBuilds'
 import { Button } from '../components/ui/Button'
 import { useBuilds } from '../context/BuildsContext'
+import { useTranslation } from 'react-i18next'
 
 export function MyBuildsPage() {
+  const { t } = useTranslation()
   const { builds, canCreateNewBuild, openUpgradeModal } = useBuilds()
   const [searchParams] = useSearchParams()
   const query = searchParams.get('q')?.toLowerCase() ?? ''
@@ -24,31 +26,35 @@ export function MyBuildsPage() {
         <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              My Builds
+              {t('build.myBuildsTitle')}
             </h1>
             <p className="mt-2 text-exist-muted">
-              Living workspaces for ideas that need to keep moving.
+              {t('build.myBuildsSubtitle')}
             </p>
           </div>
           {canCreateNewBuild ? (
             <Link to="/app/builds/new">
-              <Button>New Build</Button>
+              <Button>{t('nav.newBuild')}</Button>
             </Link>
           ) : (
-            <Button onClick={openUpgradeModal}>New Build</Button>
+            <Button onClick={openUpgradeModal}>{t('nav.newBuild')}</Button>
           )}
         </div>
 
         {query && (
           <p className="mb-6 text-sm text-exist-muted">
-            {filtered.length} result{filtered.length !== 1 ? 's' : ''} for &ldquo;{query}&rdquo;
+            {t('build.resultsFor', {
+              count: filtered.length,
+              suffix: filtered.length !== 1 ? 's' : '',
+              query,
+            })}
           </p>
         )}
 
         {filtered.length === 0 ? (
           query ? (
             <div className="rounded-xl border border-exist-border px-6 py-16 text-center">
-              <p className="text-exist-muted">No builds match your search.</p>
+              <p className="text-exist-muted">{t('build.noMatchSearch')}</p>
             </div>
           ) : (
             <EmptyBuilds />

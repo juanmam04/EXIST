@@ -6,7 +6,6 @@ import { PreviewPage } from './pages/PreviewPage'
 import { ExamplesPage } from './pages/ExamplesPage'
 import { ManifestoPage } from './pages/ManifestoPage'
 import { MyBuildsPage } from './pages/MyBuildsPage'
-import { MyIdeasPage } from './pages/MyIdeasPage'
 import { IdeaDetailPage } from './pages/IdeaDetailPage'
 import { NewBuildPage } from './pages/NewBuildPage'
 import { BuildWorkspacePage } from './pages/BuildWorkspacePage'
@@ -24,7 +23,6 @@ import { AdminBuildsPage } from './pages/admin/AdminBuildsPage'
 import { AdminWaitlistPage } from './pages/admin/AdminWaitlistPage'
 import { AdminFeedbackPage } from './pages/admin/AdminFeedbackPage'
 import { ThinkPage } from './pages/ThinkPage'
-import { IdeaDetailPage } from './pages/IdeaDetailPage'
 import { IdeaTurnIntoBuildPage } from './pages/IdeaTurnIntoBuildPage'
 import { IdeasPage } from './pages/IdeasPage'
 import { ExplorePage } from './pages/ExplorePage'
@@ -67,8 +65,15 @@ function App() {
             <Route path="plans" element={<AdminPlansLimitsPage />} />
           </Route>
 
+          <Route path="/ideas" element={<Navigate to="/app/ideas" replace />} />
+          <Route path="/ideas/:id" element={<Navigate to="/app/ideas/:id" replace />} />
           <Route
-            path="/ideas"
+            path="/ideas/:id/build"
+            element={<Navigate to="/app/ideas/:id/build" replace />}
+          />
+
+          <Route
+            path="/app/ideas"
             element={
               <ProtectedRoute>
                 <IdeasPage />
@@ -76,7 +81,7 @@ function App() {
             }
           />
           <Route
-            path="/ideas/:id"
+            path="/app/ideas/:id"
             element={
               <ProtectedRoute>
                 <IdeaDetailPage />
@@ -84,7 +89,7 @@ function App() {
             }
           />
           <Route
-            path="/ideas/:id/build"
+            path="/app/ideas/:id/build"
             element={
               <ProtectedRoute>
                 <IdeaTurnIntoBuildPage />
@@ -105,22 +110,6 @@ function App() {
             element={
               <ProtectedRoute>
                 <NewBuildPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/app/ideas"
-            element={
-              <ProtectedRoute>
-                <MyIdeasPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/app/ideas/:id"
-            element={
-              <ProtectedRoute>
-                <IdeaDetailPage />
               </ProtectedRoute>
             }
           />

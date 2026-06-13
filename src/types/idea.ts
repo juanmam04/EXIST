@@ -1,14 +1,3 @@
-<<<<<<< HEAD
-import type { ThinkMode, ThinkResponse } from './think'
-
-export type IdeaStatus = 'thinking' | 'ready' | 'converted'
-
-export interface IdeaMessage {
-  id: string
-  role: 'user' | 'exist'
-  content: string
-  mode?: ThinkMode
-=======
 import type { ThinkResponse } from './think'
 
 export type IdeaStatus =
@@ -23,25 +12,12 @@ export interface IdeaConversationMessage {
   id: string
   role: 'user' | 'exist'
   content: string
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
   response?: ThinkResponse
   createdAt: string
 }
 
 export interface Idea {
   id: string
-<<<<<<< HEAD
-  userId: string
-  title: string
-  rawIdea: string
-  refinedIdea: string
-  status: IdeaStatus
-  messages: IdeaMessage[]
-  buildId?: string
-  createdAt: string
-  updatedAt: string
-}
-=======
   userId: string | null
   title: string
   rawText: string
@@ -94,4 +70,3 @@ export const IDEA_STATUS_LABELS: Record<IdeaStatus, string> = {
   converted: 'Converted',
   archived: 'Archived',
 }
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83

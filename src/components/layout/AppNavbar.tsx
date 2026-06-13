@@ -44,52 +44,52 @@ export function AppNavbar() {
     <NavbarShell
       logo={<Logo />}
       center={
-        <>
+        <nav className="flex flex-nowrap items-center">
           <Link
             to="/think"
-            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+            className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:px-2.5 lg:text-[13px]"
           >
             Think
           </Link>
           <Link
             to="/app/ideas"
-            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+            className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:px-2.5 lg:text-[13px]"
           >
             My Ideas
           </Link>
           <Link
             to="/app/builds"
-            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+            className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:px-2.5 lg:text-[13px]"
           >
             My Builds
           </Link>
           <Link
             to="/explore"
-            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+            className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:px-2.5 lg:text-[13px]"
           >
             Explore
           </Link>
           <Link
             to="/app/builds/new"
-            className="px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white"
+            className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:px-2.5 lg:text-[13px]"
           >
             New Build
           </Link>
           <Link
             to="/plans"
-            className="hidden px-3 py-1.5 text-sm text-exist-muted transition-colors hover:text-white sm:inline"
+            className="hidden shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:inline lg:px-2.5 lg:text-[13px]"
           >
             Pricing
           </Link>
           {user && isAdminUser(user, profile) && (
             <Link
               to="/admin"
-              className="px-3 py-1.5 text-sm text-exist-accent transition-colors hover:text-exist-accent-hover"
+              className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-accent transition-colors hover:text-exist-accent-hover lg:px-2.5 lg:text-[13px]"
             >
               Admin
             </Link>
           )}
-        </>
+        </nav>
       }
       end={
         <>

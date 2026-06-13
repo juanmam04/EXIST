@@ -15,7 +15,8 @@
     "preview": "vite preview",
     "db:reset": "tsx scripts/db-reset.ts",
     "db:profiles": "tsx scripts/apply-profiles.ts",
-    "grant-admin": "tsx scripts/grant-admin.ts"
+    "grant-admin": "tsx scripts/grant-admin.ts",
+    "setup:google-oauth": "tsx scripts/setup-google-oauth.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
@@ -23,9 +24,11 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "i18next": "^26.3.1",
     "pg": "^8.21.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
+    "react-i18next": "^17.0.8",
     "react-router-dom": "^7.17.0"
   },
   "devDependencies": {

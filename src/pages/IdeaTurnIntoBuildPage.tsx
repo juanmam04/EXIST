@@ -7,8 +7,10 @@ import { getUserPlan } from '../lib/planLimits'
 import { ideaToBuildPrompt } from '../lib/ideaFromThink'
 import { savePendingIdea, savePendingIdeaSourceId } from '../lib/pendingIdea'
 import { Button } from '../components/ui/Button'
+import { useTranslation } from 'react-i18next'
 
 export function IdeaTurnIntoBuildPage() {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { idea, loading } = useIdea(id)
@@ -31,7 +33,7 @@ export function IdeaTurnIntoBuildPage() {
   if (loading) {
     return (
       <AppLayout>
-        <div className="mx-auto max-w-2xl px-5 py-16 text-center text-exist-muted">Loading…</div>
+        <div className="mx-auto max-w-2xl px-5 py-16 text-center text-exist-muted">{t('common.loading')}</div>
       </AppLayout>
     )
   }
@@ -40,9 +42,9 @@ export function IdeaTurnIntoBuildPage() {
     return (
       <AppLayout>
         <div className="mx-auto max-w-2xl px-5 py-16 text-center">
-          <p className="text-exist-muted">Idea not found.</p>
-          <Link to="/ideas" className="mt-4 inline-block text-sm text-exist-accent">
-            ← My Ideas
+          <p className="text-exist-muted">{t('ideas.notFound')}</p>
+          <Link to="/app/ideas" className="mt-4 inline-block text-sm text-exist-accent">
+            {t('ideas.backToIdeas')}
           </Link>
         </div>
       </AppLayout>
@@ -54,22 +56,21 @@ export function IdeaTurnIntoBuildPage() {
       <div className="exist-landing-bg relative min-h-[calc(100vh-var(--exist-navbar-h))]">
         <div className="relative mx-auto max-w-2xl px-5 py-14 sm:px-6 sm:py-20">
           <Link
-            to={`/ideas/${idea.id}`}
+            to={`/app/ideas/${idea.id}`}
             className="inline-flex text-sm text-exist-muted transition-colors hover:text-white"
           >
-            ← Back to idea
+            ← {t('build.backToIdea')}
           </Link>
 
           <header className="mt-8 text-center">
             <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-exist-muted">
-              Idea → Build
+              {t('build.ideaToBuild')}
             </p>
             <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white">
-              Ready to build this?
+              {t('build.readyToBuildThis')}
             </h1>
             <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-exist-muted sm:text-base">
-              This idea has been saved and refined. Turn it into a Build when you&apos;re ready to
-              create real software.
+              {t('build.readyToBuildSubtitle')}
             </p>
           </header>
 
@@ -84,7 +85,7 @@ export function IdeaTurnIntoBuildPage() {
               )}
               {idea.mvpSummary && (
                 <span className="rounded-full border border-white/10 px-2 py-0.5 text-zinc-400">
-                  MVP defined
+                  {t('build.mvpDefined')}
                 </span>
               )}
             </div>
@@ -92,25 +93,24 @@ export function IdeaTurnIntoBuildPage() {
 
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <Button onClick={handleCreateBuildPreview} className="sm:min-w-[180px]">
-              Create Build Preview
+              {t('build.createBuildPreview')}
             </Button>
             {plan === 'free' && (
               <Button variant="secondary" onClick={openUpgradeModal} className="sm:min-w-[180px]">
-                Upgrade to Builder
+                {t('build.upgradeToBuilder')}
               </Button>
             )}
             <Button
               variant="ghost"
-              onClick={() => navigate(`/ideas/${idea.id}`)}
+              onClick={() => navigate(`/app/ideas/${idea.id}`)}
               className="sm:min-w-[180px]"
             >
-              Save for later
+              {t('build.saveForLater')}
             </Button>
           </div>
 
           <p className="mt-10 text-center text-xs text-zinc-600">
-            Think for free. Build when you&apos;re ready. Product type, market, MVP, and risks from
-            this idea will prefill your new Build.
+            {t('build.prefillNote')}
           </p>
         </div>
       </div>

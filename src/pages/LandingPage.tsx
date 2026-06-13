@@ -12,8 +12,10 @@ import { generateExecutionSystem, GenerationError } from '../services/generateEx
 import { IdeaInputError } from '../services/assessIdeaInput'
 import { apiNetworkErrorMessage } from '../lib/api'
 import { savePreview } from '../lib/storage'
+import { useTranslation } from 'react-i18next'
 
 export function LandingPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { isGenerating, startGenerating, stopGenerating } = useGeneration()
   const { isAuthenticated, user } = useAuth()
@@ -58,19 +60,19 @@ export function LandingPage() {
         <div className="relative mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pb-24 sm:pt-12">
           <div className="mb-7 text-center sm:mb-8">
             <p className="mb-3 text-xs font-medium tracking-[0.22em] text-exist-muted uppercase sm:text-[11px] sm:tracking-[0.28em]">
-              Where builds begin
+              {t('landing.whereBuildsBegin')}
             </p>
 
             <h1 className="text-[2.875rem] font-semibold leading-[1.05] tracking-tight text-white sm:text-6xl md:text-[4.25rem]">
-              Make ideas exist.
+              {t('landing.heroTitle')}
             </h1>
 
             <p className="mx-auto mt-4 max-w-lg text-lg font-medium text-zinc-400 sm:mt-3 sm:text-lg">
-              Think with AI, start a Build, connect your repo, publish progress, collect feedback and launch.
+              {t('landing.heroSubtitle')}
             </p>
 
             <p className="mx-auto mt-3 max-w-xl text-base leading-relaxed text-exist-muted sm:mt-2.5 sm:text-base">
-              Don&apos;t post ideas into the void. Turn them into Builds.
+              {t('landing.heroBody')}
             </p>
 
             <div className="mx-auto mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -78,21 +80,21 @@ export function LandingPage() {
                 to={isAuthenticated ? '/app/builds/new' : '/signup'}
                 className="inline-flex items-center rounded-lg bg-exist-accent px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-exist-accent-hover"
               >
-                Start building
+                {t('nav.startBuilding')}
               </Link>
               <Link
                 to="/explore"
                 className="inline-flex items-center rounded-lg border border-exist-border px-5 py-2.5 text-sm text-exist-muted transition-colors hover:text-white"
               >
-                Explore Builds
+                {t('landing.exploreBuilds')}
               </Link>
             </div>
           </div>
 
           <section className="mx-auto mb-10 max-w-2xl text-center">
-            <h2 className="text-sm font-medium text-white">Where builds begin.</h2>
+            <h2 className="text-sm font-medium text-white">{t('landing.sectionTitle')}</h2>
             <p className="mt-2 text-sm leading-relaxed text-exist-muted">
-              EXIST gives builders a place to think, build, share and launch — with AI guiding execution at every stage.
+              {t('landing.sectionBody')}
             </p>
             <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs text-zinc-500">
               <span className="rounded-full border border-exist-border px-3 py-1">Think</span>
@@ -118,7 +120,7 @@ export function LandingPage() {
 
                   <div>
                     <p className="mb-2.5 text-[10px] uppercase tracking-[0.14em] text-zinc-600">
-                      Full system includes
+                      {t('landing.fullSystemIncludes')}
                     </p>
                     <OutputPills />
                     <div className="mt-5 border-t border-white/[0.05] pt-5">

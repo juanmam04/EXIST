@@ -16,7 +16,7 @@ export function BuildFeedbackTab({ build }: { build: Build }) {
   return (
     <div className="space-y-6">
       <p className="text-sm text-exist-muted">
-        Feedback becomes execution — convert insights into scope, sessions, or GitHub issues.
+        Process feedback you add manually in this workspace. Public page feedback is not connected here yet.
       </p>
 
       <div className="space-y-3">

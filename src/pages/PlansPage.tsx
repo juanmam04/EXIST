@@ -11,8 +11,10 @@ import {
   joinBuilderWaitlist,
   joinStudioWaitlist,
 } from '../lib/planStorage'
+import { useTranslation } from 'react-i18next'
 
 export function PlansPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { isAuthenticated, profile } = useAuth()
   const currentPlan = getUserPlan(profile?.plan)
@@ -47,21 +49,20 @@ export function PlansPage() {
         <div className="relative mx-auto max-w-6xl px-4 pb-20 pt-12 sm:px-6 sm:pb-28 sm:pt-16">
           <div className="mx-auto max-w-2xl text-center">
             <p className="text-xs font-medium tracking-[0.22em] text-exist-muted uppercase">
-              Plans
+              {t('plans.title')}
             </p>
             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl md:text-[2.75rem] md:leading-tight">
-              Choose how you want to build.
+              {t('plans.headline')}
             </h1>
             <p className="mt-4 text-base leading-relaxed text-zinc-400 sm:text-lg">
-              Free gives you the first shape of an idea. Builder gives you the workspace to keep it
-              moving.
+              {t('plans.subtitle')}
             </p>
           </div>
 
           <div className="mt-14 grid items-start gap-5 lg:grid-cols-3 lg:gap-6">
             <PricingCard
               plan={freePlan}
-              ctaLabel="Start free"
+              ctaLabel={t('plans.startFree')}
               ctaVariant="secondary"
               isCurrent={isAuthenticated && currentPlan === 'free'}
               ctaDisabled={isAuthenticated && currentPlan === 'free'}
@@ -69,14 +70,14 @@ export function PlansPage() {
             />
             <PricingCard
               plan={builderPlan}
-              ctaLabel="Start Builder"
+              ctaLabel={t('plans.startBuilder')}
               waitlistJoined={builderWaitlist}
               isCurrent={currentPlan === 'builder'}
               onCta={handleBuilderCta}
             />
             <PricingCard
               plan={studioPlan}
-              ctaLabel="Join waitlist"
+              ctaLabel={t('plans.joinWaitlist')}
               ctaVariant="secondary"
               waitlistJoined={studioWaitlist}
               onCta={handleStudioCta}
@@ -85,24 +86,23 @@ export function PlansPage() {
 
           <div className="mx-auto mt-16 max-w-2xl space-y-10 text-center">
             <div>
-              <h2 className="text-lg font-medium text-white">Why active Builds?</h2>
+              <h2 className="text-lg font-medium text-white">{t('plans.whyBuilds')}</h2>
               <p className="mt-3 text-sm leading-relaxed text-zinc-500 sm:text-base">
-                EXIST is not for generating endless ideas. It is for keeping one important build
-                moving through sessions, decisions, scope control, launch and iteration.
+                {t('plans.whyBuildsBody')}
               </p>
             </div>
 
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-5 py-4">
-              <p className="text-sm font-medium text-zinc-300">No payments are processed yet.</p>
+              <p className="text-sm font-medium text-zinc-300">{t('plans.noPayments')}</p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-500">
-                Payments are coming soon. For now, you can join the Builder waitlist.
+                {t('plans.noPaymentsBody')}
               </p>
               {isAuthenticated ? (
                 <Link
                   to="/app/builds"
                   className="mt-4 inline-block text-sm text-exist-accent transition-colors hover:text-exist-accent-hover"
                 >
-                  Back to My Builds →
+                  {t('plans.backToBuilds')}
                 </Link>
               ) : (
                 <button
@@ -110,7 +110,7 @@ export function PlansPage() {
                   onClick={() => navigate('/')}
                   className="mt-4 text-sm text-exist-accent transition-colors hover:text-exist-accent-hover"
                 >
-                  Back to home →
+                  {t('plans.backHome')}
                 </button>
               )}
             </div>

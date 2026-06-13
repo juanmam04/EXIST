@@ -1,4 +1,5 @@
 import { getApiBase, isLocalDev } from './appUrl'
+import i18n from '../i18n/index'
 
 export function apiUrl(path: string): string {
   const base = getApiBase()
@@ -8,14 +9,14 @@ export function apiUrl(path: string): string {
 
 export function apiNetworkErrorMessage(): string {
   if (!isLocalDev()) {
-    return 'No pudimos conectar con EXIST. Revisá tu conexión e intentá de nuevo.'
+    return i18n.t('errors.network')
   }
-  return 'No se pudo conectar con la API. Corré npm run dev y abrí http://localhost:5173'
+  return i18n.t('errors.networkLocal')
 }
 
 export function apiBadResponseMessage(): string {
   if (!isLocalDev()) {
-    return 'Algo falló del lado nuestro. Intentá de nuevo en un momento.'
+    return i18n.t('errors.badResponse')
   }
-  return 'API no disponible. Corré npm run dev y usá http://localhost:5173'
+  return i18n.t('errors.badResponseLocal')
 }

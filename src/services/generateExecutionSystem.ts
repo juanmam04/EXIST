@@ -10,16 +10,12 @@ export class GenerationError extends Error {
   }
 }
 
-<<<<<<< HEAD
 export async function generateExecutionSystem(
   idea: string,
   config?: BuildConfig,
 ): Promise<ExecutionSystem> {
-=======
-export async function generateExecutionSystem(idea: string): Promise<ExecutionSystem> {
   await requireTransformableIdea(idea)
 
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
   let response: Response
 
   const context = config

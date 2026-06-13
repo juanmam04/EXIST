@@ -1,5 +1,7 @@
-import type { CreateIdeaInput, Idea, RefinedIdeaOutput } from '../types/idea'
-import { mockRefinedIdeaFromHistory } from '../lib/mockRefinedIdea'
+import type { CreateIdeaInput, Idea, IdeaConversationMessage, RefinedIdeaOutput } from '../types/idea'
+import type { ThinkIdeaDraft } from '../types/think'
+import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
+import { toThinkApiHistory } from '../lib/thinkHistory'
 
 const STORAGE_KEY = 'exist_ideas'
 
@@ -42,6 +44,18 @@ function defaultIdeaFields(data: CreateIdeaInput): Omit<Idea, 'id' | 'createdAt'
   }
 }
 
+function patchFromDraft(draft?: ThinkIdeaDraft) {
+  if (!draft) return {}
+  return {
+    targetUser: draft.targetUser || undefined,
+    problem: draft.problem || undefined,
+    summary: draft.solution ? draft.solution : undefined,
+    mvpSummary: draft.mvp || undefined,
+    phaseTwoSummary: draft.wedge || undefined,
+    firstUsers: draft.firstUsers || undefined,
+  }
+}
+
 export function createIdea(data: CreateIdeaInput): Idea {
   const now = new Date().toISOString()
   const idea: Idea = {
@@ -58,7 +72,7 @@ export function createIdea(data: CreateIdeaInput): Idea {
 
 export function getIdeas(userId?: string | null): Idea[] {
   const ideas = readAll()
-  if (!userId) return ideas
+  if (!userId) return ideas.filter((i) => i.status !== 'archived')
   return ideas.filter((i) => i.userId === userId && i.status !== 'archived')
 }
 
@@ -83,6 +97,54 @@ export function updateIdea(id: string, data: Partial<Idea>): Idea | null {
   return updated
 }
 
+export function appendConversationMessages(
+  id: string,
+  userMsg: IdeaConversationMessage,
+  existMsg: IdeaConversationMessage,
+  meta?: { refinedIdea?: string; ideaDraft?: ThinkIdeaDraft },
+): Idea | null {
+  const idea = getIdeaById(id)
+  if (!idea) return null
+
+  const userTexts = [...idea.conversationHistory, userMsg]
+    .filter((m) => m.role === 'user')
+    .map((m) => m.content)
+    .join('\n\n')
+
+  return updateIdea(id, {
+    conversationHistory: [...idea.conversationHistory, userMsg, existMsg],
+    rawText: userTexts,
+    summary: meta?.refinedIdea || idea.summary,
+    ...patchFromDraft(meta?.ideaDraft),
+    assumptions: existMsg.response?.weakAssumptions ?? idea.assumptions,
+    status:
+      existMsg.response?.buildReady
+        ? 'ready_to_build'
+        : idea.status === 'exploring'
+          ? 'saved'
+          : idea.status,
+  })
+}
+
+export function syncIdeaFromThink(
+  id: string,
+  messages: IdeaConversationMessage[],
+  meta: { refinedIdea: string; ideaDraft?: ThinkIdeaDraft; buildReady: boolean },
+): Idea | null {
+  const userTexts = messages
+    .filter((m) => m.role === 'user')
+    .map((m) => m.content)
+    .join('\n\n')
+
+  return updateIdea(id, {
+    conversationHistory: messages,
+    rawText: userTexts,
+    summary: meta.refinedIdea,
+    ...patchFromDraft(meta.ideaDraft),
+    status: meta.buildReady ? 'ready_to_build' : undefined,
+  })
+}
+
 export function archiveIdea(id: string): Idea | null {
   return updateIdea(id, { status: 'archived' })
 }
@@ -94,8 +156,34 @@ export function convertIdeaToBuild(id: string, buildId: string): Idea | null {
 export async function generateRefinedIdeaFromHistory(id: string): Promise<RefinedIdeaOutput | null> {
   const idea = getIdeaById(id)
   if (!idea) return null
-  await new Promise((r) => setTimeout(r, 900))
-  return mockRefinedIdeaFromHistory(idea)
+
+  let res: Response
+  try {
+    res = await fetch(apiUrl('/api/refine-idea'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        history: toThinkApiHistory(
+          idea.conversationHistory.map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            createdAt: m.createdAt,
+          })),
+        ),
+        rawText: idea.rawText,
+      }),
+    })
+  } catch {
+    throw new Error(apiNetworkErrorMessage())
+  }
+
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null
+    throw new Error(data?.error ?? apiBadResponseMessage())
+  }
+
+  return (await res.json()) as RefinedIdeaOutput
 }
 
 export function saveRefinedVersion(id: string, refined: RefinedIdeaOutput, mode: 'replace' | 'new'): Idea {
@@ -130,21 +218,5 @@ export function saveRefinedVersion(id: string, refined: RefinedIdeaOutput, mode:
     conversationHistory: [...idea.conversationHistory],
     convertedBuildId: null,
     status: 'refined',
-  })
-}
-
-export function applyRefinedToIdea(id: string, refined: RefinedIdeaOutput): Idea | null {
-  return updateIdea(id, {
-    title: refined.title,
-    summary: refined.oneLineConcept,
-    targetUser: refined.targetUser,
-    problem: refined.problem,
-    productType: refined.productType,
-    mvpSummary: refined.mvp,
-    phaseTwoSummary: refined.phase2,
-    risks: refined.risks,
-    monetization: refined.monetization,
-    firstUsers: refined.firstUsers,
-    status: 'ready_to_build',
   })
 }

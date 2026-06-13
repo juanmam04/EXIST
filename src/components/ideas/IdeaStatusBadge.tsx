@@ -1,5 +1,5 @@
 import type { IdeaStatus } from '../../types/idea'
-import { IDEA_STATUS_LABELS } from '../../types/idea'
+import { useTranslation } from 'react-i18next'
 
 const STATUS_STYLES: Record<IdeaStatus, string> = {
   exploring: 'border-zinc-500/30 text-zinc-400 bg-zinc-500/10',
@@ -15,11 +15,12 @@ interface IdeaStatusBadgeProps {
 }
 
 export function IdeaStatusBadge({ status }: IdeaStatusBadgeProps) {
+  const { t } = useTranslation()
   return (
     <span
       className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${STATUS_STYLES[status]}`}
     >
-      {IDEA_STATUS_LABELS[status]}
+      {t(`ideas.status.${status}`)}
     </span>
   )
 }

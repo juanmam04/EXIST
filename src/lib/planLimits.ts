@@ -27,3 +27,9 @@ export function canAddSession(
   const max = PLAN_LIMITS[plan]?.maxSessions ?? PLAN_LIMITS.free.maxSessions
   return build.workspace.sessions.length < max
 }
+
+/** Build Studio access — beta: allow all; set strict gating when billing launches */
+export function canAccessBuildStudio(plan: UserPlan = 'free'): boolean {
+  void plan
+  return true
+}

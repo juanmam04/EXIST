@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { Button } from '../components/ui/Button'
+import { useTranslation } from 'react-i18next'
 
 const examples = [
   {
@@ -18,12 +19,13 @@ const examples = [
 ]
 
 export function ExamplesPage() {
+  const { t } = useTranslation()
   return (
     <PublicLayout>
       <div className="mx-auto max-w-3xl px-6 py-16 sm:py-24">
-        <h1 className="text-3xl font-semibold tracking-tight text-white">Examples</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-white">{t('pages.examples.title')}</h1>
         <p className="mt-3 text-exist-muted">
-          Raw ideas that became execution systems. Try one or write your own.
+          {t('pages.examples.subtitle')}
         </p>
 
         <div className="mt-12 space-y-4">
@@ -42,7 +44,7 @@ export function ExamplesPage() {
 
         <div className="mt-12 text-center">
           <Link to="/">
-            <Button size="lg">Try your own idea</Button>
+            <Button size="lg">{t('pages.examples.tryOwnIdea')}</Button>
           </Link>
         </div>
       </div>

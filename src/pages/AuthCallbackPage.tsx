@@ -2,8 +2,10 @@ import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { AuthLoadingScreen } from '../components/auth/AuthLoadingScreen'
+import { useTranslation } from 'react-i18next'
 
 export function AuthCallbackPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -35,5 +37,5 @@ export function AuthCallbackPage() {
     }
   }, [navigate])
 
-  return <AuthLoadingScreen message="Completing sign in…" />
+  return <AuthLoadingScreen message={t('auth.completingSignIn')} />
 }

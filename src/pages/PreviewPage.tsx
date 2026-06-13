@@ -9,8 +9,10 @@ import { useBuilds } from '../context/BuildsContext'
 import { clearPreview, loadPreview, savePreview } from '../lib/storage'
 import { formatFullPack } from '../lib/formatAIBuildPack'
 import type { ExecutionSystem } from '../types/executionSystem'
+import { useTranslation } from 'react-i18next'
 
 export function PreviewPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { isAuthenticated } = useAuth()
   const { saveBuild, openUpgradeModal } = useBuilds()
@@ -60,20 +62,20 @@ export function PreviewPage() {
       <div className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
-            ← Back
+            {t('workspace.backToHome')}
           </Button>
           <div className="flex gap-2">
             <Button variant="secondary" size="sm" onClick={handleCopyPack}>
-              {copied ? 'Copied' : 'Copy AI Build Pack'}
+              {copied ? t('workspace.copied') : t('workspace.copyPack')}
             </Button>
             <Button size="sm" onClick={() => setSaveModalOpen(true)}>
-              Save Build
+              {t('workspace.saveBuild')}
             </Button>
           </div>
         </div>
 
         <div className="mb-8 rounded-xl border border-exist-accent/20 bg-exist-accent/5 px-4 py-3 text-sm text-zinc-300">
-          Preview mode — sign in to save this as a living Build workspace.
+          {t('workspace.previewMode')}
         </div>
 
         <ProjectView data={data} onNameChange={handleNameChange} />

@@ -10,6 +10,7 @@ import {
 } from '../../types/buildConfig'
 import { isSpanishText } from '../../lib/language'
 import { Button } from '../ui/Button'
+import { useTranslation } from 'react-i18next'
 
 export interface NewBuildWizardResult {
   idea: string
@@ -24,7 +25,7 @@ interface NewBuildWizardProps {
   onSubmit: (result: NewBuildWizardResult) => void
 }
 
-const STEPS = ['Idea', 'Product', 'Market', 'Modules', 'Stack', 'Summary'] as const
+const STEP_KEYS = ['idea', 'product', 'market', 'modules', 'stack', 'summary'] as const
 
 function suggestedModules(productType: ProductType): string[] {
   const map: Partial<Record<ProductType, string[]>> = {
@@ -49,6 +50,7 @@ function suggestedStack(productType: ProductType): string {
 }
 
 export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit }: NewBuildWizardProps) {
+  const { t } = useTranslation()
   const [step, setStep] = useState(0)
   const [idea, setIdea] = useState(initialIdea)
   const [productType, setProductType] = useState<ProductType>('saas')
@@ -93,15 +95,15 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
     setStack([suggestedStack(pt)])
   }
 
-  const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1))
+  const next = () => setStep((s) => Math.min(s + 1, STEP_KEYS.length - 1))
   const back = () => setStep((s) => Math.max(s - 1, 0))
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
-        {STEPS.map((label, i) => (
+        {STEP_KEYS.map((key, i) => (
           <span
-            key={label}
+            key={key}
             className={`rounded-full border px-3 py-1 text-xs ${
               i === step
                 ? 'border-exist-accent/40 bg-exist-accent/10 text-exist-accent'
@@ -110,14 +112,14 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
                   : 'border-exist-border text-zinc-600'
             }`}
           >
-            {i + 1}. {label}
+            {i + 1}. {t(`build.wizard.steps.${key}`)}
           </span>
         ))}
       </div>
 
       {step === 0 && (
         <div className="space-y-3">
-          <label className="text-[10px] uppercase tracking-wider text-zinc-500">Refined idea</label>
+          <label className="text-[10px] uppercase tracking-wider text-zinc-500">{t('build.wizard.refinedIdea')}</label>
           <textarea
             value={idea}
             onChange={(e) => setIdea(e.target.value)}
@@ -149,7 +151,7 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
       {step === 2 && (
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-zinc-500">Country</label>
+            <label className="text-[10px] uppercase tracking-wider text-zinc-500">{t('build.wizard.country')}</label>
             <select
               value={country}
               onChange={(e) => setCountry(e.target.value)}
@@ -161,7 +163,7 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-zinc-500">Market (optional)</label>
+            <label className="text-[10px] uppercase tracking-wider text-zinc-500">{t('build.wizard.marketOptional')}</label>
             <input
               value={market}
               onChange={(e) => setMarket(e.target.value)}
@@ -170,7 +172,7 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
             />
           </div>
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-zinc-500">Language</label>
+            <label className="text-[10px] uppercase tracking-wider text-zinc-500">{t('build.wizard.language')}</label>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
@@ -182,7 +184,7 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
             </select>
           </div>
           <div>
-            <label className="text-[10px] uppercase tracking-wider text-zinc-500">Currency</label>
+            <label className="text-[10px] uppercase tracking-wider text-zinc-500">{t('build.wizard.currency')}</label>
             <select
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
@@ -236,11 +238,11 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
 
       {step === 5 && (
         <div className="rounded-xl border border-exist-border bg-exist-surface/30 p-5 space-y-3 text-sm">
-          <p><span className="text-zinc-500">Idea:</span> <span className="text-zinc-300">{idea}</span></p>
-          <p><span className="text-zinc-500">Type:</span> <span className="text-zinc-300">{PRODUCT_TYPES.find((p) => p.id === productType)?.label}</span></p>
-          <p><span className="text-zinc-500">Market:</span> <span className="text-zinc-300">{config.market} · {language} · {currency}</span></p>
-          <p><span className="text-zinc-500">Modules:</span> <span className="text-zinc-300">{modules.join(', ') || 'None'}</span></p>
-          <p><span className="text-zinc-500">Stack:</span> <span className="text-zinc-300">{stack.join(', ')}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.idea')}:</span> <span className="text-zinc-300">{idea}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.type')}:</span> <span className="text-zinc-300">{PRODUCT_TYPES.find((p) => p.id === productType)?.label}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.market')}:</span> <span className="text-zinc-300">{config.market} · {language} · {currency}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.modules')}:</span> <span className="text-zinc-300">{modules.join(', ') || t('build.wizard.none')}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.stack')}:</span> <span className="text-zinc-300">{stack.join(', ')}</span></p>
         </div>
       )}
 
@@ -249,19 +251,19 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
       <div className="flex flex-wrap gap-3">
         {step > 0 && (
           <Button variant="secondary" onClick={back} disabled={isLoading}>
-            Back
+            {t('build.wizard.back')}
           </Button>
         )}
-        {step < STEPS.length - 1 ? (
+        {step < STEP_KEYS.length - 1 ? (
           <Button onClick={next} disabled={step === 0 && !idea.trim()}>
-            Continue
+            {t('build.wizard.continue')}
           </Button>
         ) : (
           <Button
             onClick={() => onSubmit({ idea: idea.trim(), config })}
             disabled={isLoading || !idea.trim()}
           >
-            {isLoading ? 'Creating Build…' : 'Create Build'}
+            {isLoading ? t('build.creatingBuild') : t('build.createBuild')}
           </Button>
         )}
       </div>

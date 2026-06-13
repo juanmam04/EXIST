@@ -1,9 +1,3 @@
-<<<<<<< HEAD
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ThinkMessage, ThinkMode } from '../types/think'
-import type { Idea } from '../types/idea'
-import { askThinkExist, ThinkError } from '../services/thinkApi'
-=======
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ThinkIdeaDraft, ThinkMessage, ThinkMode, ThinkReadiness } from '../types/think'
 import { EMPTY_IDEA_DRAFT } from '../lib/synthesizeThinkIdea'
@@ -12,37 +6,44 @@ import {
   loadThinkSession,
   saveThinkSession,
 } from '../lib/thinkSessionStorage'
-import { askThinkExist } from '../services/thinkApi'
+import { askThinkExist, ThinkError } from '../services/thinkApi'
 import { assessThinkChatInput } from '../lib/assessThinkChatInput'
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
 import { savePendingIdea } from '../lib/pendingIdea'
-import {
-  buildExistMessage,
-  ideaHistoryForApi,
-  useIdeas,
-} from '../context/IdeasContext'
+import { useIdeasContext } from '../context/IdeasContext'
 import { useAuth } from '../context/AuthContext'
+import type { IdeaConversationMessage } from '../types/idea'
+import i18n from '../i18n/index'
 
-<<<<<<< HEAD
-export function useThinkSpace(ideaId?: string) {
-  const { user, isAuthenticated } = useAuth()
-  const { getIdea, createIdea, appendMessage, updateRefinedIdea } = useIdeas()
-
-  const linkedIdea = ideaId ? getIdea(ideaId) : undefined
-
-  const [localIdeaId, setLocalIdeaId] = useState<string | undefined>(ideaId)
-  const [messages, setMessages] = useState<ThinkMessage[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [lastRefinedIdea, setLastRefinedIdea] = useState('')
-
-  const activeIdea = localIdeaId ? getIdea(localIdeaId) : linkedIdea
-=======
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError'
 }
 
-function initialFromStorage() {
+function ideaHistoryToMessages(history: IdeaConversationMessage[]): ThinkMessage[] {
+  return history.map((m) => ({
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    response: m.response,
+    createdAt: m.createdAt,
+  }))
+}
+
+function initialState(ideaId?: string, linkedHistory?: IdeaConversationMessage[]) {
+  if (ideaId && linkedHistory?.length) {
+    const msgs = ideaHistoryToMessages(linkedHistory)
+    const lastExist = [...msgs].reverse().find((m) => m.response)
+    return {
+      messages: msgs,
+      lastRefinedIdea: lastExist?.response?.refinedIdea ?? '',
+      ideaDraft: lastExist?.response?.ideaDraft ?? EMPTY_IDEA_DRAFT,
+      buildReady: Boolean(lastExist?.response?.buildReady),
+      betterAngle: lastExist?.response?.betterAngle ?? '',
+      weakAssumptions: lastExist?.response?.weakAssumptions ?? [],
+      readiness: (lastExist?.response?.buildReady ? 'ready' : 'drafting') as ThinkReadiness,
+      restored: false,
+    }
+  }
+
   const saved = loadThinkSession()
   if (!saved) {
     return {
@@ -68,13 +69,18 @@ function initialFromStorage() {
   }
 }
 
-export function useThinkSpace() {
-  const initial = useRef(initialFromStorage()).current
+export function useThinkSpace(ideaId?: string) {
+  const { user } = useAuth()
+  const { getIdea, appendConversationMessages } = useIdeasContext()
+  const linkedIdea = ideaId ? getIdea(ideaId) : undefined
+
+  const initial = useRef(initialState(ideaId, linkedIdea?.conversationHistory)).current
 
   const [messages, setMessages] = useState<ThinkMessage[]>(initial.messages)
   const messagesRef = useRef<ThinkMessage[]>(initial.messages)
   const [loading, setLoading] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
+  const [apiError, setApiError] = useState<string | null>(null)
   const [lastRefinedIdea, setLastRefinedIdea] = useState(initial.lastRefinedIdea)
   const [ideaDraft, setIdeaDraft] = useState<ThinkIdeaDraft>(initial.ideaDraft)
   const ideaDraftRef = useRef<ThinkIdeaDraft>(initial.ideaDraft)
@@ -96,7 +102,7 @@ export function useThinkSpace() {
   }, [ideaDraft])
 
   useEffect(() => {
-    if (loading || messages.length === 0) return
+    if (ideaId || loading || messages.length === 0) return
     saveThinkSession({
       messages,
       lastRefinedIdea,
@@ -107,6 +113,7 @@ export function useThinkSpace() {
       readiness,
     })
   }, [
+    ideaId,
     messages,
     lastRefinedIdea,
     ideaDraft,
@@ -117,199 +124,122 @@ export function useThinkSpace() {
     loading,
   ])
 
-  const sendMessage = useCallback(async (input: string, mode: ThinkMode = 'improve') => {
-    const trimmed = input.trim()
-    if (!trimmed || loading) return null
-
-    const assessment = assessThinkChatInput(trimmed)
-    if (!assessment.valid) {
-      setValidationError(assessment.reason)
-      return trimmed
-    }
-
-    abortRef.current?.abort()
-    const controller = new AbortController()
-    abortRef.current = controller
-    pendingInputRef.current = trimmed
-    setValidationError(null)
-    setSessionRestored(false)
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
-
-  useEffect(() => {
-    if (ideaId) setLocalIdeaId(ideaId)
-  }, [ideaId])
-
-  useEffect(() => {
-    if (activeIdea) {
-      setMessages(
-        activeIdea.messages.map((m) => ({
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          response: m.response,
-          createdAt: m.createdAt,
-        })),
-      )
-      setLastRefinedIdea(activeIdea.refinedIdea)
-    }
-<<<<<<< HEAD
-  }, [activeIdea?.id, activeIdea?.updatedAt])
-
-  const ensureIdea = useCallback(
-    (text: string): string | null => {
-      if (!isAuthenticated || !user) return null
-      if (localIdeaId && getIdea(localIdeaId)) return localIdeaId
-      const created = createIdea(text)
-      if (created) {
-        setLocalIdeaId(created.id)
-        return created.id
-      }
-      return null
-    },
-    [isAuthenticated, user, localIdeaId, getIdea, createIdea],
-  )
-
   const sendMessage = useCallback(
     async (input: string, mode: ThinkMode = 'improve') => {
       const trimmed = input.trim()
-      if (!trimmed || loading) return
+      if (!trimmed || loading) return null
 
-      setError(null)
+      const assessment = assessThinkChatInput(trimmed)
+      if (!assessment.valid) {
+        setValidationError(assessment.reason)
+        return trimmed
+      }
+
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+      pendingInputRef.current = trimmed
+      setValidationError(null)
+      setApiError(null)
+      setSessionRestored(false)
+
       const userMsg: ThinkMessage = {
-=======
-    pendingUserMsgIdRef.current = userMsg.id
-
-    const historyBefore = messagesRef.current
-    const withUser = [...historyBefore, userMsg]
-    messagesRef.current = withUser
-    setMessages(withUser)
-
-    setLoading(true)
-    try {
-      const response = await askThinkExist(
-        trimmed,
-        mode,
-        controller.signal,
-        historyBefore,
-        ideaDraftRef.current,
-      )
-      setLastRefinedIdea(response.refinedIdea || '')
-      const nextDraft = response.ideaDraft ?? EMPTY_IDEA_DRAFT
-      setIdeaDraft(nextDraft)
-      ideaDraftRef.current = nextDraft
-      setBuildReady(response.buildReady)
-      setBetterAngle(response.betterAngle || '')
-      setWeakAssumptions(response.weakAssumptions ?? [])
-      if (response.buildReady) setReadiness('ready')
-      const existMsg: ThinkMessage = {
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
         id: crypto.randomUUID(),
         role: 'user',
         content: trimmed,
         createdAt: new Date().toISOString(),
       }
-<<<<<<< HEAD
-      setMessages((prev) => [...prev, userMsg])
+      pendingUserMsgIdRef.current = userMsg.id
 
-      const targetId = ensureIdea(trimmed)
-      if (targetId) {
-        appendMessage(targetId, {
-          id: userMsg.id,
-          role: 'user',
-          content: trimmed,
-          mode,
-          createdAt: userMsg.createdAt,
-        })
-      }
+      const historyBefore = messagesRef.current
+      const withUser = [...historyBefore, userMsg]
+      messagesRef.current = withUser
+      setMessages(withUser)
 
       setLoading(true)
       try {
-        const history = ideaHistoryForApi(
-          activeIdea?.messages ?? messages.map((m) => ({
-            id: m.id,
-            role: m.role,
-            content: m.content,
-            response: m.response,
-            createdAt: m.createdAt,
-          })),
+        const response = await askThinkExist(
+          trimmed,
+          mode,
+          controller.signal,
+          historyBefore,
+          ideaDraftRef.current,
         )
+        setLastRefinedIdea(response.refinedIdea || '')
+        const nextDraft = response.ideaDraft ?? EMPTY_IDEA_DRAFT
+        setIdeaDraft(nextDraft)
+        ideaDraftRef.current = nextDraft
+        setBuildReady(response.buildReady)
+        setBetterAngle(response.betterAngle || '')
+        setWeakAssumptions(response.weakAssumptions ?? [])
+        if (response.buildReady) setReadiness('ready')
 
-        const response = await askThinkExist(trimmed, mode, {
-          history,
-          refinedIdea: lastRefinedIdea || activeIdea?.refinedIdea,
-        })
-
-        setLastRefinedIdea(response.refinedIdea)
-
-        const existMsg = buildExistMessage(response, mode)
-        const thinkMsg: ThinkMessage = {
-          id: existMsg.id,
+        const existMsg: ThinkMessage = {
+          id: crypto.randomUUID(),
           role: 'exist',
           content: response.critique,
           response,
-          createdAt: existMsg.createdAt,
+          createdAt: new Date().toISOString(),
         }
-        setMessages((prev) => [...prev, thinkMsg])
+        const withExist = [...withUser, existMsg]
+        messagesRef.current = withExist
+        setMessages(withExist)
 
-        const id = targetId ?? ensureIdea(trimmed)
-        if (id) {
-          appendMessage(id, existMsg)
-          updateRefinedIdea(id, response.refinedIdea, response.buildReady ? 'ready' : 'thinking')
+        if (ideaId && user) {
+          appendConversationMessages(
+            ideaId,
+            {
+              id: userMsg.id,
+              role: 'user',
+              content: userMsg.content,
+              createdAt: userMsg.createdAt,
+            },
+            {
+              id: existMsg.id,
+              role: 'exist',
+              content: existMsg.content,
+              response,
+              createdAt: existMsg.createdAt,
+            },
+            { refinedIdea: response.refinedIdea, ideaDraft: nextDraft },
+          )
         }
+
+        pendingInputRef.current = null
+        pendingUserMsgIdRef.current = null
+        return null
       } catch (err) {
-        const msg = err instanceof ThinkError ? err.message : 'Think failed. Try again.'
-        setError(msg)
+        if (isAbortError(err)) {
+          const msgId = pendingUserMsgIdRef.current
+          const restoredHistory = msgId
+            ? messagesRef.current.filter((m) => m.id !== msgId)
+            : historyBefore
+          messagesRef.current = restoredHistory
+          setMessages(restoredHistory)
+          const restored = pendingInputRef.current
+          pendingInputRef.current = null
+          pendingUserMsgIdRef.current = null
+          return restored
+        }
+        const message =
+          err instanceof ThinkError ? err.message : i18n.t('errors.network')
+        setApiError(message)
+        const msgId = pendingUserMsgIdRef.current
+        if (msgId) {
+          const restoredHistory = messagesRef.current.filter((m) => m.id !== msgId)
+          messagesRef.current = restoredHistory
+          setMessages(restoredHistory)
+        }
+        pendingInputRef.current = null
+        pendingUserMsgIdRef.current = null
+        return trimmed
       } finally {
+        if (abortRef.current === controller) abortRef.current = null
         setLoading(false)
       }
     },
-    [
-      loading,
-      ensureIdea,
-      appendMessage,
-      activeIdea,
-      messages,
-      lastRefinedIdea,
-      updateRefinedIdea,
-    ],
+    [appendConversationMessages, ideaId, loading, user],
   )
-
-  const prepareBuild = useCallback(
-    (idea?: string) => {
-      const toSave = idea?.trim() || lastRefinedIdea || activeIdea?.refinedIdea || ''
-      if (toSave) savePendingIdea(toSave)
-      return { text: toSave, ideaId: localIdeaId ?? activeIdea?.id }
-    },
-    [lastRefinedIdea, activeIdea, localIdeaId],
-  )
-=======
-      const withExist = [...withUser, existMsg]
-      messagesRef.current = withExist
-      setMessages(withExist)
-      pendingInputRef.current = null
-      pendingUserMsgIdRef.current = null
-      return null
-    } catch (err) {
-      if (isAbortError(err)) {
-        const msgId = pendingUserMsgIdRef.current
-        const restoredHistory = msgId
-          ? messagesRef.current.filter((m) => m.id !== msgId)
-          : historyBefore
-        messagesRef.current = restoredHistory
-        setMessages(restoredHistory)
-        const restored = pendingInputRef.current
-        pendingInputRef.current = null
-        pendingUserMsgIdRef.current = null
-        return restored
-      }
-      throw err
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null
-      }
-      setLoading(false)
-    }
-  }, [loading])
 
   const cancelReasoning = useCallback(() => {
     if (!loading || !abortRef.current) return null
@@ -330,9 +260,7 @@ export function useThinkSpace() {
   )
 
   const clearValidationError = useCallback(() => setValidationError(null), [])
-
   const dismissSessionRestored = useCallback(() => setSessionRestored(false), [])
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
 
   const reset = useCallback(() => {
     abortRef.current?.abort()
@@ -341,44 +269,30 @@ export function useThinkSpace() {
     pendingUserMsgIdRef.current = null
     messagesRef.current = []
     ideaDraftRef.current = EMPTY_IDEA_DRAFT
-    clearThinkSession()
+    if (!ideaId) clearThinkSession()
     setMessages([])
     setLastRefinedIdea('')
-<<<<<<< HEAD
-    setLocalIdeaId(undefined)
-    setError(null)
-=======
     setIdeaDraft(EMPTY_IDEA_DRAFT)
     setBuildReady(false)
     setBetterAngle('')
     setWeakAssumptions([])
     setReadiness('drafting')
     setValidationError(null)
+    setApiError(null)
     setSessionRestored(false)
     setLoading(false)
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
-  }, [])
+  }, [ideaId])
 
   const hasMessages = messages.length > 0
+  const activeIdea = linkedIdea
 
   return useMemo(
     () => ({
       messages,
       loading,
-<<<<<<< HEAD
-      error,
-      lastRefinedIdea,
-      activeIdea: activeIdea as Idea | undefined,
-      ideaId: localIdeaId,
-      sendMessage,
-      prepareBuild,
-      reset,
-    }),
-    [messages, loading, error, lastRefinedIdea, activeIdea, localIdeaId, sendMessage, prepareBuild, reset],
-=======
       assessing: false,
       isBusy: loading,
-      validationError,
+      validationError: validationError || apiError,
       lastRefinedIdea,
       ideaDraft,
       buildReady,
@@ -387,6 +301,8 @@ export function useThinkSpace() {
       readiness,
       hasMessages,
       sessionRestored,
+      activeIdea,
+      ideaId,
       sendMessage,
       cancelReasoning,
       clearValidationError,
@@ -400,6 +316,7 @@ export function useThinkSpace() {
       messages,
       loading,
       validationError,
+      apiError,
       lastRefinedIdea,
       ideaDraft,
       buildReady,
@@ -408,6 +325,8 @@ export function useThinkSpace() {
       readiness,
       hasMessages,
       sessionRestored,
+      activeIdea,
+      ideaId,
       sendMessage,
       cancelReasoning,
       clearValidationError,
@@ -417,6 +336,5 @@ export function useThinkSpace() {
       prepareBuild,
       reset,
     ],
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
   )
 }

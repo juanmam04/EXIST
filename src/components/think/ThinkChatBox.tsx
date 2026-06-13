@@ -7,6 +7,7 @@ import {
 import { onEnterSubmit } from '../../lib/onEnterSubmit'
 import { useVoiceInput } from '../../hooks/useVoiceInput'
 import { VoiceInputButton } from './VoiceInputButton'
+import { useTranslation } from 'react-i18next'
 
 function ExistMessage({ message }: { message: ThinkMessage }) {
   return (
@@ -17,6 +18,7 @@ function ExistMessage({ message }: { message: ThinkMessage }) {
 }
 
 function ThinkingDots({ onCancel }: { onCancel?: () => void }) {
+  const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-exist-border bg-exist-surface px-4 py-3">
@@ -36,7 +38,7 @@ function ThinkingDots({ onCancel }: { onCancel?: () => void }) {
           onClick={onCancel}
           className="self-start text-xs text-zinc-500 transition-colors hover:text-white"
         >
-          Cancelar
+          {t('think.cancel')}
         </button>
       )}
     </div>
@@ -65,8 +67,9 @@ export function ThinkChatBox({
   onSend,
   onCancel,
   disabled,
-  placeholder = 'Escribí lo que estés pensando…',
+  placeholder,
 }: ThinkChatBoxProps) {
+  const { t } = useTranslation()
   const isBusy = loading
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -109,10 +112,9 @@ export function ThinkChatBox({
       <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
         {messages.length === 0 && !isBusy && (
           <div className="flex h-full min-h-[280px] flex-col items-center justify-center text-center">
-            <p className="text-sm font-medium text-zinc-400">Tu co-founder de ideas</p>
+            <p className="text-sm font-medium text-zinc-400">{t('think.chatFounder')}</p>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-zinc-600">
-              Escribí o grabá con el micrófono. EXIST transcribe y te ayuda a llegar a una idea
-              concreta.
+              {t('think.chatHint')}
             </p>
           </div>
         )}
@@ -157,10 +159,10 @@ export function ThinkChatBox({
             }}
             placeholder={
               voice.isRecording
-                ? 'Escuchando… hablá y lo transcribimos acá'
+                ? t('think.listening')
                 : voice.isTranscribing
-                  ? 'Transcribiendo audio…'
-                  : placeholder
+                  ? t('think.transcribing')
+                  : (placeholder ?? t('think.placeholder'))
             }
             rows={1}
             disabled={inputBlocked}
@@ -178,7 +180,7 @@ export function ThinkChatBox({
             type="button"
             onClick={isBusy ? onCancel : handleSend}
             disabled={isBusy ? !onCancel : !canSend}
-            aria-label={isBusy ? 'Cancelar' : 'Enviar'}
+            aria-label={isBusy ? t('think.cancel') : t('think.send')}
             className={`mb-2 mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-30 ${
               isBusy
                 ? 'border border-zinc-600 bg-zinc-800 text-zinc-300 hover:border-zinc-500 hover:text-white'
@@ -209,12 +211,12 @@ export function ThinkChatBox({
         )}
         <p className="mt-2 text-center text-[11px] text-zinc-600">
           {voice.isRecording
-            ? 'Tocá el micrófono otra vez para terminar y transcribir'
+            ? t('think.micStopHint')
             : voice.isTranscribing
-              ? 'Transcribiendo…'
+              ? t('think.transcribing')
               : voice.supported
-                ? 'Enter para enviar · Micrófono para hablar · Shift+Enter nueva línea'
-                : 'Enter para enviar · Shift+Enter nueva línea'}
+                ? t('think.enterHint')
+                : t('think.enterHintNoMic')}
         </p>
       </div>
     </div>

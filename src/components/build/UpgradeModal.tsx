@@ -7,6 +7,7 @@ import {
   joinBuilderWaitlist,
 } from '../../lib/planStorage'
 import { trackUpgradeModalClick, trackUpgradeModalView } from '../../lib/adminStorage'
+import { useTranslation } from 'react-i18next'
 
 interface UpgradeModalProps {
   open: boolean
@@ -14,6 +15,7 @@ interface UpgradeModalProps {
 }
 
 export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
+  const { t } = useTranslation()
   const alreadyJoined = isBuilderWaitlistJoined()
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Keep your Build moving">
+    <Modal open={open} onClose={onClose} title={t('build.upgradeTitle')}>
       <div className="space-y-5">
         <p className="text-sm leading-relaxed text-exist-muted">
           You&apos;ve hit the Free limit. Builder unlocks the full execution workspace — sessions,
@@ -59,7 +61,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
           </p>
         ) : (
           <Button className="w-full" size="lg" onClick={handleJoinWaitlist}>
-            Join Builder waitlist
+            {t('plans.joinWaitlist')}
           </Button>
         )}
 
@@ -68,10 +70,10 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
           onClick={onClose}
           className="block text-center text-sm text-exist-accent transition-colors hover:text-exist-accent-hover"
         >
-          View plans →
+          {t('profile.viewPlans')}
         </Link>
 
-        <p className="text-center text-[11px] text-zinc-600">Payments coming soon.</p>
+        <p className="text-center text-[11px] text-zinc-600">{t('plans.noPaymentsBody')}</p>
       </div>
     </Modal>
   )

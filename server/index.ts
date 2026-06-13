@@ -6,8 +6,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { generateWithAI } from './generate.js'
 import { thinkWithAI } from './think.js'
+import { refineIdeaFromHistory } from './refineIdea.js'
 import { generateNameOptions } from './generateName.js'
-import { thinkWithAI } from './think.js'
 import { transcribeWithWhisper } from './transcribe.js'
 import { parseThinkApiHistory } from '../src/lib/thinkHistory.js'
 import { checkDbConnection, isDbConfigured } from './db.js'
@@ -95,20 +95,6 @@ app.post('/api/generate', async (req, res) => {
 })
 
 app.post('/api/think', async (req, res) => {
-<<<<<<< HEAD
-  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : ''
-  const modeRaw = typeof req.body?.mode === 'string' ? req.body.mode : 'improve'
-  const modes = new Set(['bigIdea', 'improve', 'compare', 'killAssumptions', 'firstUsers', 'toBuild'])
-  const mode = modes.has(modeRaw) ? modeRaw : 'improve'
-
-  if (!message) {
-    res.status(400).json({ error: 'Message is required.' })
-    return
-  }
-
-  if (message.length > 4000) {
-    res.status(400).json({ error: 'Message is too long.' })
-=======
   const input = typeof req.body?.input === 'string' ? req.body.input.trim() : ''
   const language = req.body?.language === 'es' ? 'es' : 'en'
   const locale = typeof req.body?.locale === 'string' ? req.body.locale : language === 'es' ? 'es' : 'en'
@@ -122,29 +108,34 @@ app.post('/api/think', async (req, res) => {
 
   if (input.length > 2000) {
     res.status(400).json({ error: 'Message is too long. Keep it under 2000 characters.' })
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
     return
   }
 
   try {
-<<<<<<< HEAD
-    const response = await thinkWithAI({
-      message,
-      mode: mode as import('../src/types/think.js').ThinkMode,
-      history: Array.isArray(req.body?.history) ? req.body.history : undefined,
-      refinedIdea: typeof req.body?.refinedIdea === 'string' ? req.body.refinedIdea : undefined,
-    })
-    res.json(response)
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Think failed.'
-    console.error('[EXIST] Think error:', msg)
-    res.status(500).json({ error: msg })
-=======
     const response = await thinkWithAI(input, history, language, locale, ideaDraft)
     res.json(response)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Think failed.'
     console.error('[EXIST] Think error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/refine-idea', async (req, res) => {
+  const history = parseThinkApiHistory(req.body?.history)
+  const rawText = typeof req.body?.rawText === 'string' ? req.body.rawText : ''
+
+  if (!history.length && !rawText.trim()) {
+    res.status(400).json({ error: 'Conversation history is required.' })
+    return
+  }
+
+  try {
+    const refined = await refineIdeaFromHistory(history, rawText)
+    res.json(refined)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Refine idea failed.'
+    console.error('[EXIST] Refine idea error:', message)
     res.status(500).json({ error: message })
   }
 })
@@ -174,7 +165,6 @@ app.post('/api/transcribe', async (req, res) => {
     const message = error instanceof Error ? error.message : 'Transcription failed.'
     console.error('[EXIST] Transcribe error:', message)
     res.status(500).json({ error: message })
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
   }
 })
 

@@ -211,7 +211,7 @@ export function formatRefinedIdea(draft: ThinkIdeaDraft, lang: InputLanguage): s
 
 function reflectBack(draft: ThinkIdeaDraft, lang: InputLanguage): string {
   const bits: string[] = []
-  if (draft.targetUser) bits.push(lang === 'es' ? `hablás de ${draft.targetUser}` : `you're talking about ${draft.targetUser}`)
+  if (draft.targetUser) bits.push(lang === 'es' ? `hablas de ${draft.targetUser}` : `you're talking about ${draft.targetUser}`)
   if (draft.problem) bits.push(lang === 'es' ? `el dolor es ${draft.problem}` : `the pain is ${draft.problem}`)
   if (draft.alternatives) bits.push(lang === 'es' ? `hoy lo resuelven con ${draft.alternatives}` : `today they use ${draft.alternatives}`)
   if (!bits.length) return ''
@@ -228,7 +228,7 @@ const DEEP_QUESTIONS: Record<ExploreLayer, Record<InputLanguage, string>> = {
     en: 'Tell me the last time it happened: what did you do, how did it feel, and what did it cost you?',
   },
   insight: {
-    es: '¿Por qué creés que sigue sin resolverse? ¿Qué ves vos que otros no ven?',
+    es: '¿Por qué crees que sigue sin resolverse? ¿Qué ves tú que otros no ven?',
     en: 'Why do you think it\'s still unsolved? What do you see that others don\'t?',
   },
   alternatives: {
@@ -310,7 +310,7 @@ export function conversationalThinkReply(
       : 'What\'s the most important thing to nail down now?'
     return {
       critique: lang === 'es'
-        ? `Tenés razón, perdón — ya lo habías dicho. ${reflect}\n\nSigamos desde ahí. ${q}`
+        ? `Tienes razón, perdón — ya lo habías dicho. ${reflect}\n\nSigamos desde ahí. ${q}`
         : `You're right, sorry — you already said that. ${reflect}\n\nLet's continue from there. ${q}`,
       betterAngle: betterAngleFor(draft, lang),
       weakAssumptions: weakAssumptionsFor(draft, lang),

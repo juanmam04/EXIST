@@ -2,8 +2,10 @@ import { Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { AuthForm, AuthPageShell } from '../components/auth/AuthForm'
 import { AuthLoadingScreen } from '../components/auth/AuthLoadingScreen'
+import { useTranslation } from 'react-i18next'
 
 export function SignUpPage() {
+  const { t } = useTranslation()
   const { isAuthenticated, loading } = useAuth()
 
   if (loading) return <AuthLoadingScreen />
@@ -11,8 +13,8 @@ export function SignUpPage() {
 
   return (
     <AuthPageShell
-      title="Create account"
-      subtitle="Save your execution systems and pick up where you left off."
+      title={t('auth.signUpTitle')}
+      subtitle={t('auth.signUpSubtitle')}
     >
       <AuthForm mode="signup" />
     </AuthPageShell>

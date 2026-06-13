@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { Button } from '../components/ui/Button'
+import { useTranslation } from 'react-i18next'
 
 const principles = [
   {
@@ -18,20 +19,20 @@ const principles = [
 ]
 
 export function ManifestoPage() {
+  const { t } = useTranslation()
   return (
     <PublicLayout>
       <div className="mx-auto max-w-3xl px-6 py-16 sm:py-24">
         <p className="text-xs font-medium tracking-[0.25em] text-exist-muted uppercase">
-          Manifesto
+          {t('pages.manifesto.title')}
         </p>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          Ideas are cheap.
+          {t('pages.manifesto.headlineLine1')}
           <br />
-          Execution is everything.
+          {t('pages.manifesto.headlineLine2')}
         </h1>
         <p className="mt-6 text-lg leading-relaxed text-exist-muted">
-          Most tools help you think more. EXIST helps you build. You bring a messy idea — we give
-          you structure, direction, and the first move.
+          {t('pages.manifesto.body')}
         </p>
 
         <div className="mt-16 space-y-10">
@@ -45,7 +46,7 @@ export function ManifestoPage() {
 
         <div className="mt-16 border-t border-exist-border pt-12 text-center">
           <Link to="/">
-            <Button size="lg">Make an idea exist</Button>
+            <Button size="lg">{t('pages.manifesto.cta')}</Button>
           </Link>
         </div>
       </div>
