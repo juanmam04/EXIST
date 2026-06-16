@@ -16,6 +16,8 @@ export async function generateExecutionSystem(
 ): Promise<ExecutionSystem> {
   await requireTransformableIdea(idea)
 
+  let response: Response
+
   const context = config
     ? {
         productType: config.productType,
@@ -27,8 +29,6 @@ export async function generateExecutionSystem(
         stack: config.stack,
       }
     : undefined
-
-  let response: Response
 
   try {
     response = await fetch(apiUrl('/api/generate'), {

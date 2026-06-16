@@ -7,14 +7,18 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { CreateIdeaInput, Idea, RefinedIdeaOutput } from '../types/idea'
+import type { CreateIdeaInput, Idea, IdeaConversationMessage, RefinedIdeaOutput } from '../types/idea'
+import type { ThinkIdeaDraft, ThinkResponse } from '../types/think'
 import {
   archiveIdea as archiveIdeaService,
+  appendConversationMessages as appendMessagesService,
   convertIdeaToBuild as convertIdeaToBuildService,
   createIdea as createIdeaService,
   generateRefinedIdeaFromHistory as generateRefinedService,
+  getIdeaById,
   getIdeas as getIdeasService,
   saveRefinedVersion as saveRefinedVersionService,
+  syncIdeaFromThink as syncIdeaFromThinkService,
   updateIdea as updateIdeaService,
 } from '../services/ideaService'
 import { logActivity } from '../lib/adminStorage'
@@ -24,10 +28,22 @@ interface IdeasContextValue {
   ideas: Idea[]
   loading: boolean
   refresh: () => void
+  getIdea: (id: string) => Idea | undefined
   createIdea: (data: CreateIdeaInput) => Idea
   updateIdea: (id: string, data: Partial<Idea>) => Idea | null
   archiveIdea: (id: string) => Idea | null
   convertIdeaToBuild: (id: string, buildId: string) => Idea | null
+  appendConversationMessages: (
+    id: string,
+    userMsg: IdeaConversationMessage,
+    existMsg: IdeaConversationMessage,
+    meta?: { refinedIdea?: string; ideaDraft?: ThinkIdeaDraft; response?: ThinkResponse },
+  ) => Idea | null
+  syncIdeaFromThink: (
+    id: string,
+    messages: IdeaConversationMessage[],
+    meta: { refinedIdea: string; ideaDraft?: ThinkIdeaDraft; buildReady: boolean },
+  ) => Idea | null
   generateRefinedIdeaFromHistory: (id: string) => Promise<RefinedIdeaOutput | null>
   saveRefinedVersion: (id: string, refined: RefinedIdeaOutput, mode: 'replace' | 'new') => Idea
 }
@@ -47,6 +63,11 @@ export function IdeasProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh()
   }, [refresh])
+
+  const getIdea = useCallback(
+    (id: string) => ideas.find((i) => i.id === id) ?? getIdeaById(id) ?? undefined,
+    [ideas],
+  )
 
   const createIdea = useCallback(
     (data: CreateIdeaInput) => {
@@ -96,6 +117,33 @@ export function IdeasProvider({ children }: { children: ReactNode }) {
     [refresh],
   )
 
+  const appendConversationMessages = useCallback(
+    (
+      id: string,
+      userMsg: IdeaConversationMessage,
+      existMsg: IdeaConversationMessage,
+      meta?: { refinedIdea?: string; ideaDraft?: ThinkIdeaDraft; response?: ThinkResponse },
+    ) => {
+      const updated = appendMessagesService(id, userMsg, existMsg, meta)
+      refresh()
+      return updated
+    },
+    [refresh],
+  )
+
+  const syncIdeaFromThink = useCallback(
+    (
+      id: string,
+      messages: IdeaConversationMessage[],
+      meta: { refinedIdea: string; ideaDraft?: ThinkIdeaDraft; buildReady: boolean },
+    ) => {
+      const updated = syncIdeaFromThinkService(id, messages, meta)
+      refresh()
+      return updated
+    },
+    [refresh],
+  )
+
   const generateRefinedIdeaFromHistory = useCallback(async (id: string) => {
     return generateRefinedService(id)
   }, [])
@@ -114,10 +162,13 @@ export function IdeasProvider({ children }: { children: ReactNode }) {
       ideas,
       loading,
       refresh,
+      getIdea,
       createIdea,
       updateIdea,
       archiveIdea,
       convertIdeaToBuild,
+      appendConversationMessages,
+      syncIdeaFromThink,
       generateRefinedIdeaFromHistory,
       saveRefinedVersion,
     }),
@@ -125,10 +176,13 @@ export function IdeasProvider({ children }: { children: ReactNode }) {
       ideas,
       loading,
       refresh,
+      getIdea,
       createIdea,
       updateIdea,
       archiveIdea,
       convertIdeaToBuild,
+      appendConversationMessages,
+      syncIdeaFromThink,
       generateRefinedIdeaFromHistory,
       saveRefinedVersion,
     ],

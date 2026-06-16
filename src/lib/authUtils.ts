@@ -38,6 +38,9 @@ export function authErrorMessage(error: unknown): string {
     if (msg.includes('Invalid login credentials')) return 'Invalid email or password.'
     if (msg.includes('Email not confirmed')) return 'Check your email to confirm your account.'
     if (msg.includes('User already registered')) return 'An account with this email already exists.'
+    if (msg.includes('provider is not enabled')) {
+      return 'Google no está activado en Supabase. Ve a Authentication → Providers → Google, actívalo y pega el Client ID y Secret. También puedes correr: npm run setup:google-oauth'
+    }
     return msg
   }
   return 'Something went wrong. Please try again.'

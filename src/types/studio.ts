@@ -1,92 +1,207 @@
-import type {
-  BuildAgentMessage,
-  ExternalSetupItem,
-  LaunchBlocker,
-  StudioActivityEntry,
-  StudioChangeEntry,
-  StudioEnvVar,
-  StudioGitStatus,
-  StudioUndoSnapshot,
-  VirtualProjectFile,
-} from './buildAgent'
-
 export type StudioTemplate = 'saas' | 'marketplace' | 'ecommerce' | 'ai-tool' | 'directory'
 
-export type StudioMood =
-  | 'premium'
-  | 'playful'
-  | 'enterprise'
-  | 'minimal'
-  | 'brutalist'
-  | 'luxury'
-  | 'consumer'
-  | 'developer-tool'
+export type StudioStatus = 'ready' | 'thinking' | 'applying' | 'running' | 'error'
+
+export type ChangeArea = 'UI' | 'Data' | 'Auth' | 'Payments' | 'Admin' | 'Environment' | 'Launch' | 'External'
+
+export type ChangeStatus = 'applied' | 'needs_setup' | 'external_required' | 'planned'
+
+export type StudioDrawerTab =
+  | 'changes'
+  | 'versions'
+  | 'external'
+  | 'environment'
+  | 'logs'
+  | 'launch'
+  | 'source'
 
 export interface StudioTheme {
-  mood: StudioMood
-  primaryColor: string
+  style: 'default' | 'premium' | 'minimal'
+  mode: 'dark' | 'light'
   accentColor: string
-  backgroundStyle: 'solid' | 'gradient' | 'grid' | 'glass'
-  borderRadius: 'sm' | 'md' | 'lg' | 'xl'
-  cardStyle: 'flat' | 'bordered' | 'glass' | 'shadow'
-  buttonStyle: 'solid' | 'outline' | 'glow'
-  typographyFeel: string
-  layoutDensity: 'compact' | 'comfortable' | 'spacious'
 }
 
-export interface StudioBlock {
+export interface StudioPage {
   id: string
-  type: 'nav' | 'hero' | 'features' | 'pricing' | 'auth' | 'payments' | 'admin' | 'cta' | 'footer' | 'dashboard'
+  type:
+    | 'landing'
+    | 'login'
+    | 'dashboard'
+    | 'admin'
+    | 'pricing'
+    | 'products'
+    | 'listings'
+    | 'checkout'
+    | 'orders'
+    | 'settings'
+    | 'waitlist'
+    | 'custom'
   title: string
-  subtitle?: string
-  items?: string[]
-  cta?: string
+  sections: string[]
+  modules?: string[]
+}
+
+export interface StudioModules {
+  auth: { enabled: boolean; provider?: 'email' | 'google' | 'both' }
+  payments: { enabled: boolean; provider?: 'stripe' | 'mercadopago' | null }
+  admin: { enabled: boolean }
+  reviews: { enabled: boolean }
+  search: { enabled: boolean }
+  cart: { enabled: boolean }
+  inventory: { enabled: boolean }
+  database: { enabled: boolean }
+  deploy: { enabled: boolean }
+  github: { enabled: boolean }
+  analytics: { enabled: boolean }
+  email: { enabled: boolean }
+}
+
+export interface GeneratedApp {
+  productType: StudioTemplate
+  theme: StudioTheme
+  pages: StudioPage[]
+  modules: StudioModules
+  dataModel: string[]
+  errors: string[]
+}
+
+export interface StudioChange {
+  id: string
+  label: string
+  area: ChangeArea
+  status: ChangeStatus
+  relatedPage?: string
+  relatedModule?: string
 }
 
 export interface StudioVersion {
   id: string
-  versionNumber: number
-  versionLabel: string
+  number: number
+  title: string
   command: string
   summary: string
-  friendlySummary: string
   blocks: StudioBlock[]
-  theme?: StudioTheme
-  modules?: string[]
-  fileDiffs?: import('./buildAgent').FileDiff[]
+  appState: GeneratedApp
+  changes: StudioChange[]
+  launchReadinessScore: number
+  externalBlockers: string[]
   createdAt: string
+  gitBranch?: string
+  commitHash?: string
+  prUrl?: string
+  deploymentUrl?: string
+  syncedToGitHub: boolean
+}
+
+/** @deprecated Use appState pages — kept for backward compat */
+export interface StudioBlock {
+  id: string
+  type: 'nav' | 'hero' | 'features' | 'pricing' | 'auth' | 'payments' | 'admin' | 'cta' | 'footer' | 'listings' | 'products' | 'checkout' | 'reviews' | 'dashboard'
+  title: string
+  subtitle?: string
+  items?: string[]
+  cta?: string
+  accentColor?: string
+}
+
+export interface StudioMessage {
+  id: string
+  role: 'user' | 'exist'
+  content: string
+  proposal?: StudioProposal
+  createdAt: string
+}
+
+export interface StudioProposal {
+  understanding: string
+  proposedChanges: string[]
+  impact: Partial<Record<ChangeArea, string[]>>
+  changes: StudioChange[]
+  requiresConfirmation: boolean
+  canAutoApply: boolean
+  command: string
+}
+
+export interface ExternalSetupItem {
+  id: string
+  name: string
+  whyNeeded: string
+  status: 'missing' | 'in_progress' | 'done'
+  canExistDoIt: 'yes' | 'partially' | 'no'
+  instructions: string
+  provider?: string
+}
+
+export interface StudioEnvVar {
+  id: string
+  name: string
+  provider: 'supabase' | 'stripe' | 'mercadopago' | 'resend' | 'github' | 'vercel' | 'analytics'
+  required: boolean
+  status: 'missing' | 'added' | 'invalid' | 'connected'
+  value?: string
+  explanation: string
+  whereToGet: string
+}
+
+export interface LaunchReadinessItem {
+  id: string
+  label: string
+  done: boolean
+  blocker?: string
+  category: 'ui' | 'auth' | 'data' | 'payments' | 'env' | 'admin' | 'deploy' | 'public' | 'legal' | 'analytics'
+}
+
+export interface StudioActivity {
+  id: string
+  timestamp: string
+  userPrompt: string
+  proposedChanges: string[]
+  appliedChanges: string[]
+  versionId?: string
+  externalRequirementsAdded: string[]
+  status: 'proposed' | 'applied' | 'cancelled' | 'restored' | 'git_synced'
+}
+
+export type GitSyncStatus =
+  | 'no_repo'
+  | 'repo_connected'
+  | 'unsaved_changes'
+  | 'version_saved'
+  | 'pr_created'
+  | 'committed'
+  | 'deploy_pending'
+  | 'deploy_ready'
+
+export interface StudioGitSync {
+  status: GitSyncStatus
+  repoName?: string
+  repoUrl?: string
+  currentBranch?: string
+  latestCommit?: string
+  openPrs: { title: string; url: string; branch: string }[]
+  unsyncedVersionIds: string[]
+  deployPreviewUrl?: string
+  deployStatus?: 'queued' | 'building' | 'ready' | 'failed'
+  isMock: boolean
 }
 
 export interface StudioState {
   template: StudioTemplate
+  appState: GeneratedApp
   versions: StudioVersion[]
   activeVersionId: string
-  versionCounter: number
-  undoSnapshot?: StudioUndoSnapshot
-  theme: StudioTheme
-  modules: string[]
-  envVars: StudioEnvVar[]
+  messages: StudioMessage[]
+  pendingProposal?: StudioProposal
+  status: StudioStatus
+  activityLog: StudioActivity[]
   externalSetup: ExternalSetupItem[]
-  launchBlockers: LaunchBlocker[]
-  changes: StudioChangeEntry[]
-  activityLog: StudioActivityEntry[]
-  gitStatus: StudioGitStatus
-  files: VirtualProjectFile[]
-  previewMode: 'desktop' | 'mobile'
-  chatMessages: BuildAgentMessage[]
-  previewErrors: string[]
-}
-
-export const DEFAULT_STUDIO_THEME: StudioTheme = {
-  mood: 'minimal',
-  primaryColor: '#6366f1',
-  accentColor: '#3b82f6',
-  backgroundStyle: 'solid',
-  borderRadius: 'lg',
-  cardStyle: 'bordered',
-  buttonStyle: 'solid',
-  typographyFeel: 'clean sans-serif',
-  layoutDensity: 'comfortable',
+  envVars: StudioEnvVar[]
+  launchReadiness: LaunchReadinessItem[]
+  gitSync: StudioGitSync
+  previewRoute: string
+  deviceMode: 'desktop' | 'mobile'
+  drawerTab: StudioDrawerTab
+  lastChanges: StudioChange[]
 }
 
 export const STUDIO_TEMPLATES: { id: StudioTemplate; label: string }[] = [
@@ -97,70 +212,45 @@ export const STUDIO_TEMPLATES: { id: StudioTemplate; label: string }[] = [
   { id: 'directory', label: 'Directory' },
 ]
 
-export function createDefaultStudioExtras(): Pick<
-  StudioState,
-  | 'versionCounter'
-  | 'undoSnapshot'
-  | 'theme'
-  | 'modules'
-  | 'envVars'
-  | 'externalSetup'
-  | 'launchBlockers'
-  | 'changes'
-  | 'activityLog'
-  | 'gitStatus'
-  | 'files'
-  | 'previewMode'
-  | 'chatMessages'
-  | 'previewErrors'
-> {
-  return {
-    versionCounter: 1,
-    undoSnapshot: undefined,
-    theme: { ...DEFAULT_STUDIO_THEME },
-    modules: [],
-    envVars: [],
-    externalSetup: [],
-    launchBlockers: [],
-    changes: [],
-    activityLog: [],
-    gitStatus: { synced: true, pendingChanges: 0, prStatus: 'none' },
-    files: [],
-    previewMode: 'desktop',
-    chatMessages: [],
-    previewErrors: [],
-  }
-}
-
-export function normalizeStudioState(partial: Partial<StudioState> | undefined, _buildName: string): StudioState {
-  const extras = createDefaultStudioExtras()
-  if (!partial?.versions?.length) {
-    return {
-      template: partial?.template ?? 'saas',
-      versions: [],
-      activeVersionId: '',
-      ...extras,
-      ...partial,
-      theme: { ...extras.theme, ...partial?.theme },
-    }
-  }
-  return {
-    template: partial.template ?? 'saas',
-    versions: partial.versions,
-    activeVersionId: partial.activeVersionId ?? partial.versions[0]?.id ?? '',
-    versionCounter: partial.versionCounter ?? extras.versionCounter,
-    undoSnapshot: partial.undoSnapshot,
-    theme: { ...extras.theme, ...partial.theme },
-    modules: partial.modules ?? extras.modules,
-    envVars: partial.envVars ?? extras.envVars,
-    externalSetup: partial.externalSetup ?? extras.externalSetup,
-    launchBlockers: partial.launchBlockers ?? extras.launchBlockers,
-    changes: partial.changes ?? extras.changes,
-    activityLog: partial.activityLog ?? extras.activityLog,
-    gitStatus: { ...extras.gitStatus, ...partial.gitStatus },
-    files: partial.files ?? extras.files,
-    previewMode: partial.previewMode ?? extras.previewMode,
-    chatMessages: partial.chatMessages ?? extras.chatMessages,
-    previewErrors: partial.previewErrors ?? extras.previewErrors,
-  }
-}
+export const QUICK_COMMAND_GROUPS = {
+  core: [
+    'Generate MVP',
+    'Generate Phase 2',
+    'Improve design',
+    'Fix current error',
+    "What's blocking launch?",
+  ],
+  product: [
+    'Add landing page',
+    'Add auth',
+    'Add dashboard',
+    'Add admin panel',
+    'Add pricing page',
+  ],
+  marketplace: [
+    'Add listings',
+    'Add provider profiles',
+    'Add search',
+    'Add reviews',
+    'Add booking/contact',
+  ],
+  ecommerce: [
+    'Add product catalog',
+    'Add cart',
+    'Add checkout',
+    'Add orders',
+    'Add inventory',
+  ],
+  infrastructure: [
+    'Add database',
+    'Add environment variables',
+    'Add payments',
+    'Connect GitHub',
+    'Prepare deploy',
+  ],
+  launch: [
+    'Prepare launch',
+    'Generate public update',
+    'Generate feedback questions',
+  ],
+} as const

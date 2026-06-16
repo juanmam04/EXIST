@@ -40,7 +40,7 @@ function IdeaDetailPanel({ idea, onClose }: { idea: Idea; onClose: () => void })
           )}
         </div>
         <div className="mt-6 flex gap-2">
-          <Link to={`/ideas/${idea.id}`}>
+          <Link to={`/app/ideas/${idea.id}`}>
             <AdminActionButton>Open in app</AdminActionButton>
           </Link>
         </div>

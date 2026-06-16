@@ -16,21 +16,24 @@ export interface GenerationCopy {
   holdMessage: string
 }
 
+import { getAppLanguage } from '../../i18n'
+
 export function isSpanishIdea(text: string): boolean {
   return /[áéíóúñ¿¡]|(\b(quiero|una|app|para|que|gente|con|en|de|la|el|los|las|hacer|crear|build|gastos|usuarios)\b)/i.test(
     text,
   )
 }
 
-export function getGenerationCopy(idea: string): GenerationCopy {
-  if (isSpanishIdea(idea)) return COPY.es
+export function getGenerationCopy(_idea: string): GenerationCopy {
+  const lang = getAppLanguage()
+  if (lang === 'es') return COPY.es
   return COPY.en
 }
 
 const COPY: Record<'es' | 'en', GenerationCopy> = {
   es: {
     title: 'Motor de ejecución',
-    subtitle: 'Convirtiendo caos en un plan que podés construir',
+    subtitle: 'Convirtiendo el caos en un plan que puedes construir',
     previewLabel: 'Salida en vivo',
     progressLabel: 'Armando tu workspace',
     timeEstimate: 'Suele tardar 60–90 segundos',
@@ -38,8 +41,8 @@ const COPY: Record<'es' | 'en', GenerationCopy> = {
     tips: [
       'Una idea clara hoy vale más que diez el viernes.',
       'V1 no es la versión pobre. Es la versión enfocada.',
-      'Si no podés explicarlo en una frase, todavía es ruido.',
-      'Scope es una feature. Protegé tu foco.',
+      'Si no puedes explicarlo en una frase, todavía es ruido.',
+      'El alcance es una ventaja. Protege tu foco.',
       'Build sessions > documentos que nadie abre.',
     ],
     stages: [

@@ -3,6 +3,7 @@ import type { Idea } from '../../types/idea'
 import { truncate } from '../../lib/truncate'
 import { IdeaStatusBadge } from './IdeaStatusBadge'
 import { Button } from '../ui/Button'
+import { useTranslation } from 'react-i18next'
 
 interface IdeaCardProps {
   idea: Idea
@@ -10,6 +11,7 @@ interface IdeaCardProps {
 }
 
 export function IdeaCard({ idea, onArchive }: IdeaCardProps) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const date = new Date(idea.updatedAt).toLocaleDateString('en-US', {
     month: 'short',
@@ -19,11 +21,11 @@ export function IdeaCard({ idea, onArchive }: IdeaCardProps) {
 
   const readiness =
     idea.status === 'ready_to_build'
-      ? 'Ready'
+      ? t('ideas.ready')
       : idea.status === 'refined'
-        ? 'Getting close'
+        ? t('ideas.gettingClose')
         : idea.status === 'converted'
-          ? 'Built'
+          ? t('ideas.built')
           : null
 
   return (
@@ -31,13 +33,13 @@ export function IdeaCard({ idea, onArchive }: IdeaCardProps) {
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-lg font-medium text-white">{idea.title}</h3>
-          <p className="mt-1 text-sm text-exist-muted">Updated {date}</p>
+          <p className="mt-1 text-sm text-exist-muted">{t('ideas.updatedOn', { date })}</p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
           <IdeaStatusBadge status={idea.status} />
           {idea.status === 'converted' && (
             <span className="rounded-full border border-exist-accent/25 px-2 py-0.5 text-[10px] text-exist-accent">
-              Converted
+              {t('ideas.converted')}
             </span>
           )}
         </div>
@@ -71,35 +73,35 @@ export function IdeaCard({ idea, onArchive }: IdeaCardProps) {
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        <Link to={`/ideas/${idea.id}`} className="flex-1">
+        <Link to={`/app/ideas/${idea.id}`} className="flex-1">
           <Button variant="secondary" className="w-full">
-            Open idea
+            {t('ideas.openIdea')}
           </Button>
         </Link>
         <Button
           variant="ghost"
           size="sm"
           className="flex-1 text-xs"
-          onClick={() => navigate(`/ideas/${idea.id}?continue=1`)}
+          onClick={() => navigate(`/app/ideas/${idea.id}?continue=1`)}
         >
-          Keep refining
+          {t('ideas.keepRefining')}
         </Button>
         <Button
           variant="ghost"
           size="sm"
           className="flex-1 text-xs"
-          onClick={() => navigate(`/ideas/${idea.id}?refine=1`)}
+          onClick={() => navigate(`/app/ideas/${idea.id}?refine=1`)}
         >
-          Generate Build Plan
+          {t('ideas.generateBuildPlan')}
         </Button>
         {idea.status !== 'converted' && (
           <Button
             variant="ghost"
             size="sm"
             className="flex-1 text-xs"
-            onClick={() => navigate(`/ideas/${idea.id}/build`)}
+            onClick={() => navigate(`/app/ideas/${idea.id}/build`)}
           >
-            Turn into Build
+            {t('think.turnIntoBuild')}
           </Button>
         )}
         {idea.status !== 'archived' && idea.status !== 'converted' && (
@@ -109,7 +111,7 @@ export function IdeaCard({ idea, onArchive }: IdeaCardProps) {
             className="text-xs text-zinc-500 hover:text-zinc-300"
             onClick={() => onArchive(idea.id)}
           >
-            Archive
+            {t('ideas.archive')}
           </Button>
         )}
       </div>

@@ -8,6 +8,7 @@ interface InstallAppButtonProps {
   variant?: 'primary' | 'secondary' | 'ghost'
   className?: string
   label?: string
+  iconOnly?: boolean
 }
 
 export function InstallAppButton({
@@ -15,6 +16,7 @@ export function InstallAppButton({
   variant = 'secondary',
   className = '',
   label = 'Download',
+  iconOnly = false,
 }: InstallAppButtonProps) {
   const { runningStandalone, alreadyInstalled } = usePwaInstall()
   const [modalOpen, setModalOpen] = useState(false)
@@ -42,7 +44,7 @@ export function InstallAppButton({
             strokeLinejoin="round"
           />
         </svg>
-        {buttonLabel}
+        {!iconOnly && buttonLabel}
       </Button>
 
       <InstallAppModal open={modalOpen} onClose={() => setModalOpen(false)} />

@@ -4,6 +4,7 @@ import { useAuth, authErrorMessage } from '../../context/AuthContext'
 import { isSupabaseConfigured } from '../../lib/supabase'
 import { Button } from '../ui/Button'
 import { BrandLockup } from '../brand/BrandLockup'
+import { useTranslation } from 'react-i18next'
 
 interface AuthFormProps {
   mode: 'signin' | 'signup'
@@ -31,6 +32,7 @@ function OAuthButton({
 }
 
 export function AuthForm({ mode }: AuthFormProps) {
+  const { t } = useTranslation()
   const {
     signInWithGoogle,
     signInWithGitHub,
@@ -70,7 +72,7 @@ export function AuthForm({ mode }: AuthFormProps) {
     try {
       if (isSignup) {
         await signUpWithEmail(email, password, fullName || email.split('@')[0])
-        setSuccess('Check your email to confirm your account, then sign in.')
+        setSuccess(t('auth.confirmEmailSuccess'))
       } else {
         await signInWithEmail(email, password)
       }
@@ -84,9 +86,7 @@ export function AuthForm({ mode }: AuthFormProps) {
   if (!configured) {
     return (
       <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-sm text-amber-200">
-        Supabase is not configured. Add <code className="text-amber-100">VITE_SUPABASE_URL</code>{' '}
-        and <code className="text-amber-100">VITE_SUPABASE_ANON_KEY</code> to your{' '}
-        <code className="text-amber-100">.env</code> file.
+        {t('auth.supabaseMissing')}
       </div>
     )
   }
@@ -95,12 +95,12 @@ export function AuthForm({ mode }: AuthFormProps) {
     <div className="space-y-5">
       <div className="space-y-2">
         <OAuthButton
-          label="Continue with Google"
+          label={t('auth.continueWithGoogle')}
           disabled={Boolean(oauthLoading) || loading}
           onClick={() => void handleOAuth('google')}
         />
         <OAuthButton
-          label="Continue with GitHub"
+          label={t('auth.continueWithGithub')}
           disabled={Boolean(oauthLoading) || loading}
           onClick={() => void handleOAuth('github')}
         />
@@ -111,7 +111,7 @@ export function AuthForm({ mode }: AuthFormProps) {
           <div className="w-full border-t border-exist-border" />
         </div>
         <div className="relative flex justify-center text-xs">
-          <span className="bg-exist-surface px-2 text-exist-muted">or</span>
+          <span className="bg-exist-surface px-2 text-exist-muted">{t('auth.or')}</span>
         </div>
       </div>
 
@@ -119,14 +119,14 @@ export function AuthForm({ mode }: AuthFormProps) {
         {isSignup && (
           <div>
             <label htmlFor="auth-name" className="mb-1.5 block text-xs text-exist-muted">
-              Full name
+              {t('auth.fullName')}
             </label>
             <input
               id="auth-name"
               type="text"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Your name"
+              placeholder={t('auth.yourName')}
               className="w-full rounded-lg border border-exist-border bg-exist-bg px-4 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/50 focus:outline-none focus:ring-1 focus:ring-exist-accent/30"
             />
           </div>
@@ -134,7 +134,7 @@ export function AuthForm({ mode }: AuthFormProps) {
 
         <div>
           <label htmlFor="auth-email" className="mb-1.5 block text-xs text-exist-muted">
-            Email
+            {t('auth.email')}
           </label>
           <input
             id="auth-email"
@@ -150,7 +150,7 @@ export function AuthForm({ mode }: AuthFormProps) {
 
         <div>
           <label htmlFor="auth-password" className="mb-1.5 block text-xs text-exist-muted">
-            Password
+            {t('auth.password')}
           </label>
           <input
             id="auth-password"
@@ -177,17 +177,17 @@ export function AuthForm({ mode }: AuthFormProps) {
         )}
 
         <Button type="submit" className="w-full" size="lg" disabled={loading || Boolean(oauthLoading)}>
-          {loading ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'}
+          {loading ? t('auth.pleaseWait') : isSignup ? t('auth.createAccount') : t('auth.signInTitle')}
         </Button>
       </form>
 
       <p className="text-center text-xs text-exist-muted">
-        {isSignup ? 'Already have an account?' : "Don't have an account?"}{' '}
+        {isSignup ? t('auth.haveAccount') : t('auth.noAccount')}{' '}
         <Link
           to={isSignup ? '/signin' : '/signup'}
           className="text-exist-accent transition-colors hover:text-exist-accent-hover"
         >
-          {isSignup ? 'Sign in' : 'Create account'}
+          {isSignup ? t('auth.signInTitle') : t('auth.createAccount')}
         </Link>
       </p>
     </div>

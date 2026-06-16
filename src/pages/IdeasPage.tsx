@@ -3,8 +3,10 @@ import { AppLayout } from '../components/layout/AppLayout'
 import { IdeaCard } from '../components/ideas/IdeaCard'
 import { EmptyIdeas } from '../components/ideas/EmptyIdeas'
 import { useIdeas } from '../hooks/useIdeas'
+import { useTranslation } from 'react-i18next'
 
 export function IdeasPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { ideas, loading, archiveIdea } = useIdeas()
 
@@ -14,28 +16,27 @@ export function IdeasPage() {
     <AppLayout>
       <div className="mx-auto max-w-5xl px-5 py-10 sm:px-6 sm:py-14">
         <div className="mb-10">
-          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">My Ideas</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{t('ideas.title')}</h1>
           <p className="mt-2 text-exist-muted">
-            Saved ideas, future Builds, and concepts you&apos;re still thinking through.
+            {t('ideas.subtitle')}
           </p>
         </div>
 
         {activeIdeas.length > 0 && (
           <div className="mb-8">
             <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
-              Future Builds
+              {t('ideas.futureBuilds')}
             </p>
             <p className="mt-1 max-w-2xl text-sm text-exist-muted">
-              Not every idea needs to become a Build today. Save it, refine it, and come back when
-              you&apos;re ready.
+              {t('ideas.futureBuildsNote')}
             </p>
-            <p className="mt-3 text-xs text-zinc-600">Think for free. Build when you&apos;re ready.</p>
+            <p className="mt-3 text-xs text-zinc-600">{t('ideas.freeNote')}</p>
           </div>
         )}
 
         {loading ? (
           <div className="rounded-xl border border-exist-border px-6 py-16 text-center">
-            <p className="text-exist-muted">Loading your ideas…</p>
+            <p className="text-exist-muted">{t('ideas.loading')}</p>
           </div>
         ) : activeIdeas.length === 0 ? (
           <EmptyIdeas onThink={() => navigate('/think')} />

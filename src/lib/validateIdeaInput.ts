@@ -1,3 +1,5 @@
+import i18n from '../i18n/index'
+
 export type IdeaValidationResult =
   | { valid: true }
   | { valid: false; reason: string }
@@ -75,14 +77,14 @@ export function quickValidateIdeaInput(input: string): IdeaValidationResult {
   if (!trimmed) {
     return {
       valid: false,
-      reason: 'Describe what you want to build — even if it\'s messy.',
+      reason: i18n.t('errors.ideaDescribe'),
     }
   }
 
   if (trimmed.length <= 2) {
     return {
       valid: false,
-      reason: 'That\'s too short to turn into an idea. Add a product, problem, or outcome.',
+      reason: i18n.t('errors.ideaTooShort'),
     }
   }
 
@@ -90,7 +92,7 @@ export function quickValidateIdeaInput(input: string): IdeaValidationResult {
   if (TRIVIAL_INPUTS.has(normalized)) {
     return {
       valid: false,
-      reason: 'Share something concrete — a product, problem, or thing you want to build.',
+      reason: i18n.t('errors.ideaConcrete'),
     }
   }
 
@@ -98,21 +100,21 @@ export function quickValidateIdeaInput(input: string): IdeaValidationResult {
   if (/^[\p{P}\p{S}]+$/u.test(withoutSpaces)) {
     return {
       valid: false,
-      reason: 'Punctuation alone isn\'t an idea. Describe what you want to make exist.',
+      reason: i18n.t('errors.punctuationOnly'),
     }
   }
 
   if (/^\d+$/.test(withoutSpaces)) {
     return {
       valid: false,
-      reason: 'Numbers alone aren\'t an idea. What do you want to build?',
+      reason: i18n.t('errors.numbersOnly'),
     }
   }
 
   if (/^(.)\1{2,}$/u.test(withoutSpaces)) {
     return {
       valid: false,
-      reason: 'That doesn\'t look like an idea. Describe what you want to build.',
+      reason: i18n.t('errors.notIdea'),
     }
   }
 
@@ -129,8 +131,7 @@ export function analyzeIdeaTransformability(input: string): IdeaValidationResult
   if (looksLikeGibberish(trimmed)) {
     return {
       valid: false,
-      reason:
-        'EXIST couldn\'t make sense of that. Describe a product, problem, or outcome in plain language.',
+      reason: i18n.t('errors.noSense'),
     }
   }
 
@@ -138,15 +139,14 @@ export function analyzeIdeaTransformability(input: string): IdeaValidationResult
   if (words.length < 2 && trimmed.length < 20) {
     return {
       valid: false,
-      reason: 'Add a bit more — what would you build, and for whom?',
+      reason: i18n.t('errors.addMore'),
     }
   }
 
   if (words.length < 3 && trimmed.length < 28 && !hasIdeaSignals(trimmed)) {
     return {
       valid: false,
-      reason:
-        'This doesn\'t look transformable into a build yet. Describe the product or problem you have in mind.',
+      reason: i18n.t('errors.notTransformable'),
     }
   }
 

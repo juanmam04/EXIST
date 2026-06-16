@@ -5,18 +5,19 @@ import { getUserRole } from '../../lib/adminAuth'
 import { Logo } from '../brand/Logo'
 import { Button } from '../ui/Button'
 import { RoleBadge } from '../ui/RoleBadge'
+import { useTranslation } from 'react-i18next'
 
-const NAV: { to: string; label: string; end?: boolean }[] = [
-  { to: '/admin', label: 'Dashboard', end: true },
-  { to: '/admin/guide', label: 'Guide' },
-  { to: '/admin/users', label: 'Users' },
-  { to: '/admin/ideas', label: 'Ideas' },
-  { to: '/admin/builds', label: 'Builds' },
-  { to: '/admin/network', label: 'Network' },
-  { to: '/admin/launches', label: 'Launches' },
-  { to: '/admin/waitlist', label: 'Waitlist' },
-  { to: '/admin/feedback', label: 'Feedback' },
-  { to: '/admin/plans', label: 'Plans' },
+const NAV: { to: string; key: string; end?: boolean }[] = [
+  { to: '/admin', key: 'admin.dashboard', end: true },
+  { to: '/admin/guide', key: 'admin.guide' },
+  { to: '/admin/users', key: 'admin.users' },
+  { to: '/admin/ideas', key: 'admin.ideas' },
+  { to: '/admin/builds', key: 'admin.builds' },
+  { to: '/admin/network', key: 'admin.network' },
+  { to: '/admin/launches', key: 'admin.launches' },
+  { to: '/admin/waitlist', key: 'admin.waitlist' },
+  { to: '/admin/feedback', key: 'admin.feedback' },
+  { to: '/admin/plans', key: 'admin.plans' },
 ]
 
 interface AdminLayoutProps {
@@ -24,6 +25,7 @@ interface AdminLayoutProps {
 }
 
 export function AdminLayout({ children }: AdminLayoutProps) {
+  const { t } = useTranslation()
   const { adminUser, searchQuery, setSearchQuery } = useAdmin()
   const location = useLocation()
 
@@ -42,11 +44,11 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             <Logo size="sm" />
           </Link>
           <p className="mt-3 text-[10px] font-medium uppercase tracking-[0.2em] text-exist-muted">
-            Admin
+            {t('admin.title')}
           </p>
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
-          {NAV.map(({ to, label, end }) => (
+          {NAV.map(({ to, key, end }) => (
             <NavLink
               key={to}
               to={to}
@@ -59,7 +61,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                 }`
               }
             >
-              {label}
+              {t(key)}
             </NavLink>
           ))}
         </nav>
@@ -73,14 +75,14 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             </Link>
           </div>
 
-          <h1 className="text-sm font-semibold text-white">Admin</h1>
+          <h1 className="text-sm font-semibold text-white">{t('admin.title')}</h1>
 
           <div className="flex flex-1 justify-center px-2">
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search users, builds, emails…"
+              placeholder={t('admin.searchPlaceholder')}
               className="w-full max-w-md rounded-lg border border-exist-border bg-exist-surface px-3 py-1.5 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
             />
           </div>
@@ -100,7 +102,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             </div>
             <Link to="/app/builds">
               <Button variant="secondary" size="sm">
-                Back to app
+                {t('admin.backToApp')}
               </Button>
             </Link>
           </div>
@@ -108,7 +110,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
         {/* Mobile nav */}
         <div className="flex gap-1 overflow-x-auto border-b border-exist-border px-4 py-2 lg:hidden">
-          {NAV.map(({ to, label, end }) => {
+          {NAV.map(({ to, key, end }) => {
             const active = end ? location.pathname === to : location.pathname.startsWith(to)
             return (
               <Link
@@ -120,7 +122,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                     : 'text-exist-muted hover:text-white'
                 }`}
               >
-                {label}
+                {t(key)}
               </Link>
             )
           })}

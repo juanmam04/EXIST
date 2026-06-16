@@ -7,11 +7,14 @@ import { RoleBadge } from '../ui/RoleBadge'
 import { Button } from '../ui/Button'
 import { NavbarShell } from './NavbarShell'
 import { InstallAppButton } from '../pwa/InstallAppButton'
+import { LanguageSelector } from '../ui/LanguageSelector'
+import { useTranslation } from 'react-i18next'
 
 const linkClass =
-  'px-3 py-2 text-[13px] text-exist-muted transition-colors hover:text-white sm:py-1.5 sm:text-sm'
+  'shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:px-2.5 lg:text-[13px]'
 
 export function ExistNavbar() {
+  const { t } = useTranslation()
   const { user, profile, signOut, isAuthenticated } = useAuth()
   const navigate = useNavigate()
   const [searchOpen, setSearchOpen] = useState(false)
@@ -48,61 +51,68 @@ export function ExistNavbar() {
   return (
     <NavbarShell
       logo={<Logo />}
+      startExtra={<LanguageSelector compact className="inline-flex shrink-0" />}
       center={
-        <nav className="flex items-center gap-0.5">
+        <nav className="flex flex-nowrap items-center">
           <Link to="/think" className={linkClass}>
-            Think
+            {t('nav.think')}
           </Link>
           {isAuthenticated && (
             <>
-              <Link to="/ideas" className={linkClass}>
-                My Ideas
+              <Link to="/app/ideas" className={linkClass}>
+                {t('nav.myIdeas')}
               </Link>
               <Link to="/app/builds" className={linkClass}>
-                My Builds
+                {t('nav.myBuilds')}
               </Link>
             </>
           )}
           <Link to="/explore" className={linkClass}>
-            Explore
+            {t('nav.explore')}
           </Link>
           {isAuthenticated ? (
             <Link to="/app/builds/new" className={linkClass}>
-              New Build
+              {t('nav.newBuild')}
             </Link>
           ) : (
             <Link to="/plans" className={linkClass}>
-              Pricing
+              {t('nav.pricing')}
             </Link>
           )}
           {!isAuthenticated && (
-            <Link to="/manifesto" className={linkClass}>
-              Manifesto
+            <Link to="/manifesto" className={`${linkClass} hidden xl:inline`}>
+              {t('nav.manifesto')}
             </Link>
           )}
           {isAuthenticated && (
             <Link to="/plans" className={`${linkClass} hidden lg:inline`}>
-              Pricing
+              {t('nav.pricing')}
             </Link>
           )}
           {user && isAdminUser(user, profile) && (
             <Link
               to="/admin"
-              className="px-3 py-2 text-[13px] text-exist-accent transition-colors hover:text-exist-accent-hover sm:py-1.5 sm:text-sm"
+              className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-accent transition-colors hover:text-exist-accent-hover lg:px-2.5 lg:text-[13px]"
             >
               Admin
             </Link>
           )}
           <InstallAppButton
             variant="ghost"
-            label="Download"
-            className="hidden !px-3 !py-2 !text-[13px] sm:!inline-flex sm:!py-1.5 sm:!text-sm"
+            label={t('nav.download')}
+            iconOnly
+            className="hidden !px-2 !py-1.5 sm:!inline-flex xl:!hidden"
+          />
+          <InstallAppButton
+            variant="ghost"
+            label={t('nav.download')}
+            className="hidden !px-2.5 !py-1.5 !text-[13px] xl:!inline-flex"
           />
         </nav>
       }
       end={
-        <nav className="flex items-center gap-0.5 sm:gap-1">
-          <InstallAppButton size="sm" className="sm:!hidden" />
+        <nav className="flex shrink-0 flex-nowrap items-center gap-0.5 sm:gap-1">
+          <InstallAppButton size="sm" iconOnly className="sm:!hidden" />
 
           {isAuthenticated ? (
             <>
@@ -113,7 +123,7 @@ export function ExistNavbar() {
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search builds…"
+                    placeholder={t('nav.searchBuilds')}
                     className="w-32 rounded-lg border border-exist-border bg-exist-surface px-3 py-1.5 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/50 focus:outline-none sm:w-44"
                     onBlur={() => !searchQuery && setSearchOpen(false)}
                   />
@@ -122,7 +132,7 @@ export function ExistNavbar() {
                 <button
                   type="button"
                   onClick={() => setSearchOpen(true)}
-                  aria-label="Search builds"
+                  aria-label={t('common.search')}
                   className="rounded-lg p-2 text-exist-muted transition-colors hover:bg-white/5 hover:text-white"
                 >
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -161,14 +171,14 @@ export function ExistNavbar() {
                       onClick={() => setProfileOpen(false)}
                       className="block px-4 py-2 text-sm text-exist-muted transition-colors hover:bg-white/5 hover:text-white"
                     >
-                      Plans
+                      {t('nav.plans')}
                     </Link>
                     <Link
                       to="/app/profile"
                       onClick={() => setProfileOpen(false)}
                       className="block px-4 py-2 text-sm text-exist-muted transition-colors hover:bg-white/5 hover:text-white"
                     >
-                      Profile
+                      {t('nav.profile')}
                     </Link>
                     {user && isAdminUser(user, profile) && (
                       <Link
@@ -176,7 +186,7 @@ export function ExistNavbar() {
                         onClick={() => setProfileOpen(false)}
                         className="block px-4 py-2 text-sm text-exist-accent transition-colors hover:bg-white/5 hover:text-exist-accent-hover"
                       >
-                        Admin Panel
+                        {t('nav.adminPanel')}
                       </Link>
                     )}
                     <button
@@ -188,7 +198,7 @@ export function ExistNavbar() {
                       }}
                       className="block w-full px-4 py-2 text-left text-sm text-exist-muted transition-colors hover:bg-white/5 hover:text-white"
                     >
-                      Log out
+                      {t('nav.logOut')}
                     </button>
                   </div>
                 )}
@@ -198,13 +208,15 @@ export function ExistNavbar() {
             <>
               <Link
                 to="/signin"
-                className="px-2.5 py-2 text-sm text-exist-muted transition-colors hover:text-white sm:px-3 sm:text-[13px]"
+                className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-muted transition-colors hover:text-white lg:px-2.5 lg:text-[13px]"
               >
-                Sign in
+                <span className="hidden lg:inline">{t('nav.signIn')}</span>
+                <span className="lg:hidden">{t('nav.signInShort')}</span>
               </Link>
-              <Link to="/signup" className="ml-0.5 sm:ml-1">
-                <Button size="sm" className="text-sm">
-                  Start building
+              <Link to="/signup" className="shrink-0">
+                <Button size="sm" className="whitespace-nowrap !px-2.5 lg:!px-3">
+                  <span className="hidden xl:inline">{t('nav.startBuilding')}</span>
+                  <span className="xl:hidden">{t('nav.startBuildingShort')}</span>
                 </Button>
               </Link>
             </>

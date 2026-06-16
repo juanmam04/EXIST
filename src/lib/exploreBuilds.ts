@@ -26,6 +26,7 @@ function buildToExplore(b: Build, builderName: string): ExploreBuild {
   }
 }
 
+/** Only real public builds from local storage — no mock data mixed in. */
 export function getExploreBuilds(builderName = 'You'): ExploreBuild[] {
   const localPublic = normalizeBuilds(loadBuilds())
     .filter((b) => b.workspace.publicMeta.isPublic)

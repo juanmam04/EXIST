@@ -10,8 +10,9 @@ const root = path.resolve(__dirname, '..')
 dotenv.config({ path: path.join(root, '.env') })
 dotenv.config({ path: path.join(root, '.env.local'), override: true })
 import { generateWithAI } from './generate.js'
-import { generateNameOptions } from './generateName.js'
 import { thinkWithAI } from './think.js'
+import { refineIdeaFromHistory } from './refineIdea.js'
+import { generateNameOptions } from './generateName.js'
 import { transcribeWithWhisper } from './transcribe.js'
 import { parseThinkApiHistory } from '../src/lib/thinkHistory.js'
 import { checkDbConnection, isDbConfigured } from './db.js'
@@ -123,6 +124,25 @@ app.post('/api/think', async (req, res) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Think failed.'
     console.error('[EXIST] Think error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/refine-idea', async (req, res) => {
+  const history = parseThinkApiHistory(req.body?.history)
+  const rawText = typeof req.body?.rawText === 'string' ? req.body.rawText : ''
+
+  if (!history.length && !rawText.trim()) {
+    res.status(400).json({ error: 'Conversation history is required.' })
+    return
+  }
+
+  try {
+    const refined = await refineIdeaFromHistory(history, rawText)
+    res.json(refined)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Refine idea failed.'
+    console.error('[EXIST] Refine idea error:', message)
     res.status(500).json({ error: message })
   }
 })
@@ -449,17 +469,17 @@ if (fs.existsSync(distPath)) {
 app.listen(PORT, async () => {
   console.log(`EXIST server running on http://localhost:${PORT}`)
   if (fs.existsSync(distPath)) {
-    console.log('???? Serving frontend from dist/')
+    console.log('✓ Serving frontend from dist/')
   } else {
-    console.warn('????? dist/ not found ????? run npm run build for production, or npm run dev for local UI')
+    console.warn('⚠ dist/ not found — run npm run build for production, or npm run dev for local UI')
   }
   if (!process.env.ANTHROPIC_API_KEY) {
-    console.warn('????? ANTHROPIC_API_KEY not set ????? generation will fail until configured.')
+    console.warn('⚠ ANTHROPIC_API_KEY not set — generation will fail until configured.')
   }
   if (!isDbConfigured()) {
-    console.warn('????? DATABASE_URL not set ????? using localStorage only on the client.')
+    console.warn('⚠ DATABASE_URL not set — using localStorage only on the client.')
   } else {
     const ok = await checkDbConnection()
-    console.log(ok ? '???? Supabase/Postgres connected' : '????? Database connection failed ????? check DATABASE_URL')
+    console.log(ok ? '✓ Supabase/Postgres connected' : '⚠ Database connection failed — check DATABASE_URL')
   }
 })

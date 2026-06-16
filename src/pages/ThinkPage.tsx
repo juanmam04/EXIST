@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { useThinkSpace } from '../hooks/useThinkSpace'
@@ -6,10 +6,13 @@ import { Button } from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
 import { useIdeasContext } from '../context/IdeasContext'
 import { buildIdeaFromThinkConversation } from '../lib/ideaFromThink'
+import { savePendingIdeaSourceId } from '../lib/pendingIdea'
 import { ThinkChatBox } from '../components/think/ThinkChatBox'
 import { EvolvingIdeaPanel } from '../components/think/EvolvingIdeaPanel'
+import { useTranslation } from 'react-i18next'
 
 export function ThinkPage() {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const { isAuthenticated, user } = useAuth()
   const { createIdea } = useIdeasContext()
@@ -38,6 +41,7 @@ export function ThinkPage() {
 
   const [input, setInput] = useState('')
   const [saveSuccess, setSaveSuccess] = useState(false)
+  const [savedIdeaId, setSavedIdeaId] = useState<string | null>(null)
 
   const requireAuth = (action: () => void) => {
     if (!isAuthenticated) {
@@ -66,7 +70,8 @@ export function ThinkPage() {
       if (!hasMessages) return
       const data = buildIdeaFromThinkConversation(messages, user?.id ?? null)
       if (readiness === 'ready') data.status = 'ready_to_build'
-      createIdea(data)
+      const idea = createIdea(data)
+      setSavedIdeaId(idea.id)
       setSaveSuccess(true)
       setTimeout(() => setSaveSuccess(false), 4000)
     })
@@ -74,8 +79,12 @@ export function ThinkPage() {
 
   const handleTurnIntoBuild = () => {
     prepareBuild()
-    if (isAuthenticated) navigate('/app/builds/new')
-    else navigate('/signin', { state: { from: '/think' } })
+    if (savedIdeaId) savePendingIdeaSourceId(savedIdeaId)
+    if (isAuthenticated) {
+      navigate('/app/builds/new', { state: { sourceIdeaId: savedIdeaId ?? undefined } })
+    } else {
+      navigate('/signin', { state: { from: '/think' } })
+    }
   }
 
   const isReady = readiness === 'ready'
@@ -85,20 +94,27 @@ export function ThinkPage() {
       <div className="mx-auto flex max-w-3xl flex-col px-4 py-8 sm:px-5 sm:py-10">
         <header className="mb-6 text-center">
           <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-exist-muted">
-            Think Space
+            {t('think.space')}
           </p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-            Encontrá tu idea
+            {t('think.title')}
           </h1>
           <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-exist-muted">
-            Un co-founder en chat. Te hace las preguntas que importan, conecta los puntos, y te ayuda
-            a llegar a algo real — aunque empieces con un hola o un dolor a medias.
+            {t('think.subtitle')}
           </p>
+          {isAuthenticated && (
+            <Link
+              to="/app/ideas"
+              className="mt-3 inline-block text-sm text-exist-accent hover:underline"
+            >
+              {t('think.myIdeasCta')}
+            </Link>
+          )}
         </header>
 
         {sessionRestored && hasMessages && (
           <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-exist-border bg-exist-surface/60 px-3 py-2">
-            <p className="text-xs text-zinc-400">Retomamos tu charla anterior</p>
+            <p className="text-xs text-zinc-400">{t('think.resumeBanner')}</p>
             <button
               type="button"
               onClick={dismissSessionRestored}
@@ -129,10 +145,9 @@ export function ThinkPage() {
           }}
           onSend={handleSend}
           onCancel={handleCancel}
-          placeholder="Escribí lo que estés pensando — puede estar incompleto"
+          placeholder={t('think.placeholder')}
         />
 
-        {/* Actions */}
         <div className="mt-4 rounded-xl border border-exist-border bg-exist-surface/40 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -143,44 +158,44 @@ export function ThinkPage() {
                     : 'border-zinc-600/40 text-zinc-500'
                 }`}
               >
-                {isReady ? 'Ready to build' : 'Thinking'}
+                {isReady ? t('think.statusReady') : t('think.statusThinking')}
               </span>
               {saveSuccess && (
-                <span className="text-xs text-emerald-400">Saved to My Ideas</span>
+                <span className="text-xs text-emerald-400">{t('think.savedToIdeas')}</span>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
               {hasMessages && (
                 <Button variant="ghost" size="sm" onClick={reset}>
-                  New chat
+                  {t('think.newChat')}
                 </Button>
               )}
               {!isReady ? (
                 <Button size="sm" variant="secondary" onClick={markReady} disabled={!hasMessages}>
-                  Mark as ready
+                  {t('think.markReady')}
                 </Button>
               ) : (
                 <Button size="sm" variant="ghost" onClick={markDrafting}>
-                  Keep thinking
+                  {t('think.keepThinking')}
                 </Button>
               )}
               <Button size="sm" variant="secondary" onClick={handleSaveIdea} disabled={!hasMessages}>
-                Save idea
+                {t('think.saveIdea')}
               </Button>
               {isAuthenticated && (
-                <Button size="sm" variant="ghost" onClick={() => navigate('/ideas')}>
-                  My Ideas
+                <Button size="sm" variant="ghost" onClick={() => navigate('/app/ideas')}>
+                  {t('nav.myIdeas')}
                 </Button>
               )}
               <Button size="sm" onClick={handleTurnIntoBuild} disabled={!hasMessages}>
-                Turn into Build
+                {t('think.turnIntoBuild')}
               </Button>
             </div>
           </div>
         </div>
 
         <p className="mt-4 text-center text-xs text-zinc-600">
-          Think for free. Build when you&apos;re ready.
+          {t('think.freeNote')}
         </p>
       </div>
     </PublicLayout>

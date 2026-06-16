@@ -6,6 +6,7 @@ import {
   type SpeechRecognitionLike,
 } from '../lib/speechRecognition'
 import { transcribeAudioBlob } from '../services/transcribeApi'
+import i18n from '../i18n/index'
 
 export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing'
 
@@ -115,7 +116,7 @@ export function useVoiceInput({
 
       const blob = await blobPromise
       if (blob.size < 800) {
-        throw new Error('Grabación muy corta. Mantené el micrófono un poco más.')
+        throw new Error(i18n.t('errors.voiceRecordingShort'))
       }
 
       abortRef.current?.abort()
@@ -130,7 +131,7 @@ export function useVoiceInput({
       const message =
         err instanceof Error
           ? err.message
-          : 'No se pudo transcribir. Probá de nuevo o escribí el mensaje.'
+          : i18n.t('errors.voiceTranscribeFailed')
       setError(message)
     } finally {
       chunksRef.current = []

@@ -5,7 +5,7 @@ import type { StudioState } from './studio'
 export type BuildMode = 'idea' | 'build' | 'launch' | 'iterate'
 export type BuildStage = 'thinking' | 'building' | 'testing' | 'launching' | 'iterating' | 'launched'
 export type SessionStatus = 'not_started' | 'in_progress' | 'done'
-export type UserPlan = 'free' | 'builder'
+export type UserPlan = 'free' | 'builder' | 'studio'
 
 export type WorkspaceTabId =
   | 'overview'

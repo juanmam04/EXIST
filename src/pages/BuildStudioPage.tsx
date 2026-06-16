@@ -1,140 +1,179 @@
 import { Link, useParams } from 'react-router-dom'
-import { useEffect, useState } from 'react'
-import { AppLayout } from '../components/layout/AppLayout'
-import { BuildStudioChat } from '../components/studio/BuildStudioChat'
-import { StudioPreview } from '../components/studio/StudioPreview'
-import { StudioSidePanel, type SideTab } from '../components/studio/StudioSidePanel'
-import { useBuilds } from '../context/BuildsContext'
-import { getStudioForBuild, useBuildStudioAgent } from '../hooks/useBuildStudioAgent'
-import { createInitialStudio } from '../lib/studioEngine'
+import { useState } from 'react'
 import type { Build } from '../types/build'
+import { Logo } from '../components/brand/Logo'
+import { StudioChatPanel } from '../components/studio/StudioChatPanel'
+import { StudioPreviewFrame } from '../components/studio/StudioPreviewFrame'
+import { StudioDrawer } from '../components/studio/StudioDrawer'
+import { StudioStatusBadge } from '../components/studio/StudioStatusBadge'
+import { Button } from '../components/ui/Button'
+import { Modal } from '../components/ui/Modal'
+import { useBuilds } from '../context/BuildsContext'
+import { useBuildStudio } from '../hooks/useBuildStudio'
+import { getPreviewSlug } from '../services/buildStudioService'
+import { BuildStageBadge } from '../components/build/BuildStageBadge'
+import { LanguageSelector } from '../components/ui/LanguageSelector'
+import { useTranslation } from 'react-i18next'
 
 function BuildStudioContent({ build }: { build: Build }) {
-  const { updateBuild } = useBuilds()
-  const [sideTab, setSideTab] = useState<SideTab>('changes')
-  const studio = getStudioForBuild(build)
+  const { t } = useTranslation()
+  const {
+    studio,
+    activeVersion,
+    thinking,
+    launchScore,
+    launchBlockers,
+    sendCommand,
+    applyProposal,
+    cancelProposal,
+    restoreVersionById,
+    setDrawerTab,
+    setPreviewRoute,
+    setDeviceMode,
+    updateEnvVar,
+    markExternalDone,
+    createGitHubPr,
+    connectRepoMock,
+  } = useBuildStudio(build)
 
-  const persistStudio = (nextStudio: typeof studio) => {
-    updateBuild(build.id, (b) => ({
-      ...b,
-      workspace: { ...b.workspace, studio: nextStudio },
-    }))
+  const [input, setInput] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [publishMock, setPublishMock] = useState(false)
+
+  const previewSlug = getPreviewSlug(build.name)
+  const repoConnected = studio.gitSync.status !== 'no_repo'
+
+  const handleSend = async () => {
+    const cmd = input.trim()
+    if (!cmd) return
+    setInput('')
+    const proposal = await sendCommand(cmd)
+    if (proposal?.canAutoApply && !proposal.requiresConfirmation) {
+      await applyProposal(proposal)
+    }
   }
 
-  useEffect(() => {
-    if (!build.workspace.studio) {
-      persistStudio(createInitialStudio(build))
+  const handleQuickCommand = async (cmd: string) => {
+    const proposal = await sendCommand(cmd)
+    if (proposal?.canAutoApply && !proposal.requiresConfirmation) {
+      await applyProposal(proposal)
+    } else {
+      setInput(cmd)
     }
-  }, [build.id, build.workspace.studio])
-
-  const agent = useBuildStudioAgent({
-    build,
-    studio,
-    onStudioChange: persistStudio,
-  })
-
-  const activeVersion =
-    studio.versions.find((v) => v.id === studio.activeVersionId) ?? studio.versions[0]
-
-  const activeTheme = activeVersion?.theme ?? studio.theme
+  }
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link to={`/app/builds/${build.id}`} className="text-sm text-exist-muted hover:text-white">
-            ← Workspace
+    <div className="flex h-screen flex-col bg-exist-bg">
+      <header className="flex shrink-0 items-center justify-between gap-4 border-b border-exist-border px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-4">
+          <Link to="/" className="shrink-0 opacity-80 hover:opacity-100">
+            <Logo />
           </Link>
-          <h1 className="mt-2 text-xl font-semibold text-white">Build Studio</h1>
-          <p className="text-sm text-exist-muted">
-            {build.name} — construí con prompts, imágenes y preview en vivo.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={agent.togglePreviewMode}
-            className="rounded-lg border border-exist-border px-3 py-1.5 text-xs text-zinc-400 hover:text-white"
-          >
-            Preview: {agent.previewMode === 'mobile' ? '📱 Mobile' : '🖥 Desktop'}
-          </button>
-          {!studio.gitStatus.synced && (
-            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">
-              Git: sin sync
-            </span>
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-4">
-          <BuildStudioChat
-            messages={agent.messages}
-            input={agent.input}
-            onInputChange={agent.setInput}
-            attachedImages={agent.attachedImages}
-            onAddImages={agent.addImages}
-            onRemoveImage={agent.removeImage}
-            onSend={agent.sendMessage}
-            onApply={agent.applyPlan}
-            onCancel={agent.cancelPlan}
-            loading={agent.loading}
-          />
-          <StudioSidePanel
-            studio={studio}
-            activeTab={sideTab}
-            onTabChange={setSideTab}
-            onRestoreVersion={agent.restoreVersion}
-            onCreatePr={agent.createPr}
-          />
-        </div>
-
-        <div>
-          <div className="mb-3 flex items-center justify-between">
-            <p className="text-[10px] uppercase tracking-wider text-zinc-500">Live preview</p>
-            {studio.modules.length > 0 && (
-              <p className="text-[10px] text-zinc-600">Módulos: {studio.modules.join(', ')}</p>
-            )}
-          </div>
-          <StudioPreview
-            blocks={activeVersion?.blocks ?? []}
-            theme={activeTheme}
-            previewMode={agent.previewMode}
-          />
-          {studio.previewErrors.length > 0 && (
-            <div className="mt-3 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-200">
-              {studio.previewErrors.map((e) => (
-                <p key={e}>{e}</p>
-              ))}
+          <div className="min-w-0 border-l border-exist-border pl-4">
+            <h1 className="truncate text-sm font-medium text-white">{build.name}</h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2">
+              <BuildStageBadge stage={build.workspace.stage} size="sm" />
+              <StudioStatusBadge status={studio.status} />
+              <span className="font-mono text-[10px] text-zinc-600">
+                preview.exist.local/{previewSlug}
+              </span>
             </div>
-          )}
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <LanguageSelector compact />
+          <Link to={`/app/builds/${build.id}`}>
+            <Button variant="ghost" size="sm">{t('studio.backToWorkspace')}</Button>
+          </Link>
+          <Button variant="secondary" size="sm" disabled={!activeVersion}>
+            {t('studio.saveVersion')}
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setPublishMock(true)}>
+            {t('studio.publishPreview')}
+          </Button>
+          <Button variant="ghost" size="sm">{t('studio.export')}</Button>
+          <Button variant="ghost" size="sm" disabled title="Deploy coming soon">
+            {t('studio.deployLater')}
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="flex h-[45vh] w-full flex-col border-b border-exist-border lg:h-auto lg:w-[420px] lg:shrink-0 lg:border-b-0 lg:border-r">
+          <StudioChatPanel
+            messages={studio.messages}
+            input={input}
+            onInputChange={setInput}
+            onSend={() => void handleSend()}
+            thinking={thinking}
+            pendingProposal={studio.pendingProposal}
+            onApply={() => void applyProposal()}
+            onCancel={cancelProposal}
+            onQuickCommand={(cmd) => void handleQuickCommand(cmd)}
+          />
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1">
+            <StudioPreviewFrame
+              key={refreshKey}
+              app={studio.appState}
+              buildName={build.name}
+              previewSlug={previewSlug}
+              activeRoute={studio.previewRoute}
+              deviceMode={studio.deviceMode}
+              onRouteChange={setPreviewRoute}
+              onDeviceChange={setDeviceMode}
+              onRefresh={() => setRefreshKey((k) => k + 1)}
+            />
+          </div>
+          <StudioDrawer
+            studio={studio}
+            launchScore={launchScore}
+            launchBlockers={launchBlockers}
+            activeVersion={activeVersion}
+            onTabChange={setDrawerTab}
+            onRestoreVersion={restoreVersionById}
+            onMarkExternalDone={markExternalDone}
+            onUpdateEnvVar={updateEnvVar}
+            onCreatePr={() => void createGitHubPr()}
+            onConnectRepo={connectRepoMock}
+            repoConnected={repoConnected}
+          />
         </div>
       </div>
+
+      <Modal open={publishMock} onClose={() => setPublishMock(false)} title={t('studio.publishTitle')}>
+        <p className="text-sm text-zinc-400">
+          {t('studio.publishSubtitle')}
+        </p>
+        <p className="mt-2 font-mono text-xs text-exist-accent">
+          https://preview.exist.local/{previewSlug}
+        </p>
+        <Button className="mt-4 w-full" onClick={() => setPublishMock(false)}>{t('common.done')}</Button>
+      </Modal>
     </div>
   )
 }
 
 export function BuildStudioPage() {
+  const { t } = useTranslation()
   const { id } = useParams<{ id: string }>()
   const { getBuild } = useBuilds()
   const build = id ? getBuild(id) : undefined
 
   if (!build) {
     return (
-      <AppLayout>
-        <div className="mx-auto max-w-3xl px-6 py-24 text-center">
-          <p className="text-exist-muted">Build not found.</p>
+      <div className="flex min-h-screen items-center justify-center bg-exist-bg">
+        <div className="text-center">
+          <p className="text-exist-muted">{t('build.notFound')}</p>
           <Link to="/app/builds" className="mt-4 inline-block text-sm text-exist-accent">
-            Back to My Builds
+            {t('build.backToBuildsLink')}
           </Link>
         </div>
-      </AppLayout>
+      </div>
     )
   }
 
-  return (
-    <AppLayout>
-      <BuildStudioContent build={build} />
-    </AppLayout>
-  )
+  return <BuildStudioContent build={build} />
 }

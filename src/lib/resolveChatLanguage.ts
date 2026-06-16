@@ -61,6 +61,10 @@ export function resolveSpeechLanguageTag(
   return browserDefaultLanguage() === 'es' ? 'es-ES' : 'en-US'
 }
 
+export function resolveChatLanguageFromText(text: string): InputLanguage {
+  return detectInputLanguage(text)
+}
+
 /** Idioma del chat: input actual → historial → navegador */
 export function resolveChatLanguage(
   input: string,

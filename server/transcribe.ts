@@ -8,7 +8,7 @@ export async function transcribeWithWhisper(
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
     throw new Error(
-      'Transcripción por audio no disponible en este navegador. Usá Chrome/Edge o configurá OPENAI_API_KEY.',
+      'Transcripción por audio no disponible en este navegador. Usa Chrome/Edge o configura OPENAI_API_KEY.',
     )
   }
 

@@ -64,7 +64,6 @@ function validateThinkResponse(parsed: unknown): parsed is ThinkResponse {
 function buildAnthropicMessages(
   history: ThinkApiHistoryMessage[],
   input: string,
-  language: 'es' | 'en',
   locale: string,
   currentDraft?: ThinkIdeaDraft,
 ): MessageParam[] {
@@ -85,7 +84,7 @@ function buildAnthropicMessages(
 
   messages.push({
     role: 'user',
-    content: `${input}${draftNote}${turnNote}\n\n[Locale del usuario: ${locale}. Respondé en el MISMO idioma que usa en el hilo — español, inglés, portugués, francés, o el que sea. Devolvé SOLO JSON.]`,
+    content: `${input}${draftNote}${turnNote}\n\n[Locale del usuario: ${locale}. Responde en el MISMO idioma que usa en el hilo. Devuelve SOLO JSON.]`,
   })
 
   return messages
@@ -98,8 +97,9 @@ export async function thinkWithAI(
   locale = 'en',
   ideaDraftFromClient?: ThinkIdeaDraft,
 ): Promise<ThinkResponse> {
+  void language
   const anthropic = getAnthropicClient()
-  const messages = buildAnthropicMessages(history, input, language, locale, ideaDraftFromClient)
+  const messages = buildAnthropicMessages(history, input, locale, ideaDraftFromClient)
 
   const message = await anthropic.messages.create({
     model: MODEL,

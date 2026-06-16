@@ -7,8 +7,10 @@ import { getBuildBySlug, getPublicBuildBySlug } from '../lib/exploreBuilds'
 import { normalizeBuild } from '../lib/normalizeBuild'
 import { Button } from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
+import { useTranslation } from 'react-i18next'
 
 export function PublicBuildPage() {
+  const { t } = useTranslation()
   const { slug } = useParams<{ slug: string }>()
   const { user } = useAuth()
   const [followed, setFollowed] = useState(false)
@@ -23,9 +25,9 @@ export function PublicBuildPage() {
     return (
       <PublicLayout>
         <div className="mx-auto max-w-lg px-6 py-24 text-center">
-          <p className="text-exist-muted">Build not found or not public yet.</p>
+          <p className="text-exist-muted">{t('pages.publicBuild.notFound')}</p>
           <Link to="/explore" className="mt-4 inline-block text-sm text-exist-accent">
-            Explore Builds →
+            {t('pages.publicBuild.exploreBuilds')}
           </Link>
         </div>
       </PublicLayout>
@@ -47,12 +49,12 @@ export function PublicBuildPage() {
             <BuildStageBadge stage={exploreMeta.stage} size="md" />
             {exploreMeta.repoConnected && (
               <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-xs text-emerald-300">
-                Repo connected
+                {t('pages.publicBuild.repoConnected')}
               </span>
             )}
             {exploreMeta.feedbackWanted && (
               <span className="rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-0.5 text-xs text-amber-200">
-                Feedback wanted
+                {t('pages.publicBuild.feedbackWanted')}
               </span>
             )}
           </div>
@@ -61,33 +63,33 @@ export function PublicBuildPage() {
             {exploreMeta.name}
           </h1>
           <p className="mt-2 text-sm text-exist-muted">
-            by {exploreMeta.builder}
+            {t('pages.publicBuild.by', { name: exploreMeta.builder })}
           </p>
           <p className="mt-4 max-w-2xl text-lg text-zinc-300">{meta?.tagline ?? exploreMeta.description}</p>
 
           <div className="mt-8 grid gap-6 sm:grid-cols-2">
             <div className="rounded-xl border border-exist-border bg-exist-surface/40 p-5">
-              <p className="text-[10px] uppercase tracking-wider text-zinc-500">Problem</p>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('pages.publicBuild.problem')}</p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
                 {meta?.problem ?? exploreMeta.problem}
               </p>
             </div>
             <div className="rounded-xl border border-exist-border bg-exist-surface/40 p-5">
-              <p className="text-[10px] uppercase tracking-wider text-zinc-500">What is being built</p>
+              <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('pages.publicBuild.beingBuilt')}</p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">{exploreMeta.description}</p>
             </div>
           </div>
 
           {scores && (
             <div className="mt-8">
-              <p className="mb-3 text-[10px] uppercase tracking-wider text-zinc-500">Execution health</p>
+              <p className="mb-3 text-[10px] uppercase tracking-wider text-zinc-500">{t('pages.publicBuild.executionHealth')}</p>
               <BuildScoresStrip scores={scores} compact />
             </div>
           )}
 
           {meta?.roadmap && meta.roadmap.length > 0 && (
             <section className="mt-10">
-              <h2 className="text-sm font-medium text-white">Public roadmap</h2>
+              <h2 className="text-sm font-medium text-white">{t('pages.publicBuild.publicRoadmap')}</h2>
               <ul className="mt-3 space-y-2">
                 {meta.roadmap.map((item) => (
                   <li key={item} className="flex items-center gap-2 text-sm text-zinc-400">
@@ -100,7 +102,7 @@ export function PublicBuildPage() {
           )}
 
           <section className="mt-10">
-            <h2 className="text-sm font-medium text-white">Updates</h2>
+            <h2 className="text-sm font-medium text-white">{t('pages.publicBuild.updates')}</h2>
             <div className="mt-3 space-y-3">
               {(updates.length ? updates : [{ id: '1', publicUpdate: exploreMeta.latestUpdate, date: exploreMeta.updatedAt, whatChanged: '' }]).map((u) => (
                 <div key={u.id} className="rounded-xl border border-exist-border bg-black/20 p-4">
@@ -116,43 +118,43 @@ export function PublicBuildPage() {
           <div className="mt-10 flex flex-wrap gap-3">
             {github?.status === 'connected' && github.repoUrl && (
               <a href={github.repoUrl} target="_blank" rel="noreferrer">
-                <Button variant="secondary" size="sm">View GitHub repo</Button>
+                <Button variant="secondary" size="sm">{t('pages.publicBuild.viewRepo')}</Button>
               </a>
             )}
             {meta?.demoUrl && (
               <a href={meta.demoUrl} target="_blank" rel="noreferrer">
-                <Button variant="secondary" size="sm">View demo</Button>
+                <Button variant="secondary" size="sm">{t('pages.publicBuild.viewDemo')}</Button>
               </a>
             )}
             <Button size="sm" variant={followed ? 'secondary' : 'primary'} onClick={() => setFollowed(true)}>
-              {followed ? 'Following' : 'Follow Build'}
+              {followed ? t('pages.publicBuild.following') : t('pages.publicBuild.followBuild')}
             </Button>
             <Button size="sm" variant="secondary" onClick={() => setWaitlisted(true)}>
-              {waitlisted ? 'On waitlist' : 'Join waitlist'}
+              {waitlisted ? t('pages.publicBuild.onWaitlist') : t('pages.publicBuild.joinWaitlist')}
             </Button>
           </div>
 
           <section className="mt-10 rounded-xl border border-exist-border bg-exist-surface/30 p-5">
-            <h2 className="text-sm font-medium text-white">Leave feedback</h2>
+            <h2 className="text-sm font-medium text-white">{t('pages.publicBuild.leaveFeedback')}</h2>
             <textarea
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               rows={3}
-              placeholder="What would make you use this?"
+              placeholder={t('pages.publicBuild.feedbackPlaceholder')}
               className="mt-3 w-full resize-none rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-white"
             />
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" disabled={!feedback.trim()} onClick={() => setSubmitted(true)}>
-                Submit feedback
+                {t('pages.publicBuild.submitFeedback')}
               </Button>
               <Button size="sm" variant="secondary" onClick={() => setSubmitted(true)}>
-                I&apos;d use this
+                {t('pages.publicBuild.useThis')}
               </Button>
-              <Button size="sm" variant="secondary">Request access</Button>
+              <Button size="sm" variant="secondary">{t('pages.publicBuild.requestAccess')}</Button>
             </div>
             {submitted && (
               <p className="mt-3 text-sm text-zinc-400">
-                Thanks for your feedback. Public feedback collection is not connected to the builder workspace yet.
+                {t('pages.publicBuild.thanks')}
               </p>
             )}
           </section>
