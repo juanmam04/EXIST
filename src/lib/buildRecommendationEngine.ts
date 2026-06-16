@@ -379,7 +379,7 @@ const MODULE_CATALOG: Record<ProductType, UserModuleOption[]> = {
   ],
 }
 
-function notInV1For(productType: ProductType, idea: string): string[] {
+export function getNotInV1For(productType: ProductType, idea: string): string[] {
   const base: string[] = []
   if (productType === 'booking') {
     base.push('Marketplace público con muchos salones', 'Fidelización avanzada', 'App nativa iOS/Android', 'Pagos complejos si no los pediste')
@@ -455,7 +455,7 @@ export function recommendBuildFromIdea(idea: string): BuildRecommendation {
     suggestedCurrency: market.currency,
     userModules,
     defaultModuleIds,
-    notInV1: notInV1For(primary, trimmed),
+    notInV1: getNotInV1For(primary, trimmed),
     externalSetup: externalSetupFor(primary, market.country, market.currency),
     stackRecommendation,
     stackReason,

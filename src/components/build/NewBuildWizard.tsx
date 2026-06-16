@@ -5,6 +5,7 @@ import {
   BADGE_LABELS,
   defaultModuleIdsForProductType,
   friendlyModuleLabels,
+  getNotInV1For,
   getUserModulesForProductType,
   marketDefaultsForCountry,
   MODULE_GROUP_LABELS,
@@ -33,11 +34,10 @@ const STEPS = ['Tu idea', 'Tipo de producto', 'Mercado', 'Módulos MVP', 'Stack'
 const BADGE_STYLES: Record<RecommendationBadge, string> = {
   recommended: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
   'also-relevant': 'border-sky-500/30 bg-sky-500/10 text-sky-300',
-  'not-for-mvp': 'border-zinc-600/50 bg-zinc-800/40 text-zinc-500',
+  'not-for-mvp': 'border-zinc-500/40 bg-zinc-800/60 text-zinc-400',
 }
 
 function Badge({ type }: { type: RecommendationBadge }) {
-  if (type === 'not-for-mvp') return null
   return (
     <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${BADGE_STYLES[type]}`}>
       {BADGE_LABELS[type]}
@@ -57,7 +57,7 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
   const [moduleIds, setModuleIds] = useState<string[]>([])
   const [stack, setStack] = useState<string[]>(['Next.js + Supabase'])
   const [showTechnicalModules, setShowTechnicalModules] = useState(false)
-  const [showAdvancedStack, setShowAdvancedStack] = useState(false)
+  const [showOtherProductTypes, setShowOtherProductTypes] = useState(false)
 
   const recommendation = useMemo(() => recommendBuildFromIdea(idea), [idea])
 
@@ -142,8 +142,45 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
     [ideaId, productType, country, market, language, currency, friendlyModules, technicalModules, stack],
   )
 
+  const notInV1 = useMemo(() => getNotInV1For(productType, idea), [productType, idea])
+
   const productMeta = PRODUCT_TYPE_META[productType]
   const rankingForSelected = recommendation.productRankings.find((r) => r.type === productType)
+  const primaryRanking = recommendation.productRankings.find((r) => r.badge === 'recommended')
+  const secondaryRanking = recommendation.productRankings.find((r) => r.badge === 'also-relevant')
+  const relevantTypes = sortedProductTypes.filter((r) => r.badge !== 'not-for-mvp')
+  const otherTypes = sortedProductTypes.filter((r) => r.badge === 'not-for-mvp')
+
+  const renderProductCard = (type: ProductType, badge: RecommendationBadge, fitReason: string) => {
+    const meta = PRODUCT_TYPE_META[type]
+    const selected = productType === type
+    return (
+      <button
+        key={type}
+        type="button"
+        onClick={() => onProductTypeChange(type)}
+        className={`rounded-xl border p-4 text-left transition-all ${
+          selected
+            ? 'border-exist-accent/50 bg-exist-accent/10 ring-1 ring-exist-accent/30 sm:col-span-2'
+            : badge === 'not-for-mvp'
+              ? 'border-exist-border/60 bg-transparent opacity-80 hover:opacity-100'
+              : 'border-exist-border bg-white/[0.02] hover:border-zinc-600'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`font-medium ${selected ? 'text-lg text-white' : 'text-sm text-zinc-200'}`}>
+            {meta.label}
+          </span>
+          <Badge type={badge} />
+        </div>
+        <p className="mt-2 text-sm text-zinc-400">{meta.shortDescription}</p>
+        <p className="mt-2 text-xs text-zinc-500">
+          <span className="text-zinc-600">Cuándo usar:</span> {meta.whenToUse}
+        </p>
+        <p className="mt-1.5 text-xs text-exist-accent/80">¿Por qué? {fitReason}</p>
+      </button>
+    )
+  }
 
   const next = () => {
     if (step === 0 && idea.trim()) applyRecommendation()
@@ -162,22 +199,39 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap gap-2">
-        {STEPS.map((label, i) => (
-          <span
-            key={label}
-            className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-              i === step
-                ? 'border-exist-accent/50 bg-exist-accent/15 text-exist-accent'
-                : i < step
-                  ? 'border-zinc-600 text-zinc-400'
-                  : 'border-exist-border text-zinc-600'
-            }`}
-          >
-            {i + 1}. {label}
-          </span>
-        ))}
+      <div className="space-y-3">
+        <div className="h-1 overflow-hidden rounded-full bg-white/[0.06]">
+          <div
+            className="h-full rounded-full bg-exist-accent transition-all duration-300"
+            style={{ width: `${((step + 1) / STEPS.length) * 100}%` }}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {STEPS.map((label, i) => (
+            <span
+              key={label}
+              className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                i === step
+                  ? 'border-exist-accent/50 bg-exist-accent/15 text-exist-accent'
+                  : i < step
+                    ? 'border-zinc-600 text-zinc-400'
+                    : 'border-exist-border text-zinc-600'
+              }`}
+            >
+              {i + 1}. {label}
+            </span>
+          ))}
+        </div>
       </div>
+
+      {step > 0 && idea.trim() && (
+        <ExistInsightBar
+          productLabel={productMeta.label}
+          market={`${config.market} · ${language}`}
+          moduleCount={moduleIds.length}
+          primaryLabel={primaryRanking ? PRODUCT_TYPE_META[primaryRanking.type].label : undefined}
+        />
+      )}
 
       {step === 0 && (
         <div className="space-y-5">
@@ -195,13 +249,33 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
             />
           </div>
           {idea.trim().length > 20 && (
-            <div className="rounded-xl border border-exist-accent/20 bg-exist-accent/5 p-4">
-              <p className="text-[10px] font-medium uppercase tracking-wider text-exist-accent">Vista previa EXIST</p>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-200">{recommendation.blueprintSummary}</p>
-              <p className="mt-2 text-xs text-zinc-500">
-                Usuarios: {recommendation.targetUsers} · Sugerido:{' '}
-                {PRODUCT_TYPE_META[recommendation.primaryProductType].label}
-              </p>
+            <div className="rounded-xl border border-exist-accent/20 bg-gradient-to-br from-exist-accent/10 to-transparent p-5">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-exist-accent">EXIST ya entendió tu idea</p>
+              <p className="mt-2 text-sm leading-relaxed text-zinc-100">{recommendation.blueprintSummary}</p>
+              <dl className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
+                <div>
+                  <dt className="text-zinc-600">Recomendado</dt>
+                  <dd className="mt-0.5 font-medium text-emerald-300">
+                    {PRODUCT_TYPE_META[recommendation.primaryProductType].label}
+                  </dd>
+                </div>
+                {recommendation.secondaryProductType && (
+                  <div>
+                    <dt className="text-zinc-600">También relevante</dt>
+                    <dd className="mt-0.5 font-medium text-sky-300">
+                      {PRODUCT_TYPE_META[recommendation.secondaryProductType].label}
+                    </dd>
+                  </div>
+                )}
+                <div className="sm:col-span-2">
+                  <dt className="text-zinc-600">Usuarios</dt>
+                  <dd className="mt-0.5 text-zinc-300">{recommendation.targetUsers}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="text-zinc-600">No en V1</dt>
+                  <dd className="mt-0.5 text-zinc-500">{recommendation.notInV1.slice(0, 2).join(' · ')}</dd>
+                </div>
+              </dl>
             </div>
           )}
         </div>
@@ -212,41 +286,34 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
           <div>
             <p className="text-sm font-medium text-white">Tipo de producto</p>
             <p className="mt-1 text-sm text-zinc-500">
-              EXIST analizó tu idea. Podés cambiarlo — te explicamos cuándo conviene cada uno.
+              EXIST analizó tu idea. El más recomendado aparece primero — podés cambiarlo en cualquier momento.
             </p>
+            {primaryRanking && (
+              <p className="mt-2 text-xs text-emerald-300/90">
+                Recomendación: {PRODUCT_TYPE_META[primaryRanking.type].label}
+                {secondaryRanking ? ` · También: ${PRODUCT_TYPE_META[secondaryRanking.type].label}` : ''}
+              </p>
+            )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            {sortedProductTypes.map(({ type, badge, fitReason }) => {
-              const meta = PRODUCT_TYPE_META[type]
-              const selected = productType === type
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  onClick={() => onProductTypeChange(type)}
-                  className={`rounded-xl border p-4 text-left transition-all ${
-                    selected
-                      ? 'border-exist-accent/50 bg-exist-accent/10 ring-1 ring-exist-accent/30'
-                      : badge === 'not-for-mvp'
-                        ? 'border-exist-border/60 bg-transparent opacity-75 hover:opacity-100'
-                        : 'border-exist-border bg-white/[0.02] hover:border-zinc-600'
-                  } ${selected ? 'sm:col-span-2 sm:max-w-none' : ''}`}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`font-medium ${selected ? 'text-lg text-white' : 'text-sm text-zinc-200'}`}>
-                      {meta.label}
-                    </span>
-                    <Badge type={badge} />
-                  </div>
-                  <p className="mt-2 text-sm text-zinc-400">{meta.shortDescription}</p>
-                  <p className="mt-2 text-xs text-zinc-500">
-                    <span className="text-zinc-600">Cuándo usar:</span> {meta.whenToUse}
-                  </p>
-                  <p className="mt-1.5 text-xs text-exist-accent/80">¿Por qué? {fitReason}</p>
-                </button>
-              )
-            })}
+            {relevantTypes.map(({ type, badge, fitReason }) => renderProductCard(type, badge, fitReason))}
           </div>
+          {otherTypes.length > 0 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowOtherProductTypes((v) => !v)}
+                className="text-xs text-zinc-500 hover:text-white"
+              >
+                {showOtherProductTypes ? '▲ Ocultar tipos no recomendados para V1' : `▼ Ver ${otherTypes.length} tipo(s) no recomendados para V1`}
+              </button>
+              {showOtherProductTypes && (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {otherTypes.map(({ type, badge, fitReason }) => renderProductCard(type, badge, fitReason))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -449,7 +516,7 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
             </BlueprintSection>
             <BlueprintSection title="No en V1">
               <ul className="space-y-1 text-sm text-zinc-500">
-                {recommendation.notInV1.map((item) => (
+                {notInV1.map((item) => (
                   <li key={item}>· {item}</li>
                 ))}
               </ul>
