@@ -1,5 +1,7 @@
 import type { Build } from '../types/build'
 import type { StudioBlock, StudioState, StudioTemplate, StudioVersion } from '../types/studio'
+import { createDefaultStudioExtras } from '../types/studio'
+import { scaffoldProjectFiles } from './studioProjectFiles'
 
 function block(
   type: StudioBlock['type'],
@@ -31,17 +33,28 @@ export function templateBaseBlocks(template: StudioTemplate, buildName: string):
 export function createInitialStudio(build: Build): StudioState {
   const template = mapProductTypeToTemplate(build.buildConfig?.productType)
   const blocks = templateBaseBlocks(template, build.name)
+  const extras = createDefaultStudioExtras()
+  const files = scaffoldProjectFiles(build.name, template, blocks, extras.theme, [])
   const version: StudioVersion = {
     id: crypto.randomUUID(),
+    versionNumber: 1,
+    versionLabel: 'v1',
     command: 'Initialize template',
     summary: `Started with ${template} template`,
+    friendlySummary: `Tu app empezó con el template ${template}. Versión v1.`,
     blocks,
+    theme: extras.theme,
+    modules: [],
+    fileDiffs: [],
     createdAt: new Date().toISOString(),
   }
   return {
     template,
     versions: [version],
     activeVersionId: version.id,
+    ...extras,
+    versionCounter: 1,
+    files,
   }
 }
 
@@ -159,8 +172,11 @@ export function applyStudioCommand(
 
   const version: StudioVersion = {
     id: crypto.randomUUID(),
+    versionNumber: 0,
+    versionLabel: 'draft',
     command,
     summary: changes.join(' · '),
+    friendlySummary: changes[0] ?? 'Cambio pendiente',
     blocks,
     createdAt: new Date().toISOString(),
   }

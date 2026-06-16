@@ -69,10 +69,6 @@ export async function askThinkExist(
       await delay(400 + Math.random() * 400, signal)
       return mockThinkResponse(input, 'improve', language, history)
     }
-    if (import.meta.env.DEV) {
-      await delay(400 + Math.random() * 400, signal)
-      return mockThinkResponse(input, 'improve', language, history)
-    }
     throw new Error(err instanceof Error ? err.message : apiNetworkErrorMessage())
   }
 }

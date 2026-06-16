@@ -57,6 +57,7 @@ export const STACK_OPTIONS = [
 ] as const
 
 export const COUNTRIES = [
+  'Uruguay',
   'United States',
   'United Kingdom',
   'Spain',
@@ -70,4 +71,4 @@ export const COUNTRIES = [
 
 export const LANGUAGES = ['English', 'Spanish', 'French', 'German', 'Portuguese'] as const
 
-export const CURRENCIES = ['USD', 'EUR', 'GBP', 'MXN', 'BRL'] as const
+export const CURRENCIES = ['USD', 'EUR', 'GBP', 'MXN', 'BRL', 'UYU'] as const

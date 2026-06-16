@@ -1,9 +1,14 @@
-import 'dotenv/config'
+import dotenv from 'dotenv'
 import express from 'express'
 import cors from 'cors'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const root = path.resolve(__dirname, '..')
+dotenv.config({ path: path.join(root, '.env') })
+dotenv.config({ path: path.join(root, '.env.local'), override: true })
 import { generateWithAI } from './generate.js'
 import { generateNameOptions } from './generateName.js'
 import { thinkWithAI } from './think.js'
@@ -37,7 +42,6 @@ import type { User } from '../src/types/user.js'
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
 const MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6'
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distPath = path.join(__dirname, '../dist')
 
 const clientOrigins = process.env.CLIENT_URL?.split(',').map((o) => o.trim()).filter(Boolean)
@@ -71,6 +75,7 @@ app.get('/api/health', async (_req, res) => {
 
 app.post('/api/generate', async (req, res) => {
   const idea = typeof req.body?.idea === 'string' ? req.body.idea.trim() : ''
+  const context = req.body?.context
 
   if (!idea) {
     res.status(400).json({ error: 'Idea is required.' })
@@ -83,7 +88,10 @@ app.post('/api/generate', async (req, res) => {
   }
 
   try {
-    const system = await generateWithAI(idea)
+    const system = await generateWithAI(
+      idea,
+      context && typeof context === 'object' ? context : undefined,
+    )
     res.json(system)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Generation failed.'
@@ -441,17 +449,17 @@ if (fs.existsSync(distPath)) {
 app.listen(PORT, async () => {
   console.log(`EXIST server running on http://localhost:${PORT}`)
   if (fs.existsSync(distPath)) {
-    console.log('✓ Serving frontend from dist/')
+    console.log('???? Serving frontend from dist/')
   } else {
-    console.warn('⚠ dist/ not found — run npm run build for production, or npm run dev for local UI')
+    console.warn('????? dist/ not found ????? run npm run build for production, or npm run dev for local UI')
   }
   if (!process.env.ANTHROPIC_API_KEY) {
-    console.warn('⚠ ANTHROPIC_API_KEY not set — generation will fail until configured.')
+    console.warn('????? ANTHROPIC_API_KEY not set ????? generation will fail until configured.')
   }
   if (!isDbConfigured()) {
-    console.warn('⚠ DATABASE_URL not set — using localStorage only on the client.')
+    console.warn('????? DATABASE_URL not set ????? using localStorage only on the client.')
   } else {
     const ok = await checkDbConnection()
-    console.log(ok ? '✓ Supabase/Postgres connected' : '⚠ Database connection failed — check DATABASE_URL')
+    console.log(ok ? '???? Supabase/Postgres connected' : '????? Database connection failed ????? check DATABASE_URL')
   }
 })

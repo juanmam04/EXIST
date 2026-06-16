@@ -51,6 +51,12 @@ function isVagueStart(text: string): boolean {
   )
 }
 
+function wantsAiToThink(text: string): boolean {
+  return /\b(decime\s+vos|dime\s+(?:t[uú]|vos)|piensa\s+vos|vos\s+decime|pens[aá]\s+vos|you\s+tell\s+me|what\s+do\s+you\s+think|tu\s+qu[eé]\s+opin|decid[ií]\s+vos|dec[ií]melo\s+vos|que\s+opin[aá]s|qu[eé]\s+har[ií]as)\b/i.test(
+    text,
+  )
+}
+
 function isGreeting(text: string): boolean {
   const normalized = text
     .trim()
@@ -87,22 +93,37 @@ function extractProblem(text: string): string {
   const patterns = [
     /(?:problema|pain|dolor|frustraci[oó]n)(?:\s+es|:)?\s*([^.?!\n]{8,160})/i,
     /(?:odian|odio|molesta|frustra|tarda|pierde|pierden|cuesta)\s+([^.?!\n]{8,160})/i,
+    /(?:es\s+)?(?:re\s+)?(?:molesto|dif[ií]cil|un\s+desastre)\s+([^.?!\n]{8,160})/i,
   ]
   for (const pattern of patterns) {
     const match = text.match(pattern)
     if (match?.[1]) return cleanSlot(match[1])
   }
-  if (/\b(frustr|problema|dolor|tarda|pierde|difícil|dificil|molest|odio|llamar|reservar|agenda)\b/i.test(text)) {
-    return cleanSlot(text)
+  if (/\b(reservar|agenda|turnos?|horarios?|llamar|esperar)\b/i.test(text) && text.length > 20) {
+    const snippet = text.match(/[^.?!]{12,120}/)?.[0] ?? text
+    return cleanSlot(snippet)
   }
   return ''
 }
 
 function extractAlternatives(text: string): string {
-  if (/\b(whatsapp|excel|cuaderno|llamar|llamada|instagram|dm|manual|papel|google calendar|calendly|nada)\b/i.test(text)) {
-    return cleanSlot(text)
+  const found: string[] = []
+  const toolPatterns: [RegExp, string][] = [
+    [/\bwhatsapp\b/i, 'WhatsApp'],
+    [/\bexcel\b/i, 'Excel'],
+    [/\bcuaderno\b/i, 'cuaderno'],
+    [/\bpapel\b/i, 'papel y lapicera'],
+    [/\bllamar(?:\s+por\s+tel[eé]fono)?\b/i, 'llamadas telefónicas'],
+    [/\binstagram\b/i, 'Instagram DM'],
+    [/\bcalendly\b/i, 'Calendly'],
+    [/\bgoogle calendar\b/i, 'Google Calendar'],
+    [/\bmanual(?:mente)?\b/i, 'proceso manual'],
+    [/\bnada\b/i, 'nada estructurado'],
+  ]
+  for (const [pattern, label] of toolPatterns) {
+    if (pattern.test(text)) found.push(label)
   }
-  return ''
+  return found.length ? found.join(', ') : ''
 }
 
 function extractInsight(text: string): string {
@@ -213,9 +234,115 @@ function reflectBack(draft: ThinkIdeaDraft, lang: InputLanguage): string {
   const bits: string[] = []
   if (draft.targetUser) bits.push(lang === 'es' ? `hablás de ${draft.targetUser}` : `you're talking about ${draft.targetUser}`)
   if (draft.problem) bits.push(lang === 'es' ? `el dolor es ${draft.problem}` : `the pain is ${draft.problem}`)
-  if (draft.alternatives) bits.push(lang === 'es' ? `hoy lo resuelven con ${draft.alternatives}` : `today they use ${draft.alternatives}`)
+  if (draft.alternatives) bits.push(lang === 'es' ? `hoy usan ${draft.alternatives}` : `today they use ${draft.alternatives}`)
   if (!bits.length) return ''
-  return lang === 'es' ? `Escucho que ${bits.join(', ')}.` : `I'm hearing ${bits.join(', ')}.`
+  return lang === 'es' ? `Entiendo: ${bits.join(', ')}.` : `Got it: ${bits.join(', ')}.`
+}
+
+function askedQuestions(history: ThinkMessage[]): Set<string> {
+  const asked = new Set<string>()
+  for (const msg of history) {
+    if (msg.role === 'exist') {
+      const q = msg.response?.nextQuestion?.trim()
+      if (q) asked.add(q.toLowerCase())
+    }
+  }
+  return asked
+}
+
+function pickFreshQuestion(
+  layer: ExploreLayer,
+  lang: InputLanguage,
+  alreadyAsked: Set<string>,
+): string {
+  const primary = DEEP_QUESTIONS[layer][lang]
+  if (!alreadyAsked.has(primary.toLowerCase())) return primary
+
+  const fallbacks: Record<ExploreLayer, Record<InputLanguage, string[]>> = {
+    targetUser: {
+      es: ['¿Quién sufre esto más seguido — el cliente o el dueño del negocio?'],
+      en: ['Who suffers this most often — the customer or the business owner?'],
+    },
+    problem: {
+      es: ['¿En qué momento del día o de la semana duele más?'],
+      en: ['What moment of the day or week hurts most?'],
+    },
+    insight: {
+      es: ['¿Por qué los incumbentes no lo resolvieron bien?'],
+      en: ['Why haven\'t incumbents solved this well?'],
+    },
+    alternatives: {
+      es: ['¿Qué herramienta usan hoy aunque sea un desastre?'],
+      en: ['What tool do they use today even if it\'s a mess?'],
+    },
+    solution: {
+      es: ['¿Cuál sería el resultado concreto para el usuario en 10 segundos?'],
+      en: ['What\'s the concrete outcome for the user in 10 seconds?'],
+    },
+    wedge: {
+      es: ['¿Qué harías 10x mejor que Calendly/WhatsApp para ESTE nicho?'],
+      en: ['What would you do 10x better than Calendly/WhatsApp for THIS niche?'],
+    },
+    mvp: {
+      es: ['¿Cuál es la única acción que tiene que funcionar en la V1?'],
+      en: ['What\'s the one action that must work in V1?'],
+    },
+    firstUsers: {
+      es: ['¿Tenés acceso directo a 3 negocios o clientes que ya vivan esto?'],
+      en: ['Do you have direct access to 3 businesses or customers living this?'],
+    },
+  }
+
+  for (const alt of fallbacks[layer][lang]) {
+    if (!alreadyAsked.has(alt.toLowerCase())) return alt
+  }
+  return ''
+}
+
+function suggestWedge(draft: ThinkIdeaDraft, lang: InputLanguage): string {
+  const sector = draft.targetUser.toLowerCase()
+  const pain = draft.problem.toLowerCase()
+
+  if (/\b(peluquer|barber|salon|sal[oó]n)\b/i.test(sector + pain)) {
+    return lang === 'es'
+      ? 'Disponibilidad en tiempo real + reserva sin llamar: el cliente ve horarios libres y confirma en 2 taps; el dueño deja el cuaderno.'
+      : 'Real-time availability + booking without calling: clients see open slots and confirm in 2 taps; owners ditch the notebook.'
+  }
+  if (/\b(reserv|agenda|turno|booking)\b/i.test(pain)) {
+    return lang === 'es'
+      ? 'Eliminar la fricción de "llamar y esperar": mostrar disponibilidad real y confirmar al instante.'
+      : 'Remove "call and wait" friction: show real availability and confirm instantly.'
+  }
+  return lang === 'es'
+    ? 'Hacer UNA cosa ridículamente simple que el status quo no hace bien.'
+    : 'Make ONE thing ridiculously simple that the status quo does poorly.'
+}
+
+function strategicThinkReply(
+  draft: ThinkIdeaDraft,
+  lang: InputLanguage,
+): { critique: string; wedge: string; mvp: string; nextQuestion: string } {
+  const wedge = suggestWedge(draft, lang)
+  const mvp =
+    lang === 'es'
+      ? 'Link compartible por WhatsApp donde el cliente elige servicio + horario; el dueño ve el calendario del día en el celular.'
+      : 'WhatsApp-shareable link where the client picks service + slot; owner sees today\'s calendar on their phone.'
+
+  if (lang === 'es') {
+    return {
+      critique: `${reflectBack(draft, lang)}\n\nMi lectura: el mercado ya tiene Calendly y WhatsApp, pero en peluquerías chicas el wedge no es "otra app de agenda" — es que el cliente vea horarios reales sin llamar y el dueño deje papel/lapicera sin perder control.\n\nTres ángulos:\n1) Solo reservas (lo más chico, más rápido de vender)\n2) Reservas + recordatorios automáticos (menos no-shows)\n3) Reservas + fidelización (más ambicioso)\n\nYo arrancaría con (1): un link por WhatsApp, disponibilidad en vivo, confirmación al toque. Si eso funciona en 3 peluquerías, después sumás recordatorios.`,
+      wedge,
+      mvp,
+      nextQuestion: '',
+    }
+  }
+
+  return {
+    critique: `${reflectBack(draft, lang)}\n\nMy read: Calendly and WhatsApp exist, but for small salons the wedge isn't "another scheduling app" — it's clients seeing real slots without calling and owners ditching pen-and-paper without losing control.\n\nThree angles:\n1) Booking only (smallest, fastest to sell)\n2) Booking + auto reminders (fewer no-shows)\n3) Booking + loyalty (more ambitious)\n\nI'd start with (1): a WhatsApp link, live availability, instant confirmation. If that works in 3 salons, add reminders.`,
+    wedge,
+    mvp,
+    nextQuestion: '',
+  }
 }
 
 const DEEP_QUESTIONS: Record<ExploreLayer, Record<InputLanguage, string>> = {
@@ -298,20 +425,33 @@ export function conversationalThinkReply(
   history: ThinkMessage[],
   draft: ThinkIdeaDraft,
   lang: InputLanguage,
-): { critique: string; betterAngle: string; weakAssumptions: string[]; nextQuestion: string } {
+): { critique: string; betterAngle: string; weakAssumptions: string[]; nextQuestion: string; wedge?: string; mvp?: string } {
   const turns = [...history.filter((m) => m.role === 'user').map((m) => m.content), input]
   const turn = turns.length
   const reflect = reflectBack(draft, lang)
   const next = nextExploreLayer(draft)
+  const alreadyAsked = askedQuestions(history)
+  const hasEnoughContext = Boolean(draft.targetUser && draft.problem)
+
+  if (wantsAiToThink(input) || (isPushback(input) && hasEnoughContext)) {
+    const strategic = strategicThinkReply(draft, lang)
+    return {
+      critique: strategic.critique,
+      betterAngle: betterAngleFor({ ...draft, wedge: strategic.wedge }, lang),
+      weakAssumptions: weakAssumptionsFor(draft, lang),
+      nextQuestion: strategic.nextQuestion,
+      wedge: strategic.wedge,
+      mvp: strategic.mvp,
+    }
+  }
 
   if (isPushback(input)) {
-    const q = next ? DEEP_QUESTIONS[next][lang] : lang === 'es'
-      ? '¿Qué es lo más importante que quieras definir ahora?'
-      : 'What\'s the most important thing to nail down now?'
+    const q = next ? pickFreshQuestion(next, lang, alreadyAsked) : ''
+    const body = lang === 'es'
+      ? `Tenés razón — ya lo habías dicho. ${reflect}\n\n${hasEnoughContext ? suggestWedge(draft, lang) : 'Sigamos desde lo que ya contaste.'}`
+      : `You're right — you already said that. ${reflect}\n\n${hasEnoughContext ? suggestWedge(draft, lang) : 'Let\'s continue from what you shared.'}`
     return {
-      critique: lang === 'es'
-        ? `Tenés razón, perdón — ya lo habías dicho. ${reflect}\n\nSigamos desde ahí. ${q}`
-        : `You're right, sorry — you already said that. ${reflect}\n\nLet's continue from there. ${q}`,
+      critique: q ? `${body}\n\n${q}` : body,
       betterAngle: betterAngleFor(draft, lang),
       weakAssumptions: weakAssumptionsFor(draft, lang),
       nextQuestion: q,
@@ -320,16 +460,16 @@ export function conversationalThinkReply(
 
   if (isAgreement(input) && !next) {
     const summary = formatRefinedIdea(draft, lang)
-    const q = lang === 'es'
+    const closeQ = lang === 'es'
       ? '¿Algo que cambiarías antes de guardarla o pasarla a Build?'
       : 'Anything you\'d change before saving or turning it into a Build?'
     return {
       critique: lang === 'es'
-        ? `Creo que llegamos a algo sólido:\n\n${summary}\n\n${q}`
-        : `I think we landed on something solid:\n\n${summary}\n\n${q}`,
+        ? `Creo que llegamos a algo sólido:\n\n${summary}\n\n${closeQ}`
+        : `I think we landed on something solid:\n\n${summary}\n\n${closeQ}`,
       betterAngle: betterAngleFor(draft, lang),
       weakAssumptions: weakAssumptionsFor(draft, lang),
-      nextQuestion: q,
+      nextQuestion: closeQ,
     }
   }
 
@@ -340,31 +480,36 @@ export function conversationalThinkReply(
         : 'What are you going to make exist today?'
       return {
         critique: lang === 'es'
-          ? `Hola. ${q}\n\nPuede ser una frustración personal, algo que viste en un negocio, o una idea que todavía no sabés cómo nombrar.`
-          : `Hey. ${q}\n\nCould be a personal frustration, something you saw in a business, or an idea you can't name yet.`,
+          ? `Hola. Contame la idea en una frase — puede ser una frustración, algo que viste en un negocio, o algo que todavía no sabés nombrar. Yo te ayudo a afilarla.`
+          : `Hey. Tell me the idea in one sentence — a frustration, something you saw in a business, or something you can't name yet. I'll help you sharpen it.`,
         betterAngle: '',
         weakAssumptions: [],
         nextQuestion: q,
       }
     }
     if (isUnsure(input) || isVagueStart(input)) {
-      const q = DEEP_QUESTIONS.problem[lang]
       return {
         critique: lang === 'es'
-          ? `No hace falta tenerla clara — las mejores ideas empiezan con un dolor.\n\n${q}`
-          : `You don't need it clear — the best ideas start with a pain.\n\n${q}`,
+          ? `No hace falta tenerla clara. Contame un dolor que hayas visto o vivido — sector, quién sufre, qué hacen hoy. Con eso ya puedo proponerte ángulos.`
+          : `You don't need it clear. Tell me a pain you've seen or lived — sector, who suffers, what they do today. That's enough for me to propose angles.`,
         betterAngle: betterAngleFor(draft, lang),
         weakAssumptions: [],
-        nextQuestion: q,
+        nextQuestion: '',
       }
     }
   }
 
-  const layer = next ?? 'wedge'
-  const q = DEEP_QUESTIONS[layer][lang]
-  const opener = turn <= 2
-    ? lang === 'es' ? 'Esto tiene potencial.' : 'This has potential.'
-    : reflect
+  if (hasEnoughContext && (next === 'wedge' || next === 'insight' || wantsAiToThink(input))) {
+    const strategic = strategicThinkReply(draft, lang)
+    return {
+      critique: strategic.critique,
+      betterAngle: betterAngleFor({ ...draft, wedge: strategic.wedge }, lang),
+      weakAssumptions: weakAssumptionsFor(draft, lang),
+      nextQuestion: strategic.nextQuestion,
+      wedge: strategic.wedge,
+      mvp: strategic.mvp,
+    }
+  }
 
   if (!next) {
     const summary = formatRefinedIdea(draft, lang)
@@ -381,9 +526,16 @@ export function conversationalThinkReply(
     }
   }
 
+  const q = pickFreshQuestion(next, lang, alreadyAsked)
+  const angle = betterAngleFor(draft, lang)
+  const synthesis = reflect || (lang === 'es' ? 'Interesante.' : 'Interesting.')
+  const value = angle || (next === 'wedge' && hasEnoughContext ? suggestWedge(draft, lang) : '')
+
+  const critique = [synthesis, value, q].filter(Boolean).join('\n\n')
+
   return {
-    critique: opener ? `${opener}\n\n${q}` : q,
-    betterAngle: betterAngleFor(draft, lang),
+    critique,
+    betterAngle: angle,
     weakAssumptions: weakAssumptionsFor(draft, lang),
     nextQuestion: q,
   }
@@ -400,13 +552,24 @@ export function buildThinkResponseFromConversation(
       ?.ideaDraft ?? EMPTY_IDEA_DRAFT
   const ideaDraft = extractIdeaDraftFromTurns(turns, lastDraft)
   const refinedIdea = formatRefinedIdea(ideaDraft, lang)
-  const { critique, betterAngle, weakAssumptions, nextQuestion } = conversationalThinkReply(
+  const { critique, betterAngle, weakAssumptions, nextQuestion, wedge, mvp } = conversationalThinkReply(
     input,
     history,
     ideaDraft,
     lang,
   )
+  if (wedge) ideaDraft.wedge = pickLongest(ideaDraft.wedge, wedge)
+  if (mvp) ideaDraft.mvp = pickLongest(ideaDraft.mvp, mvp)
+  const refinedIdeaUpdated = formatRefinedIdea(ideaDraft, lang)
   const buildReady = isIdeaBuildReady(ideaDraft, turns)
 
-  return { critique, refinedIdea, ideaDraft, buildReady, betterAngle, weakAssumptions, nextQuestion }
+  return {
+    critique,
+    refinedIdea: refinedIdeaUpdated || refinedIdea,
+    ideaDraft,
+    buildReady,
+    betterAngle,
+    weakAssumptions,
+    nextQuestion,
+  }
 }

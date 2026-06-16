@@ -6,8 +6,6 @@ import { PreviewPage } from './pages/PreviewPage'
 import { ExamplesPage } from './pages/ExamplesPage'
 import { ManifestoPage } from './pages/ManifestoPage'
 import { MyBuildsPage } from './pages/MyBuildsPage'
-import { MyIdeasPage } from './pages/MyIdeasPage'
-import { IdeaDetailPage } from './pages/IdeaDetailPage'
 import { NewBuildPage } from './pages/NewBuildPage'
 import { BuildWorkspacePage } from './pages/BuildWorkspacePage'
 import { BuildStudioPage } from './pages/BuildStudioPage'
@@ -92,6 +90,8 @@ function App() {
             }
           />
 
+          <Route path="/app/ideas/*" element={<Navigate to="/ideas" replace />} />
+
           <Route
             path="/app/builds"
             element={
@@ -105,22 +105,6 @@ function App() {
             element={
               <ProtectedRoute>
                 <NewBuildPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/app/ideas"
-            element={
-              <ProtectedRoute>
-                <MyIdeasPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/app/ideas/:id"
-            element={
-              <ProtectedRoute>
-                <IdeaDetailPage />
               </ProtectedRoute>
             }
           />

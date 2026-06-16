@@ -27,24 +27,18 @@ function buildToExplore(b: Build, builderName: string): ExploreBuild {
 }
 
 export function getExploreBuilds(builderName = 'You'): ExploreBuild[] {
-  return normalizeBuilds(loadBuilds())
+  const localPublic = normalizeBuilds(loadBuilds())
     .filter((b) => b.workspace.publicMeta.isPublic)
     .map((b) => buildToExplore(b, builderName))
-<<<<<<< HEAD
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-=======
 
-  const mockIds = new Set(MOCK_EXPLORE_BUILDS.map((m) => m.slug))
-  const uniqueLocal = localPublic.filter((b) => !mockIds.has(b.slug))
   const featured = new Set(loadFeaturedBuildIds())
 
-  return [...uniqueLocal, ...MOCK_EXPLORE_BUILDS].sort((a, b) => {
+  return localPublic.sort((a, b) => {
     const aFeatured = featured.has(a.id) ? 1 : 0
     const bFeatured = featured.has(b.id) ? 1 : 0
     if (aFeatured !== bFeatured) return bFeatured - aFeatured
     return b.updatedAt.localeCompare(a.updatedAt)
   })
->>>>>>> 0b8b88049ffc5b797f98f54917119975fba3bf83
 }
 
 export function getPublicBuildBySlug(slug: string, builderName = 'You'): ExploreBuild | null {
