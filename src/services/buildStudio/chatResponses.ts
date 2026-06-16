@@ -188,7 +188,7 @@ export function ignoreAckResponse(language: InputLanguage): ChatAgentResponse {
   }
 }
 
-function buildCommandSuggestions(language: InputLanguage): StudioChatSuggestion[] {
+export function buildCommandSuggestions(language: InputLanguage): StudioChatSuggestion[] {
   return [
     { id: 'cmd-mvp', label: esEn(language, 'Generar MVP', 'Generate MVP'), command: esEn(language, 'haceme la app', 'generate mvp') },
     { id: 'cmd-design', label: esEn(language, 'Mejorar diseño', 'Improve design'), command: esEn(language, 'mejorá el diseño', 'improve design') },

@@ -1,12 +1,5 @@
 import type { StudioStatus } from '../../types/studio'
-
-const LABELS: Record<StudioStatus, string> = {
-  ready: 'Ready',
-  thinking: 'Thinking',
-  applying: 'Applying',
-  running: 'Running',
-  error: 'Error',
-}
+import { useTranslation } from 'react-i18next'
 
 const STYLES: Record<StudioStatus, string> = {
   ready: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
@@ -17,9 +10,15 @@ const STYLES: Record<StudioStatus, string> = {
 }
 
 export function StudioStatusBadge({ status }: { status: StudioStatus }) {
+  const { t } = useTranslation()
+  const label = t(`studio.status.${status}`)
+  const pulsing = status === 'thinking' || status === 'applying'
+
   return (
-    <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${STYLES[status]}`}>
-      {LABELS[status]}
+    <span
+      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider ${STYLES[status]} ${pulsing ? 'animate-pulse' : ''}`}
+    >
+      {label}
     </span>
   )
 }

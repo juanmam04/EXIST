@@ -21,6 +21,8 @@ function BuildStudioContent({ build }: { build: Build }) {
     studio,
     activeVersion,
     thinking,
+    busy,
+    construction,
     launchScore,
     launchBlockers,
     sendCommand,
@@ -47,21 +49,14 @@ function BuildStudioContent({ build }: { build: Build }) {
 
   const handleSend = async () => {
     const cmd = input.trim()
-    if (!cmd) return
+    if (!cmd || busy) return
     setInput('')
-    const proposal = await sendCommand(cmd)
-    if (proposal && proposal.canAutoApply && !proposal.requiresConfirmation && !proposal.readOnly) {
-      await applyProposal(proposal)
-    }
+    await sendCommand(cmd, { autoApply: true })
   }
 
   const handleQuickCommand = async (cmd: string) => {
-    const proposal = await sendCommand(cmd)
-    if (proposal && proposal.canAutoApply && !proposal.requiresConfirmation && !proposal.readOnly) {
-      await applyProposal(proposal)
-    } else if (proposal && !proposal.readOnly) {
-      setInput(cmd)
-    }
+    if (busy) return
+    await sendCommand(cmd, { autoApply: true })
   }
 
   return (
@@ -84,7 +79,9 @@ function BuildStudioContent({ build }: { build: Build }) {
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {feedback && (
-            <span className="text-xs text-amber-300">{feedback}</span>
+            <span className="max-w-xs truncate text-xs text-emerald-300" title={feedback}>
+              {feedback}
+            </span>
           )}
           <LanguageSelector compact />
           <Link to={`/app/builds/${build.id}`}>
@@ -111,6 +108,8 @@ function BuildStudioContent({ build }: { build: Build }) {
             onInputChange={setInput}
             onSend={() => void handleSend()}
             thinking={thinking}
+            busy={busy}
+            construction={construction}
             pendingProposal={studio.pendingProposal}
             onApply={() => void applyProposal()}
             onCancel={cancelProposal}
@@ -127,6 +126,10 @@ function BuildStudioContent({ build }: { build: Build }) {
               previewSlug={previewSlug}
               activeRoute={studio.previewRoute}
               deviceMode={studio.deviceMode}
+              constructing={Boolean(construction?.active && (construction.phase === 'write' || construction.phase === 'preview' || construction.phase === 'version'))}
+              constructionPhase={construction?.phase}
+              constructionFileCount={construction?.fileCount}
+              constructionVersion={construction?.versionNumber}
               onRouteChange={setPreviewRoute}
               onDeviceChange={setDeviceMode}
               onRefresh={() => setRefreshKey((k) => k + 1)}

@@ -6,7 +6,7 @@ import {
   generateEnvVars,
   generateExternalRequirements,
 } from '../buildStudioService'
-import { buildAgentResponse, ignoreAckResponse } from '../buildStudio/chatResponses'
+import { buildAgentResponse, buildCommandSuggestions, ignoreAckResponse } from '../buildStudio/chatResponses'
 import { formatLaunchBlockersMessage } from '../buildStudio/launchBlockers'
 import { proposeFromIntent } from '../buildStudio/intentEngine'
 import * as projectFiles from '../projectFiles/projectFileService'
@@ -131,8 +131,9 @@ export function handleBuildPrompt(
     return {
       outcome: 'clarification',
       message: normalized.language === 'es'
-        ? 'No pude convertir eso en cambios de archivos. ¿Querés generar el MVP, cambiar diseño o agregar una página?'
-        : "I couldn't turn that into file changes. Generate MVP, change design, or add a page?",
+        ? 'No pude convertir eso en cambios de archivos todavía. Probá una de estas acciones:'
+        : "I couldn't turn that into file changes yet. Try one of these:",
+      suggestions: buildCommandSuggestions(normalized.language),
     }
   }
 

@@ -4,6 +4,7 @@
 import type { Build } from '../src/types/build'
 import type { StudioChange } from '../src/types/studio'
 import { buildContextFromBuild } from '../src/services/buildStudio/types'
+import { normalizeStudioIntent } from '../src/services/buildStudio/intentNormalizer'
 import { migrateStudioState } from '../src/services/buildStudioService'
 import {
   applyBuildPlan,
@@ -275,6 +276,26 @@ installLocalStorage()
   assert(changeSet.changedFiles.length > 0, 'T7 PR has changed files')
   assert(changeSet.prBody.includes('src/'), 'T7 PR body lists file paths')
   assert(changeSet.prBody.includes('mock'), 'T7 PR notes mock sync')
+}
+
+// Test 8: phase 2 + chip aliases
+{
+  const build = salonBuild('engine-t8')
+  projectFiles.clearProjectFiles(build.id)
+  const ctx = buildContextFromBuild(build)
+
+  assert(normalizeStudioIntent('generá la fase 2').intent === 'generate_phase_two', 'T8 phase 2 intent')
+  assert(normalizeStudioIntent('Generar MVP').intent === 'generate_mvp', 'T8 Generar MVP label')
+
+  const result = handleBuildPrompt(build.id, 'generá la fase 2', ctx)
+  assert(result.outcome === 'proposed', 'T8 phase 2 proposed', result.outcome)
+  assert((result.plan?.fileOperations.length ?? 0) > 0, 'T8 phase 2 has file ops')
+
+  const applied = applyPrompt(build, 'haceme la app')
+  assert(Boolean(applied), 'T8 mvp first')
+  const phaseApplied = applyPrompt(build, 'generá la fase 2', 2)
+  assert(Boolean(phaseApplied), 'T8 phase 2 applied')
+  assert(projectFiles.fileExists(build.id, 'src/pages/Admin.tsx'), 'T8 admin page')
 }
 
 console.log(`\n${passed} passed, ${failed} failed\n`)

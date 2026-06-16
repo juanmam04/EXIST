@@ -1,5 +1,6 @@
-import type { GeneratedApp, StudioPage } from '../../types/studio'
+import type { GeneratedApp, StudioConstructionPhase, StudioPage } from '../../types/studio'
 import { useTranslation } from 'react-i18next'
+import { StudioConstructionProgress } from './StudioConstructionProgress'
 
 function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
   const accent = app.theme.accentColor
@@ -228,6 +229,10 @@ interface StudioPreviewFrameProps {
   previewSlug: string
   activeRoute: string
   deviceMode: 'desktop' | 'mobile'
+  constructing?: boolean
+  constructionPhase?: StudioConstructionPhase
+  constructionFileCount?: number
+  constructionVersion?: number
   onRouteChange: (route: string) => void
   onDeviceChange: (mode: 'desktop' | 'mobile') => void
   onRefresh: () => void
@@ -239,6 +244,10 @@ export function StudioPreviewFrame({
   previewSlug,
   activeRoute,
   deviceMode,
+  constructing = false,
+  constructionPhase,
+  constructionFileCount,
+  constructionVersion,
   onRouteChange,
   onDeviceChange,
   onRefresh,
@@ -294,7 +303,19 @@ export function StudioPreviewFrame({
         </nav>
       )}
 
-      <div className={`flex-1 overflow-auto ${deviceMode === 'mobile' ? 'flex justify-center bg-zinc-900/50 p-4' : ''}`}>
+      <div className={`relative flex-1 overflow-auto ${deviceMode === 'mobile' ? 'flex justify-center bg-zinc-900/50 p-4' : ''}`}>
+        {constructing && constructionPhase && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]">
+            <div className="w-full max-w-sm">
+              <StudioConstructionProgress
+                phase={constructionPhase}
+                fileCount={constructionFileCount}
+                versionNumber={constructionVersion}
+                compact
+              />
+            </div>
+          </div>
+        )}
         <div
           className={`overflow-hidden ${
             deviceMode === 'mobile' ? 'w-[375px] rounded-[1.25rem] border border-zinc-700 shadow-2xl' : 'h-full'

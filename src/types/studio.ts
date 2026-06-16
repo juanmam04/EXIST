@@ -12,6 +12,15 @@ export type StudioTemplate =
 
 export type StudioStatus = 'ready' | 'thinking' | 'applying' | 'running' | 'error'
 
+export type StudioConstructionPhase = 'interpret' | 'plan' | 'write' | 'preview' | 'version'
+
+export interface StudioConstructionState {
+  active: boolean
+  phase: StudioConstructionPhase
+  fileCount?: number
+  versionNumber?: number
+}
+
 export type ChangeArea = 'UI' | 'Data' | 'Auth' | 'Payments' | 'Admin' | 'Environment' | 'Launch' | 'External'
 
 export type ChangeStatus = 'applied' | 'needs_setup' | 'external_required' | 'planned'

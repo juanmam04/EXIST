@@ -1,7 +1,8 @@
 import { useRef, useEffect, useMemo } from 'react'
-import type { StudioMessage, StudioProposal } from '../../types/studio'
+import type { StudioConstructionState, StudioMessage, StudioProposal } from '../../types/studio'
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
+import { StudioConstructionProgress } from './StudioConstructionProgress'
 
 type QuickCommandItem = { label: string; command: string }
 type QuickCommandGroups = Record<string, QuickCommandItem[]>
@@ -98,6 +99,8 @@ interface StudioChatPanelProps {
   onInputChange: (v: string) => void
   onSend: () => void
   thinking: boolean
+  busy?: boolean
+  construction?: StudioConstructionState | null
   pendingProposal?: StudioProposal
   onApply: () => void
   onCancel: () => void
@@ -110,6 +113,8 @@ export function StudioChatPanel({
   onInputChange,
   onSend,
   thinking,
+  busy = false,
+  construction,
   pendingProposal,
   onApply,
   onCancel,
@@ -124,7 +129,9 @@ export function StudioChatPanel({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, thinking])
+  }, [messages.length, thinking, construction?.phase])
+
+  const inputDisabled = busy || thinking
 
   return (
     <div className="flex h-full flex-col">
@@ -164,7 +171,14 @@ export function StudioChatPanel({
             </div>
           </div>
         ))}
-        {thinking && (
+        {construction?.active && (
+          <StudioConstructionProgress
+            phase={construction.phase}
+            fileCount={construction.fileCount}
+            versionNumber={construction.versionNumber}
+          />
+        )}
+        {thinking && !construction?.active && (
           <div className="text-xs text-zinc-500 animate-pulse">{t('studio.thinking')}</div>
         )}
         <div ref={bottomRef} />
@@ -178,8 +192,9 @@ export function StudioChatPanel({
                 <button
                   key={`${group}-${item.command}`}
                   type="button"
+                  disabled={inputDisabled}
                   onClick={() => onQuickCommand(item.command)}
-                  className="rounded-full border border-exist-border px-2.5 py-0.5 text-[10px] text-zinc-400 hover:border-zinc-500 hover:text-white"
+                  className="rounded-full border border-exist-border px-2.5 py-0.5 text-[10px] text-zinc-400 hover:border-zinc-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {item.label}
                 </button>
@@ -198,9 +213,10 @@ export function StudioChatPanel({
               }
             }}
             placeholder={t('studio.askAnything')}
-            className="flex-1 rounded-lg border border-exist-border bg-exist-bg px-3 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none"
+            disabled={inputDisabled}
+            className="flex-1 rounded-lg border border-exist-border bg-exist-bg px-3 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none disabled:opacity-50"
           />
-          <Button size="sm" onClick={onSend} disabled={!input.trim() || thinking}>
+          <Button size="sm" onClick={onSend} disabled={!input.trim() || inputDisabled}>
             {t('think.send')}
           </Button>
         </div>

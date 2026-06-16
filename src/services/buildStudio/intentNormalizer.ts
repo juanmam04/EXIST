@@ -52,6 +52,33 @@ function norm(text: string): string {
     .replace(/\p{M}/gu, '')
 }
 
+/** Exact phrases from UI chips / common user input */
+const EXACT_ALIASES: Record<string, StudioIntent> = {
+  'generar mvp': 'generate_mvp',
+  'generate mvp': 'generate_mvp',
+  'generar la app': 'generate_mvp',
+  'haceme la app': 'generate_mvp',
+  'creame la app': 'generate_mvp',
+  'haceme todo el producto': 'generate_mvp',
+  'haceme todo': 'generate_mvp',
+  'generar fase 2': 'generate_phase_two',
+  'genera la fase 2': 'generate_phase_two',
+  'fase 2': 'generate_phase_two',
+  'phase 2': 'generate_phase_two',
+  'mejorar diseño': 'improve_design',
+  'mejorá el diseño': 'improve_design',
+  'improve design': 'improve_design',
+  'agregar login': 'add_auth',
+  'agregá login': 'add_auth',
+  'add login': 'add_auth',
+  'qué falta para lanzar': 'blocking_launch',
+  'que falta para lanzar': 'blocking_launch',
+  "what's blocking launch": 'blocking_launch',
+  'arreglar error': 'fix_error',
+  'arreglá el error': 'fix_error',
+  'fix current error': 'fix_error',
+}
+
 /** Order matters — more specific patterns before general ones. */
 const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
   {
@@ -70,7 +97,12 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
   },
   {
     intent: 'generate_phase_two',
-    patterns: [/\bphase\s*2\b/, /\bfase\s*2\b/, /\bsegunda\s+fase\b/],
+    patterns: [
+      /\bphase\s*2\b/,
+      /\bfase\s*2\b/,
+      /\b(genera|generá|generar)\s+(la\s+)?fase\s*2\b/,
+      /\bsegunda\s+fase\b/,
+    ],
   },
   {
     intent: 'blocking_launch',
@@ -247,6 +279,11 @@ export function normalizeStudioIntent(command: string): NormalizedIntent {
 
   if (isIgnoreCommand(c)) {
     return { intent: 'unknown', language, raw }
+  }
+
+  const alias = EXACT_ALIASES[c]
+  if (alias) {
+    return { intent: alias, language, raw }
   }
 
   const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)

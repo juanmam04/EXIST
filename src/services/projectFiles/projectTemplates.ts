@@ -337,6 +337,25 @@ export function Admin() {
 `
 }
 
+function simplePage(component: string, title: string, bodyEs: string, bodyEn: string): (locale: 'es' | 'en') => string {
+  return (locale) => `import { Layout } from '../components/Layout'
+
+export function ${component}() {
+  return (
+    <Layout title="${title}">
+      <div className="card"><p>${locale === 'es' ? bodyEs : bodyEn}</p></div>
+    </Layout>
+  )
+}
+`
+}
+
+const listingsPage = simplePage('Listings', 'Listings', 'Listados del marketplace', 'Marketplace listings')
+const productsPage = simplePage('Products', 'Products', 'Catálogo de productos', 'Product catalog')
+const ordersPage = simplePage('Orders', 'Orders', 'Historial de pedidos', 'Order history')
+const reviewsPage = simplePage('Reviews', 'Reviews', 'Reseñas y calificaciones', 'Reviews and ratings')
+const providersPage = simplePage('Providers', 'Providers', 'Perfiles de proveedores', 'Provider profiles')
+
 export interface ScaffoldFile {
   path: string
   content: string
@@ -447,6 +466,85 @@ export default function App() {
   return files
 }
 
+export function generatePhaseTwoFiles(_ctx: BuildContext, config: AppConfigModel): ScaffoldFile[] {
+  const locale = config.locale
+  const next = { ...config, modules: { ...config.modules } }
+  const files: ScaffoldFile[] = []
+
+  const pushPage = (path: string, content: string, nav: AppConfigModel['navItems'][0], modulePatch?: Partial<AppConfigModel['modules']>) => {
+    files.push({ path, content })
+    if (modulePatch) Object.assign(next.modules, modulePatch)
+    if (!next.navItems.some((n) => n.id === nav.id)) {
+      next.navItems = [...next.navItems, nav]
+    }
+  }
+
+  pushPage('src/pages/Admin.tsx', adminPage(), { id: 'admin', label: 'Admin', path: '/admin' }, { admin: true })
+  pushPage(
+    'src/pages/Reviews.tsx',
+    reviewsPage(locale),
+    { id: 'reviews', label: locale === 'es' ? 'Reseñas' : 'Reviews', path: '/reviews' },
+    { reviews: true },
+  )
+  next.modules.search = true
+
+  if (config.productType === 'booking' && !next.modules.payments) {
+    pushPage(
+      'src/pages/Pricing.tsx',
+      pricingPage(locale),
+      { id: 'pricing', label: locale === 'es' ? 'Precios' : 'Pricing', path: '/pricing' },
+      { payments: true, paymentsProvider: 'mercadopago' },
+    )
+    files.push({ path: 'src/pages/Checkout.tsx', content: checkoutPage('mercadopago', locale) })
+  }
+
+  if (config.productType === 'marketplace' || config.productType === 'directory') {
+    pushPage(
+      'src/pages/Listings.tsx',
+      listingsPage(locale),
+      { id: 'listings', label: locale === 'es' ? 'Listados' : 'Listings', path: '/listings' },
+    )
+    pushPage(
+      'src/pages/Providers.tsx',
+      providersPage(locale),
+      { id: 'providers', label: locale === 'es' ? 'Proveedores' : 'Providers', path: '/providers' },
+    )
+  }
+
+  if (config.productType === 'ecommerce' || config.productType === 'marketplace') {
+    pushPage(
+      'src/pages/Products.tsx',
+      productsPage(locale),
+      { id: 'products', label: locale === 'es' ? 'Productos' : 'Products', path: '/products' },
+    )
+    next.modules.cart = true
+    if (!next.modules.payments) {
+      files.push({ path: 'src/pages/Checkout.tsx', content: checkoutPage('stripe', locale) })
+      next.modules.payments = true
+      next.modules.paymentsProvider = 'stripe'
+    }
+    pushPage(
+      'src/pages/Orders.tsx',
+      ordersPage(locale),
+      { id: 'orders', label: locale === 'es' ? 'Pedidos' : 'Orders', path: '/orders' },
+    )
+  }
+
+  if (!next.modules.auth) {
+    pushPage(
+      'src/pages/Login.tsx',
+      loginPage(locale),
+      { id: 'login', label: locale === 'es' ? 'Ingresar' : 'Login', path: '/login' },
+      { auth: true },
+    )
+  }
+
+  next.theme = { ...next.theme, style: 'premium' }
+  files.push({ path: 'src/config/appConfig.ts', content: serializeAppConfig(next) })
+
+  return files
+}
+
 export {
   loginPage,
   pricingPage,
@@ -455,4 +553,9 @@ export {
   bookingPage,
   dashboardPage,
   homePage,
+  listingsPage,
+  productsPage,
+  ordersPage,
+  reviewsPage,
+  providersPage,
 }

@@ -3,6 +3,8 @@ import type { Build } from '../types/build'
 import { useBuilds } from '../context/BuildsContext'
 import type {
   StudioActivity,
+  StudioConstructionPhase,
+  StudioConstructionState,
   StudioDrawerTab,
   StudioMessage,
   StudioProposal,
@@ -26,6 +28,7 @@ import {
   planToProposal,
   prepareGitChangeSet,
 } from '../services/buildEngine/buildEngine'
+import { createBuildPlan } from '../services/buildEngine/buildPlans'
 import type { BuildPlan } from '../services/buildEngine/types'
 import * as projectFiles from '../services/projectFiles/projectFileService'
 import { refreshPreviewFromFiles } from '../services/preview/previewRuntime'
@@ -53,10 +56,24 @@ function logActivity(
   return { id: uid(), timestamp: new Date().toISOString(), ...partial }
 }
 
+const CONSTRUCTION_STEP_MS = 520
+
+async function constructionPause(ms = CONSTRUCTION_STEP_MS): Promise<void> {
+  await new Promise((r) => setTimeout(r, ms))
+}
+
+function doneSummary(language: 'es' | 'en', version: number, fileCount: number, summary: string): string {
+  if (language === 'es') {
+    return `Listo — v${version} · ${fileCount} archivo${fileCount !== 1 ? 's' : ''} · ${summary}`
+  }
+  return `Done — v${version} · ${fileCount} file${fileCount !== 1 ? 's' : ''} · ${summary}`
+}
+
 export function useBuildStudio(build: Build) {
   const { updateBuild } = useBuilds()
   const [thinking, setThinking] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [construction, setConstruction] = useState<StudioConstructionState | null>(null)
   const pendingPlansRef = useRef<Map<string, BuildPlan>>(new Map())
 
   const studio = useMemo(
@@ -65,25 +82,181 @@ export function useBuildStudio(build: Build) {
   )
 
   const persist = useCallback(
-    (next: StudioState) => {
-      updateBuild(build.id, (b) => ({
-        ...b,
-        workspace: { ...b.workspace, studio: next },
-        updatedAt: new Date().toISOString(),
-      }))
+    (updater: StudioState | ((prev: StudioState) => StudioState)) => {
+      updateBuild(build.id, (b) => {
+        const prev = migrateStudioState(b.workspace.studio, b)
+        const next = typeof updater === 'function' ? updater(prev) : updater
+        return {
+          ...b,
+          workspace: { ...b.workspace, studio: next },
+          updatedAt: new Date().toISOString(),
+        }
+      })
     },
-    [build.id, updateBuild],
+    [build, updateBuild],
+  )
+
+  const ctx = useMemo(() => buildContextFromBuild(build), [build])
+
+  const resolvePlan = useCallback(
+    (proposal: StudioProposal): BuildPlan | null => {
+      if (proposal.enginePlanId) {
+        const cached = pendingPlansRef.current.get(proposal.enginePlanId)
+        if (cached) return cached
+      }
+      if (!proposal.intent || proposal.intent === 'unknown') return null
+      return createBuildPlan(
+        build.id,
+        proposal.intent,
+        proposal.command,
+        ctx,
+        proposal.language,
+        proposal.accentColor ? { accentColor: proposal.accentColor } : undefined,
+      )
+    },
+    [build.id, ctx],
   )
 
   const activeVersion = studio.versions.find((v) => v.id === studio.activeVersionId) ?? studio.versions[0]
   const launchScore = getLaunchScore(studio.launchReadiness)
   const launchBlockers = getLaunchBlockers(studio.launchReadiness)
-  const ctx = useMemo(() => buildContextFromBuild(build), [build])
+  const busy = thinking || studio.status === 'applying' || Boolean(construction?.active)
+
+  const setConstructionPhase = useCallback(
+    (phase: StudioConstructionPhase, extra?: Pick<StudioConstructionState, 'fileCount' | 'versionNumber'>) => {
+      setConstruction({ active: true, phase, ...extra })
+    },
+    [],
+  )
+
+  const clearConstruction = useCallback(() => {
+    setConstruction(null)
+  }, [])
+
+  const applyPlanWithProgress = useCallback(
+    async (p: StudioProposal, plan: BuildPlan): Promise<boolean> => {
+      setThinking(true)
+      setConstructionPhase('write', { fileCount: plan.fileOperations.length })
+      persist((prev) => ({ ...prev, status: 'applying' }))
+      await constructionPause()
+
+      const versionNumber = (studio.versions[0]?.number ?? 0) + 1
+      const versionId = crypto.randomUUID()
+
+      setConstructionPhase('write', { fileCount: plan.fileOperations.length })
+      const result = applyBuildPlan(build.id, plan, ctx, versionId)
+
+      if (!result.applied || result.changedFiles.length === 0) {
+        clearConstruction()
+        setThinking(false)
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: [
+            ...prev.messages,
+            {
+              id: uid(),
+              role: 'exist',
+              content: noMutationMessage(p.language),
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          pendingProposal: undefined,
+        }))
+        return false
+      }
+
+      setConstructionPhase('preview', { fileCount: result.changedFiles.length })
+      await constructionPause()
+
+      const meta = createEngineVersionMeta(plan, result, versionNumber)
+      const changes = stampChanges(meta.changes, versionId)
+
+      const version = {
+        ...createVersion(p.command, result.appState, changes, build.name, versionNumber),
+        id: versionId,
+        changes,
+        fileSnapshotId: meta.fileSnapshotId,
+        changedFiles: meta.changedFiles,
+        intent: plan.intent as StudioProposal['intent'],
+        summary: meta.summary,
+      }
+
+      setConstructionPhase('version', { fileCount: result.changedFiles.length, versionNumber })
+      await constructionPause()
+
+      pendingPlansRef.current.delete(plan.id)
+      const summaryText = doneSummary(p.language, versionNumber, result.changedFiles.length, meta.summary)
+
+      persist((prev) => {
+        const envVars = result.envVars.map((v) => {
+          const old = prev.envVars.find((e) => e.id === v.id)
+          return old?.value ? { ...v, value: old.value, status: old.status } : v
+        })
+        const externalSetup = result.externalSetup.map((e) => {
+          const old = prev.externalSetup.find((x) => x.id === e.id)
+          return old?.status === 'done' ? { ...e, status: 'done' as const } : e
+        })
+        const launchReadiness = calculateLaunchReadiness(result.appState, envVars, externalSetup)
+        const drawerTab: StudioDrawerTab =
+          plan.intent === 'add_auth' || plan.intent === 'add_mercado_pago' || plan.intent === 'add_stripe' || plan.intent === 'add_payments'
+            ? 'environment'
+            : 'changes'
+
+        return {
+          ...prev,
+          appState: result.appState,
+          versions: [version, ...prev.versions].slice(0, 30),
+          activeVersionId: versionId,
+          pendingProposal: undefined,
+          status: 'ready',
+          lastChanges: changes,
+          externalSetup,
+          envVars,
+          launchReadiness,
+          messages: [
+            ...prev.messages,
+            {
+              id: uid(),
+              role: 'exist',
+              content: summaryText,
+              outcome: 'info' as const,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          activityLog: [
+            logActivity({
+              userPrompt: p.command,
+              proposedChanges: p.proposedChanges,
+              appliedChanges: [...result.humanSummary, `Files: ${result.changedFiles.join(', ')}`],
+              versionId,
+              externalRequirementsAdded: externalSetup.map((e) => e.name),
+              status: 'applied',
+            }),
+            ...prev.activityLog,
+          ].slice(0, 50),
+          gitSync: {
+            ...prev.gitSync,
+            status: 'unsaved_changes',
+            unsyncedVersionIds: [...prev.gitSync.unsyncedVersionIds, versionId],
+          },
+          drawerTab,
+          previewRoute: result.appState.pages[0]?.id ?? prev.previewRoute,
+        }
+      })
+
+      setFeedback(summaryText)
+      clearConstruction()
+      setThinking(false)
+      return true
+    },
+    [build.id, build.name, clearConstruction, ctx, persist, setConstructionPhase, studio.versions],
+  )
 
   const sendCommand = useCallback(
-    async (command: string) => {
+    async (command: string, options?: { autoApply?: boolean }) => {
       const trimmed = command.trim()
-      if (!trimmed || thinking) return null
+      if (!trimmed || busy) return null
 
       const userMsg: StudioMessage = {
         id: uid(),
@@ -94,11 +267,20 @@ export function useBuildStudio(build: Build) {
 
       setThinking(true)
       setFeedback(null)
-      persist({ ...studio, status: 'thinking', messages: [...studio.messages, userMsg] })
+      setConstructionPhase('interpret')
 
-      await new Promise((r) => setTimeout(r, 350))
+      let recentForEngine: StudioMessage[] = []
+      persist((prev) => {
+        recentForEngine = [...prev.messages, userMsg]
+        return { ...prev, status: 'thinking', messages: recentForEngine }
+      })
 
-      const engineResult = handleBuildPrompt(build.id, trimmed, ctx, studio.messages)
+      await constructionPause()
+
+      setConstructionPhase('plan')
+      await constructionPause()
+
+      const engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine)
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
 
       if (engineResult.outcome !== 'proposed') {
@@ -116,12 +298,12 @@ export function useBuildStudio(build: Build) {
           createdAt: new Date().toISOString(),
         }
 
-        persist({
-          ...studio,
+        persist((prev) => ({
+          ...prev,
           status: 'ready',
-          messages: [...studio.messages, userMsg, existMsg],
+          messages: [...prev.messages, existMsg],
           pendingProposal: undefined,
-          drawerTab: engineResult.outcome === 'read_only' ? 'launch' : studio.drawerTab,
+          drawerTab: engineResult.outcome === 'read_only' ? 'launch' : prev.drawerTab,
           activityLog: [
             logActivity({
               userPrompt: trimmed,
@@ -130,9 +312,10 @@ export function useBuildStudio(build: Build) {
               externalRequirementsAdded: [],
               status: engineResult.outcome === 'read_only' ? 'proposed' : 'cancelled',
             }),
-            ...studio.activityLog,
+            ...prev.activityLog,
           ].slice(0, 50),
-        })
+        }))
+        clearConstruction()
         setThinking(false)
         return null
       }
@@ -140,6 +323,32 @@ export function useBuildStudio(build: Build) {
       const plan = engineResult.plan!
       pendingPlansRef.current.set(plan.id, plan)
       const proposal = planToProposal(plan, ctx)
+
+      const shouldAutoApply =
+        Boolean(options?.autoApply) &&
+        proposal.canAutoApply &&
+        !proposal.requiresConfirmation &&
+        !proposal.readOnly
+
+      if (shouldAutoApply) {
+        const existMsg: StudioMessage = {
+          id: uid(),
+          role: 'exist',
+          content: engineResult.message || proposal.understanding,
+          outcome: 'proposed',
+          createdAt: new Date().toISOString(),
+        }
+        persist((prev) => ({
+          ...prev,
+          messages: [...prev.messages, existMsg],
+          pendingProposal: proposal,
+        }))
+        await applyPlanWithProgress(proposal, plan)
+        return proposal
+      }
+
+      clearConstruction()
+      setThinking(false)
 
       const existMsg: StudioMessage = {
         id: uid(),
@@ -150,10 +359,10 @@ export function useBuildStudio(build: Build) {
         createdAt: new Date().toISOString(),
       }
 
-      persist({
-        ...studio,
+      persist((prev) => ({
+        ...prev,
         status: 'ready',
-        messages: [...studio.messages, userMsg, existMsg],
+        messages: [...prev.messages, existMsg],
         pendingProposal: proposal,
         activityLog: [
           logActivity({
@@ -163,109 +372,28 @@ export function useBuildStudio(build: Build) {
             externalRequirementsAdded: [],
             status: 'proposed',
           }),
-          ...studio.activityLog,
+          ...prev.activityLog,
         ].slice(0, 50),
-      })
-      setThinking(false)
+      }))
       return proposal
     },
-    [build.id, ctx, persist, studio, thinking],
+    [applyPlanWithProgress, build.id, busy, clearConstruction, ctx, persist, setConstructionPhase],
   )
 
   const applyProposal = useCallback(
     async (proposal?: StudioProposal) => {
       const p = proposal ?? studio.pendingProposal
-      if (!p || p.readOnly) return
+      if (!p || p.readOnly || busy) return
 
-      const plan = p.enginePlanId ? pendingPlansRef.current.get(p.enginePlanId) : undefined
-      if (!plan) return
-
-      persist({ ...studio, status: 'applying' })
-      await new Promise((r) => setTimeout(r, 300))
-
-      const versionNumber = (studio.versions[0]?.number ?? 0) + 1
-      const versionId = crypto.randomUUID()
-      const result = applyBuildPlan(build.id, plan, ctx, versionId)
-
-      if (!result.applied || result.changedFiles.length === 0) {
-        persist({
-          ...studio,
-          status: 'ready',
-          messages: [
-            ...studio.messages,
-            {
-              id: uid(),
-              role: 'exist',
-              content: noMutationMessage(p.language),
-              createdAt: new Date().toISOString(),
-            },
-          ],
-          pendingProposal: undefined,
-        })
+      const plan = resolvePlan(p)
+      if (!plan) {
+        setFeedback(p.language === 'es' ? 'No pude aplicar el plan. Probá de nuevo.' : 'Could not apply plan. Try again.')
         return
       }
 
-      const meta = createEngineVersionMeta(plan, result, versionNumber)
-      const changes = stampChanges(meta.changes, versionId)
-
-      const version = {
-        ...createVersion(p.command, result.appState, changes, build.name, versionNumber),
-        id: versionId,
-        changes,
-        fileSnapshotId: meta.fileSnapshotId,
-        changedFiles: meta.changedFiles,
-        intent: plan.intent as StudioProposal['intent'],
-        summary: meta.summary,
-      }
-
-      const envVars = result.envVars.map((v) => {
-        const old = studio.envVars.find((e) => e.id === v.id)
-        return old?.value ? { ...v, value: old.value, status: old.status } : v
-      })
-      const externalSetup = result.externalSetup.map((e) => {
-        const old = studio.externalSetup.find((x) => x.id === e.id)
-        return old?.status === 'done' ? { ...e, status: 'done' as const } : e
-      })
-      const launchReadiness = calculateLaunchReadiness(result.appState, envVars, externalSetup)
-
-      const drawerTab: StudioDrawerTab =
-        plan.intent === 'add_auth' || plan.intent === 'add_mercado_pago' || plan.intent === 'add_stripe' || plan.intent === 'add_payments'
-          ? 'environment'
-          : 'changes'
-
-      pendingPlansRef.current.delete(plan.id)
-      persist({
-        ...studio,
-        appState: result.appState,
-        versions: [version, ...studio.versions].slice(0, 30),
-        activeVersionId: versionId,
-        pendingProposal: undefined,
-        status: 'ready',
-        lastChanges: changes,
-        externalSetup,
-        envVars,
-        launchReadiness,
-        activityLog: [
-          logActivity({
-            userPrompt: p.command,
-            proposedChanges: p.proposedChanges,
-            appliedChanges: [...result.humanSummary, `Files: ${result.changedFiles.join(', ')}`],
-            versionId,
-            externalRequirementsAdded: externalSetup.map((e) => e.name),
-            status: 'applied',
-          }),
-          ...studio.activityLog,
-        ].slice(0, 50),
-        gitSync: {
-          ...studio.gitSync,
-          status: 'unsaved_changes',
-          unsyncedVersionIds: [...studio.gitSync.unsyncedVersionIds, versionId],
-        },
-        drawerTab,
-        previewRoute: result.appState.pages[0]?.id ?? studio.previewRoute,
-      })
+      await applyPlanWithProgress(p, plan)
     },
-    [build.id, build.name, ctx, persist, studio],
+    [applyPlanWithProgress, busy, resolvePlan, studio.pendingProposal],
   )
 
   const saveManualVersion = useCallback(() => {
@@ -484,6 +612,8 @@ export function useBuildStudio(build: Build) {
     studio,
     activeVersion,
     thinking,
+    busy,
+    construction,
     launchScore,
     launchBlockers,
     feedback,
