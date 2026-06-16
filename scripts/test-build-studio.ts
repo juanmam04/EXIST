@@ -12,6 +12,7 @@ import {
   augmentChangesWithSetup,
   buildContextFromBuild,
   calculateLaunchReadiness,
+  createVersion,
   generateChangesSummary,
   generateEnvVars,
   generateExternalRequirements,
@@ -19,10 +20,37 @@ import {
   proposeChanges,
   restoreVersion,
 } from '../src/services/buildStudioService'
+import {
+  applyBuildPlan,
+  createEngineVersionMeta,
+  handleBuildPrompt,
+} from '../src/services/buildEngine/buildEngine'
+import * as projectFiles from '../src/services/projectFiles/projectFileService'
 
 const EXIST_BLUE = '#0A84FF'
 let passed = 0
 let failed = 0
+
+function installLocalStorage(): void {
+  const data = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        data.set(k, v)
+      },
+      removeItem: (k: string) => {
+        data.delete(k)
+      },
+      clear: () => data.clear(),
+      get length() {
+        return data.size
+      },
+      key: (i: number) => [...data.keys()][i] ?? null,
+    },
+    configurable: true,
+  })
+}
 
 function assert(condition: boolean, name: string, detail?: string): void {
   if (condition) {
@@ -34,9 +62,11 @@ function assert(condition: boolean, name: string, detail?: string): void {
   }
 }
 
-function salonBuild(): Build {
+function salonBuild(id?: string): Build {
+  const buildId = id ?? `test-salon-${crypto.randomUUID()}`
+  projectFiles.clearProjectFiles(buildId)
   return {
-    id: 'test-salon',
+    id: buildId,
     userId: 'user-1',
     name: 'SalonBook',
     originalIdea: 'Para clientes de peluquerías… agendarse turnos online sin WhatsApp',
@@ -88,42 +118,54 @@ function salonBuild(): Build {
 
 function applyCommand(state: StudioState, build: Build, command: string): StudioState | null {
   const ctx = buildContextFromBuild(build)
-  const proposal = proposeChanges(command, ctx, state.appState)
-  if (!proposal) return null
-  if (proposal.readOnly) return state
+  const engineResult = handleBuildPrompt(build.id, command, ctx)
+
+  if (engineResult.outcome === 'read_only') return state
+  if (engineResult.outcome !== 'proposed' || !engineResult.plan) return null
+
+  const plan = engineResult.plan
+  if (plan.readOnly) return state
+
   const before = state.appState
-  const after = applyChanges(proposal, before, ctx)
-  if (appStateEquals(before, after)) return state
   const versionNumber = (state.versions[0]?.number ?? 0) + 1
   const versionId = crypto.randomUUID()
-  const changes = augmentChangesWithSetup(before, after, generateChangesSummary(before, after)).map((c) => ({
+  const applied = applyBuildPlan(build.id, plan, ctx, versionId)
+
+  if (!applied.applied || applied.changedFiles.length === 0) return state
+
+  const after = applied.appState
+  if (appStateEquals(before, after)) return state
+
+  const meta = createEngineVersionMeta(plan, applied, versionNumber)
+  const changes = meta.changes.map((c) => ({
     ...c,
     versionId,
     createdAt: new Date().toISOString(),
   }))
-  const externalSetup = generateExternalRequirements(after)
-  const envVars = generateEnvVars(after)
+  const externalSetup = applied.externalSetup.map((e) => {
+    const old = state.externalSetup.find((x) => x.id === e.id)
+    return old?.status === 'done' ? { ...e, status: 'done' as const } : e
+  })
+  const envVars = applied.envVars.map((v) => {
+    const old = state.envVars.find((e) => e.id === v.id)
+    return old?.value ? { ...v, value: old.value, status: old.status } : v
+  })
   const launchReadiness = calculateLaunchReadiness(after, envVars, externalSetup)
+
+  const version = {
+    ...createVersion(command, after, changes, build.name, versionNumber),
+    id: versionId,
+    changes,
+    fileSnapshotId: meta.fileSnapshotId,
+    changedFiles: meta.changedFiles,
+    intent: plan.intent,
+    summary: meta.summary,
+  }
+
   return {
     ...state,
     appState: after,
-    versions: [
-      {
-        id: versionId,
-        number: versionNumber,
-        title: command.slice(0, 60),
-        command,
-        summary: changes.map((c) => c.label).join(' · '),
-        blocks: [],
-        appState: after,
-        changes,
-        launchReadinessScore: 50,
-        externalBlockers: [],
-        createdAt: new Date().toISOString(),
-        syncedToGitHub: false,
-      },
-      ...state.versions,
-    ],
+    versions: [version, ...state.versions],
     activeVersionId: versionId,
     lastChanges: changes,
     externalSetup,
@@ -242,14 +284,16 @@ function test2ButtonColor(): void {
 
 function test3AddAuth(): void {
   console.log('\n── Test 3: "agregá login" ──')
+  const base = salonBuild('test-landing-auth')
   const build = {
-    ...salonBuild(),
+    ...base,
     buildConfig: {
-      ...salonBuild().buildConfig!,
+      ...base.buildConfig!,
       productType: 'landing' as const,
       modules: [],
     },
   }
+  projectFiles.clearProjectFiles(build.id)
   let state = migrateStudioState(undefined, build)
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   assert(!state.appState.modules.auth.enabled, 'MVP landing has no auth yet')
@@ -338,7 +382,7 @@ function test7Restore(): void {
   state = applyCommand(state, build, 'cambiá el botón principal a azul') ?? state
   assert(!appStateEquals(state.appState, v1App), 'state changed from v1')
 
-  const restored = restoreVersion(state, v1.id)
+  const restored = restoreVersion(state, v1.id, build.id, buildContextFromBuild(build))
   assert(appStateEquals(restored.appState, v1App), 'preview state restored to v1')
   assert(restored.activeVersionId === v1.id, 'active version is v1')
   assert(restored.lastChanges.length >= 0, 'changes from v1 available')
@@ -378,6 +422,7 @@ function testLanguageResponses(): void {
 }
 
 // ── Run ──
+installLocalStorage()
 console.log('Build Studio v0 — acceptance tests\n')
 testIntentNormalizer()
 testProductTypeMapping()

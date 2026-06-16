@@ -55,6 +55,7 @@ function ChangesTab({ changes }: { changes: StudioChange[] }) {
           </div>
           <p className="mt-1 text-sm text-zinc-200">{c.label}</p>
           {c.relatedPage && <p className="text-[10px] text-zinc-600">Page: {c.relatedPage}</p>}
+          {c.filePath && <p className="font-mono text-[10px] text-zinc-500">{c.filePath}</p>}
           {c.createdAt && (
             <p className="text-[10px] text-zinc-600">{new Date(c.createdAt).toLocaleString()}</p>
           )}
@@ -88,7 +89,7 @@ function VersionsTab({
           >
             <span className="font-medium">v{v.number} — {v.title.slice(0, 40)}</span>
             <span className="mt-0.5 block text-zinc-600 truncate">{v.command.slice(0, 80)}</span>
-            <span className="mt-0.5 block text-zinc-600">{v.changes.length} change{v.changes.length !== 1 ? 's' : ''} · preview updated</span>
+            <span className="mt-0.5 block text-zinc-600">{v.changes.length} change{v.changes.length !== 1 ? 's' : ''} · {v.changedFiles?.length ?? 0} file(s)</span>
             <span className="mt-1 block text-[10px] text-zinc-600">
               Launch {v.launchReadinessScore}% · {v.syncedToGitHub ? 'Synced (mock)' : 'Saved in EXIST only'}
             </span>

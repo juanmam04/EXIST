@@ -15,6 +15,29 @@ const AREA_LABELS = {
   External: 'External',
 } as const
 
+function SuggestionButtons({
+  suggestions,
+  onPick,
+}: {
+  suggestions: { id: string; label: string; command: string }[]
+  onPick: (cmd: string) => void
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5">
+      {suggestions.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          onClick={() => onPick(s.command)}
+          className="rounded-full border border-exist-border px-2.5 py-1 text-[10px] text-zinc-300 hover:border-exist-accent/40 hover:text-white"
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 function ProposalCard({
   proposal,
   onApply,
@@ -126,6 +149,9 @@ export function StudioChatPanel({
                 {m.role === 'user' ? t('studio.you') : 'EXIST'}
               </p>
               <p className="leading-relaxed">{m.content}</p>
+              {m.suggestions && m.suggestions.length > 0 && (
+                <SuggestionButtons suggestions={m.suggestions} onPick={onQuickCommand} />
+              )}
               {m.proposal && m.id === messages[messages.length - 1]?.id && pendingProposal && (
                 <ProposalCard proposal={m.proposal} onApply={onApply} onCancel={onCancel} />
               )}

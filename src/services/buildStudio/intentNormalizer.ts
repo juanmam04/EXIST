@@ -7,7 +7,42 @@ export interface NormalizedIntent {
   intent: StudioIntent
   language: InputLanguage
   raw: string
+  params?: {
+    accentColor?: string
+    email?: string
+    url?: string
+  }
 }
+
+const COLOR_MAP: Record<string, string> = {
+  azul: '#0A84FF',
+  blue: '#0A84FF',
+  rojo: '#FF3B30',
+  red: '#FF3B30',
+  verde: '#34C759',
+  green: '#34C759',
+  negro: '#111111',
+  black: '#111111',
+  blanco: '#F5F5F5',
+  white: '#F5F5F5',
+}
+
+function extractAccentColor(c: string): string | undefined {
+  for (const [name, hex] of Object.entries(COLOR_MAP)) {
+    if (new RegExp(`\\b${name}\\b`).test(c)) return hex
+  }
+  return undefined
+}
+
+function isIgnoreCommand(c: string): boolean {
+  return /\b(ignorar|ignore)\b/.test(c) && /\b(email|enlace|link|url)\b/.test(c)
+}
+
+function isEmailActionCommand(c: string): boolean {
+  return EMAIL_ACTION_RE.test(c)
+}
+
+const EMAIL_ACTION_RE = /\b(agrega|agregá|agregar|add|usa|usá|use)\b.*@/
 
 function norm(text: string): string {
   return text
@@ -55,6 +90,16 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
       /\b(blue|azul)\b.*\b(button|bot[oó]n|cta)\b/,
       /\b(cambia|cambiá|cambiar)\b.*\b(bot[oó]n|cta)\b.*\b(azul|blue)\b/,
       /\b(bot[oó]n|cta)\b.*\b(principal|primario)\b.*\b(azul|blue)\b/,
+      /\b(cambia|cambiá|cambiar)\b.*\b(bot[oó]n|cta)\b/,
+      /\b(change|set)\b.*\b(button|cta)\b/,
+    ],
+  },
+  {
+    intent: 'change_accent_color',
+    patterns: [
+      /\b(cambia|cambiá|cambiar|change|set|make)\b.*\b(bot[oó]n|cta)\b.*\b(rojo|red|verde|green|negro|black|blanco|white)\b/,
+      /\b(bot[oó]n|cta)\b.*\b(principal|primario|primary)\b.*\b(rojo|red|verde|green)\b/,
+      /\b(rojo|red|verde|green)\b.*\b(bot[oó]n|boton|cta)\b/,
     ],
   },
   {
@@ -75,6 +120,7 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
     patterns: [
       /\b(add|enable)\s+payments?\b/,
       /\b(agrega|agregá|agregar)\s+pagos?\b/,
+      /\b(agrega|agregá|agregar)\s+mercado\s*pago\b/,
       /\bpayments?\s+(and|&)\s+billing\b/,
     ],
   },
@@ -83,6 +129,7 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
     patterns: [
       /\b(add|enable)\s+(login|auth|authentication)\b/,
       /\b(agrega|agregá|agregar)\s+(login|auth|autenticaci[oó]n)\b/,
+      /\b(agrega|agregá|agregar)\s+autenticacion\b/,
       /\bgoogle\s+auth\b/,
     ],
   },
@@ -168,7 +215,10 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
       /\bimprove\s+design\b/,
       /\bpremium\b/,
       /\blinear\b/,
-      /\b(mejorar|mejorá)\s+(el\s+)?dise[nñ]o\b/,
+      /\b(mejorar|mejorá|mejora)\s+(el\s+)?dise[nñ]o\b/,
+      /\b(mejorá|mejora)\s+el\s+copy\b/,
+      /\bhacelo\s+m[aá]s\s+premium\b/,
+      /\bmake\s+it\s+more\s+premium\b/,
       /\bdise[nñ]o\s+premium\b/,
     ],
   },
@@ -191,9 +241,37 @@ export function normalizeStudioIntent(command: string): NormalizedIntent {
     return { intent: 'unknown', language, raw }
   }
 
+  if (isIgnoreCommand(c)) {
+    return { intent: 'unknown', language, raw }
+  }
+
+  const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)
+  if (emailMatch && isEmailActionCommand(c)) {
+    const email = emailMatch[0]
+    if (/\b(waitlist|lista\s+de\s+espera)\b/.test(c)) {
+      return { intent: 'seed_waitlist_email', language, raw, params: { email } }
+    }
+    if (/\b(admin|administrador)\b/.test(c)) {
+      return { intent: 'set_admin_email', language, raw, params: { email } }
+    }
+    if (/\b(prueba|test|usuario)\b/.test(c)) {
+      return { intent: 'seed_test_user_email', language, raw, params: { email } }
+    }
+    return { intent: 'seed_waitlist_email', language, raw, params: { email } }
+  }
+
   for (const rule of RULES) {
     if (rule.patterns.some((p) => p.test(c))) {
-      return { intent: rule.intent, language, raw }
+      const accentColor =
+        rule.intent === 'change_accent_color' || rule.intent === 'change_primary_button_color'
+          ? extractAccentColor(c) ?? '#0A84FF'
+          : undefined
+      return {
+        intent: rule.intent,
+        language,
+        raw,
+        params: accentColor ? { accentColor } : undefined,
+      }
     }
   }
 

@@ -17,7 +17,8 @@
     "db:profiles": "tsx scripts/apply-profiles.ts",
     "grant-admin": "tsx scripts/grant-admin.ts",
     "setup:google-oauth": "tsx scripts/setup-google-oauth.ts",
-    "test:studio": "tsx scripts/test-build-studio.ts"
+    "test:studio": "tsx scripts/test-build-studio.ts",
+    "test:engine": "tsx scripts/test-build-engine.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",

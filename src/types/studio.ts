@@ -96,6 +96,7 @@ export interface StudioChange {
   relatedModule?: string
   versionId?: string
   createdAt?: string
+  filePath?: string
 }
 
 export interface StudioVersion {
@@ -115,6 +116,9 @@ export interface StudioVersion {
   prUrl?: string
   deploymentUrl?: string
   syncedToGitHub: boolean
+  fileSnapshotId?: string
+  changedFiles?: string[]
+  intent?: StudioIntent
 }
 
 /** @deprecated Use appState pages — kept for backward compat */
@@ -133,13 +137,30 @@ export interface StudioMessage {
   role: 'user' | 'exist'
   content: string
   proposal?: StudioProposal
+  outcome?: StudioChatOutcome
+  suggestions?: StudioChatSuggestion[]
   createdAt: string
+}
+
+export type StudioChatOutcome =
+  | 'applied'
+  | 'proposed'
+  | 'clarification'
+  | 'data_detected'
+  | 'unsupported'
+  | 'info'
+
+export interface StudioChatSuggestion {
+  id: string
+  label: string
+  command: string
 }
 
 export type StudioIntent =
   | 'generate_mvp'
   | 'generate_phase_two'
   | 'change_primary_button_color'
+  | 'change_accent_color'
   | 'improve_design'
   | 'add_auth'
   | 'add_dashboard'
@@ -163,6 +184,9 @@ export type StudioIntent =
   | 'fix_error'
   | 'blocking_launch'
   | 'prepare_launch'
+  | 'seed_waitlist_email'
+  | 'seed_test_user_email'
+  | 'set_admin_email'
   | 'unknown'
 
 export interface StudioProposal {
@@ -176,6 +200,9 @@ export interface StudioProposal {
   intent: StudioIntent
   language: 'es' | 'en'
   readOnly?: boolean
+  accentColor?: string
+  contactEmail?: string
+  enginePlanId?: string
 }
 
 export interface ExternalSetupItem {

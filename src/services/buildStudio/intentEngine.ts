@@ -7,6 +7,7 @@ import type {
   StudioProposal,
 } from '../../types/studio'
 import type { BuildContext } from './types'
+import type { NormalizedIntent } from './intentNormalizer'
 import { buildAppCopy, withCopy } from './appCopy'
 import {
   addPage,
@@ -60,6 +61,10 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     fix_error: 'Limpio errores del preview.',
     blocking_launch: 'Reviso qué falta para lanzar según el estado actual.',
     prepare_launch: 'Preparo checklist de lanzamiento y deploy.',
+    change_accent_color: 'Cambio el color del botón principal.',
+    seed_waitlist_email: 'Agrego el email a la waitlist del preview.',
+    seed_test_user_email: 'Registro el email como usuario de prueba.',
+    set_admin_email: 'Guardo el email como contacto de admin.',
   }
   const en: Partial<Record<StudioIntent, string>> = {
     generate_mvp: `Generate the MVP for ${ctx.buildName} from your idea and setup.`,
@@ -88,6 +93,10 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     fix_error: 'Clear preview errors.',
     blocking_launch: 'Review launch blockers from current app state.',
     prepare_launch: 'Prepare launch and deploy checklist.',
+    change_accent_color: 'Change the primary CTA color.',
+    seed_waitlist_email: 'Add the email to the waitlist preview.',
+    seed_test_user_email: 'Register the email as a test user.',
+    set_admin_email: 'Save the email as admin contact.',
   }
   return (lang === 'es' ? es[intent] : en[intent]) ?? (lang === 'es' ? 'Aplico cambios al preview.' : 'Apply changes to the preview.')
 }
@@ -97,6 +106,7 @@ export function proposeFromIntent(
   command: string,
   ctx: BuildContext,
   language: 'es' | 'en',
+  params?: NormalizedIntent['params'],
 ): StudioProposal | null {
   if (intent === 'unknown') return null
 
@@ -129,10 +139,20 @@ export function proposeFromIntent(
       requiresConfirmation = true
       break
     case 'change_primary_button_color':
-      proposedChanges.push(language === 'es' ? 'CTA principal en azul' : 'Primary CTA in blue')
-      changes.push(change(language === 'es' ? 'Color de acento → azul' : 'Accent color → blue', 'UI', 'applied', { relatedPage: 'home' }))
+    case 'change_accent_color': {
+      const color = params?.accentColor ?? EXIST_BLUE
+      proposedChanges.push(
+        language === 'es' ? `CTA principal en ${color}` : `Primary CTA in ${color}`,
+      )
+      changes.push(change(
+        language === 'es' ? `Color de acento → ${color}` : `Accent color → ${color}`,
+        'UI',
+        'applied',
+        { relatedPage: 'home' },
+      ))
       canAutoApply = true
       break
+    }
     case 'improve_design':
       proposedChanges.push(language === 'es' ? 'Estilo premium' : 'Premium style')
       changes.push(change(language === 'es' ? 'Mejorar diseño' : 'Improve design', 'UI'))
@@ -227,6 +247,21 @@ export function proposeFromIntent(
       changes.push(change(language === 'es' ? 'Checklist de lanzamiento' : 'Launch checklist', 'Launch'))
       requiresConfirmation = true
       break
+    case 'seed_waitlist_email':
+      proposedChanges.push(language === 'es' ? 'Waitlist + email' : 'Waitlist + email')
+      changes.push(change(language === 'es' ? 'Email en waitlist' : 'Email on waitlist', 'Data', 'applied', { relatedPage: 'waitlist' }))
+      canAutoApply = true
+      break
+    case 'seed_test_user_email':
+      proposedChanges.push(language === 'es' ? 'Usuario de prueba' : 'Test user')
+      changes.push(change(language === 'es' ? 'Usuario de prueba agregado' : 'Test user added', 'Data'))
+      canAutoApply = true
+      break
+    case 'set_admin_email':
+      proposedChanges.push(language === 'es' ? 'Email de admin guardado' : 'Admin email saved')
+      changes.push(change(language === 'es' ? 'Contacto admin configurado' : 'Admin contact configured', 'Admin'))
+      canAutoApply = true
+      break
     default:
       return null
   }
@@ -242,6 +277,8 @@ export function proposeFromIntent(
     intent,
     language,
     readOnly,
+    accentColor: params?.accentColor,
+    contactEmail: params?.email,
   }
 }
 
@@ -385,8 +422,14 @@ function generatePhase2(app: GeneratedApp): GeneratedApp {
   return pushDataModel(next, 'events')
 }
 
-export function applyIntent(intent: StudioIntent, app: GeneratedApp, ctx: BuildContext): GeneratedApp {
+export function applyIntent(
+  intent: StudioIntent,
+  app: GeneratedApp,
+  ctx: BuildContext,
+  params?: NormalizedIntent['params'],
+): GeneratedApp {
   let next = cloneApp(app)
+  const email = params?.email
 
   switch (intent) {
     case 'generate_mvp':
@@ -394,7 +437,8 @@ export function applyIntent(intent: StudioIntent, app: GeneratedApp, ctx: BuildC
     case 'generate_phase_two':
       return generatePhase2(next)
     case 'change_primary_button_color':
-      return { ...next, theme: { ...next.theme, accentColor: EXIST_BLUE } }
+    case 'change_accent_color':
+      return { ...next, theme: { ...next.theme, accentColor: params?.accentColor ?? EXIST_BLUE } }
     case 'improve_design':
       return { ...next, theme: { ...next.theme, style: 'premium' } }
     case 'add_auth':
@@ -476,6 +520,33 @@ export function applyIntent(intent: StudioIntent, app: GeneratedApp, ctx: BuildC
       return { ...next, errors: [] }
     case 'prepare_launch':
       return enableModule(next, 'deploy', {})
+    case 'seed_waitlist_email':
+      next = addPage(next, {
+        id: 'waitlist',
+        type: 'waitlist',
+        title: next.copy.locale === 'es' ? 'Lista de espera' : 'Waitlist',
+        sections: email ? [`${email}`] : ['Signup'],
+      })
+      next = pushDataModel(next, 'waitlist_signups')
+      if (email) {
+        next = { ...next, copy: { ...next.copy, stackNote: `Waitlist seed: ${email}` } }
+      }
+      return next
+    case 'seed_test_user_email':
+      next = pushDataModel(next, 'users')
+      if (email) {
+        next = { ...next, copy: { ...next.copy, stackNote: `Test user: ${email}` } }
+      }
+      return next
+    case 'set_admin_email':
+      next = enableModule(next, 'admin', {})
+      if (!hasPage(next, 'admin')) {
+        next = addPage(next, { id: 'admin', type: 'admin', title: 'Admin', sections: ['Users', 'Settings'] })
+      }
+      if (email) {
+        next = { ...next, copy: { ...next.copy, stackNote: `Admin email: ${email}` } }
+      }
+      return next
     case 'blocking_launch':
       return next
     default:

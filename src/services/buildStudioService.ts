@@ -14,8 +14,9 @@ import type {
 } from '../types/studio'
 import { defaultCopyForTemplate, buildAppCopy } from './buildStudio/appCopy'
 import { applyIntent, applyWizardModules, proposeFromIntent } from './buildStudio/intentEngine'
-import { normalizeStudioIntent } from './buildStudio/intentNormalizer'
+import { normalizeStudioIntent, type NormalizedIntent } from './buildStudio/intentNormalizer'
 import { buildContextFromBuild, mapProductType, type BuildContext } from './buildStudio/types'
+import { initBuildEngine, updateStudioFromProject, restoreProjectVersion } from './buildEngine/buildEngine'
 
 export type { BuildContext } from './buildStudio/types'
 export { buildContextFromBuild } from './buildStudio/types'
@@ -162,17 +163,24 @@ export function proposeChanges(
   command: string,
   ctx: BuildContext,
   _app: GeneratedApp,
+  normalized?: NormalizedIntent,
 ): StudioProposal | null {
-  const { intent, language } = normalizeStudioIntent(command)
-  if (intent === 'unknown') return null
-  return proposeFromIntent(intent, command, ctx, language)
+  const n = normalized ?? normalizeStudioIntent(command)
+  if (n.intent === 'unknown') return null
+  return proposeFromIntent(n.intent, command, ctx, n.language, n.params)
 }
+
+export { classifyMessage } from './buildStudio/messageClassifier'
+export { buildAgentResponse, ignoreAckResponse } from './buildStudio/chatResponses'
 
 export { unsupportedIntentMessage, noMutationMessage } from './buildStudio/intentNormalizer'
 export { appStateEquals } from './buildStudio/appStateUtils'
 
 export function applyChanges(proposal: StudioProposal, app: GeneratedApp, ctx: BuildContext): GeneratedApp {
-  return applyIntent(proposal.intent, app, ctx)
+  return applyIntent(proposal.intent, app, ctx, {
+    accentColor: proposal.accentColor,
+    email: proposal.contactEmail,
+  })
 }
 
 export function generateChangesSummary(before: GeneratedApp, after: GeneratedApp): StudioChange[] {
@@ -278,21 +286,28 @@ export function createVersion(
   }
 }
 
-export function restoreVersion(state: StudioState, versionId: string): StudioState {
+export function restoreVersion(state: StudioState, versionId: string, buildId?: string, ctx?: BuildContext): StudioState {
   const version = state.versions.find((v) => v.id === versionId)
   if (!version) return state
-  const externalSetup = mergeExternalSetup(state.externalSetup, generateExternalRequirements(version.appState))
-  const envVars = mergeEnvVars(state.envVars, generateEnvVars(version.appState))
-  const launchReadiness = calculateLaunchReadiness(version.appState, envVars, externalSetup)
+
+  let appState = version.appState
+  if (buildId && ctx && version.fileSnapshotId) {
+    const restored = restoreProjectVersion(buildId, versionId, ctx)
+    if (restored) appState = restored
+  }
+
+  const externalSetup = mergeExternalSetup(state.externalSetup, generateExternalRequirements(appState))
+  const envVars = mergeEnvVars(state.envVars, generateEnvVars(appState))
+  const launchReadiness = calculateLaunchReadiness(appState, envVars, externalSetup)
   return {
     ...state,
     activeVersionId: versionId,
-    appState: version.appState,
+    appState,
     lastChanges: version.changes,
     externalSetup,
     envVars,
     launchReadiness,
-    previewRoute: version.appState.pages[0]?.id ?? 'home',
+    previewRoute: appState.pages[0]?.id ?? 'home',
     status: 'ready',
   }
 }
@@ -575,6 +590,23 @@ export function getLaunchBlockers(items: LaunchReadinessItem[]): string[] {
   return items.filter((i) => !i.done && i.blocker).map((i) => i.blocker!)
 }
 
+function syncStudioWithFiles(build: Build, state: StudioState): StudioState {
+  initBuildEngine(build)
+  const ctx = buildContextFromBuild(build)
+  const fromFiles = updateStudioFromProject(build.id, ctx)
+  if (fromFiles.appState.pages.length === 0) return state
+  const envVars = state.envVars.length ? state.envVars : generateEnvVars(fromFiles.appState)
+  const externalSetup = state.externalSetup.length ? state.externalSetup : generateExternalRequirements(fromFiles.appState)
+  return {
+    ...state,
+    appState: fromFiles.appState,
+    previewRoute: state.previewRoute || fromFiles.previewRoute,
+    envVars,
+    externalSetup,
+    launchReadiness: calculateLaunchReadiness(fromFiles.appState, envVars, externalSetup),
+  }
+}
+
 export function migrateStudioState(
   partial: Partial<StudioState> | undefined,
   build: Build,
@@ -602,7 +634,7 @@ export function migrateStudioState(
   if (partial?.appState && partial.versions?.length) {
     const ctx = buildContextFromBuild(build)
     const appState = ensureAppCopy(partial.appState, ctx, template)
-    return {
+    const migrated = {
       template,
       appState,
       versions: partial.versions.map((v, i) => ({
@@ -631,6 +663,7 @@ export function migrateStudioState(
       drawerTab: partial.drawerTab ?? 'changes',
       lastChanges: partial.lastChanges ?? [],
     }
+    return syncStudioWithFiles(build, migrated)
   }
 
   const ctx = buildContextFromBuild(build)
@@ -638,7 +671,7 @@ export function migrateStudioState(
   appState = { ...appState, copy: buildAppCopy(ctx, template) }
   appState = applyWizardModules(appState, ctx)
   const version = createVersion('Initialize studio', appState, [change('Initialized app', 'UI')], buildName, 1)
-  return {
+  return syncStudioWithFiles(build, {
     template,
     appState,
     versions: [version],
@@ -658,7 +691,7 @@ export function migrateStudioState(
     deviceMode: 'desktop',
     drawerTab: 'changes',
     lastChanges: [],
-  }
+  })
 }
 
 function ensureAppCopy(app: GeneratedApp, ctx: BuildContext, template: StudioTemplate): GeneratedApp {
