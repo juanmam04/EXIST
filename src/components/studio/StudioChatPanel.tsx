@@ -1,8 +1,10 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useMemo } from 'react'
 import type { StudioMessage, StudioProposal } from '../../types/studio'
-import { QUICK_COMMAND_GROUPS } from '../../types/studio'
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
+
+type QuickCommandItem = { label: string; command: string }
+type QuickCommandGroups = Record<string, QuickCommandItem[]>
 
 const AREA_LABELS = {
   UI: 'UI',
@@ -115,6 +117,10 @@ export function StudioChatPanel({
 }: StudioChatPanelProps) {
   const { t } = useTranslation()
   const bottomRef = useRef<HTMLDivElement>(null)
+  const quickCommandGroups = useMemo(
+    () => t('studio.quickCommandGroups', { returnObjects: true }) as QuickCommandGroups,
+    [t],
+  )
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -167,15 +173,15 @@ export function StudioChatPanel({
       <div className="border-t border-exist-border px-4 py-3 space-y-3">
         <div className="max-h-24 overflow-y-auto">
           <div className="flex flex-wrap gap-1.5">
-            {Object.entries(QUICK_COMMAND_GROUPS).map(([group, cmds]) =>
-              cmds.slice(0, group === 'core' ? 5 : 3).map((cmd) => (
+            {Object.entries(quickCommandGroups).map(([group, cmds]) =>
+              cmds.slice(0, group === 'core' ? 5 : 3).map((item) => (
                 <button
-                  key={cmd}
+                  key={`${group}-${item.command}`}
                   type="button"
-                  onClick={() => onQuickCommand(cmd)}
+                  onClick={() => onQuickCommand(item.command)}
                   className="rounded-full border border-exist-border px-2.5 py-0.5 text-[10px] text-zinc-400 hover:border-zinc-500 hover:text-white"
                 >
-                  {cmd}
+                  {item.label}
                 </button>
               )),
             )}

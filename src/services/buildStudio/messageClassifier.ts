@@ -11,6 +11,7 @@ export type MessageCategory =
   | 'email_or_contact'
   | 'url'
   | 'plain_text_note'
+  | 'greeting'
   | 'unclear_request'
   | 'unsupported'
   | 'image_reference'
@@ -110,9 +111,23 @@ function isImageReference(c: string): boolean {
   )
 }
 
+function isGreeting(c: string): boolean {
+  if (/\b(haceme|hacé|creame|creá|genera|generá|agrega|agregá|cambia|cambiá|construi|armame|build|make|create|add)\b/.test(c)) {
+    return false
+  }
+  const trimmed = c.replace(/[!?.¡¿]+/g, '').trim()
+  if (!trimmed) return false
+  const words = trimmed.split(/\s+/).filter(Boolean)
+  if (words.length > 3) return false
+  return /^(hola|hey|hi|hello|buenas|saludos|buen\s*d[ií]a|buenos\s*d[ií]as|buenas\s*tardes|buenas\s*noches|qu[eé]\s*tal|hola\s+qu[eé]\s*tal|howdy)$/.test(
+    trimmed.replace(/\s+/g, ' '),
+  )
+}
+
 function isPlainNote(c: string): boolean {
+  if (isGreeting(c)) return false
   const words = c.split(/\s+/).filter(Boolean)
-  return words.length <= 2 && !/\b(add|agrega|genera|hace|cambia|build|make)\b/.test(c)
+  return words.length <= 2 && !/\b(add|agrega|genera|hace|cambia|build|make|haceme|creame|construi|armame)\b/.test(c)
 }
 
 function intentToCategory(intent: StudioIntent): MessageCategory {
@@ -174,6 +189,10 @@ export function classifyMessage(raw: string, recentMessages: StudioMessage[] = [
 
   if (isImageReference(c)) {
     return { category: 'image_reference', language, raw, cleaned, isRepeatClarification }
+  }
+
+  if (isGreeting(c)) {
+    return { category: 'greeting', language, raw, cleaned, isRepeatClarification }
   }
 
   if (isUnclearRequest(c)) {

@@ -240,6 +240,48 @@ export const en = {
       blocker: 'Blocker: {{text}}',
       nextGenerateMvp: 'Next: Generate MVP',
     },
+    quickCommandGroups: {
+      core: [
+        { label: 'Generate MVP', command: 'generate mvp' },
+        { label: 'Phase 2', command: 'generate phase 2' },
+        { label: 'Improve design', command: 'improve design' },
+        { label: 'Fix current error', command: 'fix current error' },
+        { label: "What's blocking launch?", command: "what's blocking launch" },
+      ],
+      product: [
+        { label: 'Add landing page', command: 'generate mvp' },
+        { label: 'Add auth', command: 'add login' },
+        { label: 'Add dashboard', command: 'add dashboard' },
+        { label: 'Add admin panel', command: 'add admin panel' },
+        { label: 'Add pricing page', command: 'add pricing page' },
+      ],
+      marketplace: [
+        { label: 'Add listings', command: 'add listings' },
+        { label: 'Add provider profiles', command: 'add provider profiles' },
+        { label: 'Add search', command: 'add search' },
+        { label: 'Add reviews', command: 'add reviews' },
+        { label: 'Add booking/contact', command: 'add booking' },
+      ],
+      ecommerce: [
+        { label: 'Add product catalog', command: 'add product catalog' },
+        { label: 'Add cart', command: 'add cart' },
+        { label: 'Add checkout', command: 'add checkout' },
+        { label: 'Add orders', command: 'add orders' },
+        { label: 'Add inventory', command: 'add inventory' },
+      ],
+      infrastructure: [
+        { label: 'Add database', command: 'add database' },
+        { label: 'Add environment variables', command: 'add environment variables' },
+        { label: 'Add payments', command: 'add payments' },
+        { label: 'Connect GitHub', command: 'connect github' },
+        { label: 'Prepare deploy', command: 'prepare deploy' },
+      ],
+      launch: [
+        { label: 'Prepare launch', command: 'prepare launch' },
+        { label: 'Generate public update', command: 'generate public update' },
+        { label: 'Generate feedback questions', command: 'generate feedback questions' },
+      ],
+    },
   },
   landing: {
     whereBuildsBegin: 'Where builds begin',

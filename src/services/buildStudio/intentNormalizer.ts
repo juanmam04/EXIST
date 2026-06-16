@@ -59,8 +59,12 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
     patterns: [
       /\b(generate|create|make|build)\s+(the\s+)?(mvp|app)\b/,
       /\b(make|build)\s+the\s+app\b/,
-      /\b(haceme|hacé|hacer|creame|creá|crear|genera|generá|generar)\s+(la\s+)?(app|aplicaci[oó]n|mvp)\b/,
+      /\b(haceme|hacé|hacer|creame|creá|crear|genera|generá|generar|armame|armá|armar|constru[ií]|desarroll)\w*\s+(la\s+)?(app|aplicaci[oó]n|mvp|producto|proyecto)\b/,
+      /\b(haceme|hacé|creame|creá|armame|armá)\b.*\b(todo|producto|proyecto|completo|entero)\b/,
+      /\b(todo|producto\s+completo)\b.*\b(haceme|hacé|crear|construir|armar)\b/,
       /\b(hacer|generar)\s+(el\s+)?mvp\b/,
+      /\b(make|build)\s+(me\s+)?(the\s+)?(whole|entire|full)\s+(product|app|thing)\b/,
+      /\b(build|make)\s+everything\b/,
       /\bhola\b.*\b(haceme|hacer|crear)\b/,
     ],
   },

@@ -5,6 +5,7 @@ import type { Build } from '../src/types/build'
 import type { StudioState } from '../src/types/studio'
 import { appStateEquals } from '../src/services/buildStudio/appStateUtils'
 import { normalizeStudioIntent, unsupportedIntentMessage } from '../src/services/buildStudio/intentNormalizer'
+import { classifyMessage } from '../src/services/buildStudio/messageClassifier'
 import { formatLaunchBlockersMessage } from '../src/services/buildStudio/launchBlockers'
 import { mapProductType } from '../src/services/buildStudio/types'
 import {
@@ -179,10 +180,21 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
   }
 }
 
+function testGreetingAndBroadCommands(): void {
+  console.log('\n── Greeting & broad MVP phrases ──')
+  assert(classifyMessage('HOLA').category === 'greeting', 'HOLA → greeting')
+  assert(classifyMessage('hola').category === 'greeting', 'hola → greeting')
+  assert(classifyMessage('buenas').category === 'greeting', 'buenas → greeting')
+  assert(normalizeStudioIntent('HACEME TODO EL PRODUCTO').intent === 'generate_mvp', 'HACEME TODO EL PRODUCTO → generate_mvp')
+  assert(normalizeStudioIntent('haceme todo el producto').intent === 'generate_mvp', 'haceme todo el producto → generate_mvp')
+}
+
 function testIntentNormalizer(): void {
   console.log('\n── Intent normalizer (ES/EN) ──')
   const cases: [string, string][] = [
     ['hola, haceme la app', 'generate_mvp'],
+    ['haceme todo el producto', 'generate_mvp'],
+    ['HACEME TODO EL PRODUCTO', 'generate_mvp'],
     ['creame la app', 'generate_mvp'],
     ['generate mvp', 'generate_mvp'],
     ['cambiá el botón principal a azul', 'change_primary_button_color'],
@@ -424,6 +436,7 @@ function testLanguageResponses(): void {
 // ── Run ──
 installLocalStorage()
 console.log('Build Studio v0 — acceptance tests\n')
+testGreetingAndBroadCommands()
 testIntentNormalizer()
 testProductTypeMapping()
 testWizardModulesOnInit()

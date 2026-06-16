@@ -141,6 +141,18 @@ export function unsupportedResponse(msg: ClassifiedMessage): ChatAgentResponse {
   }
 }
 
+export function greetingResponse(msg: ClassifiedMessage): ChatAgentResponse {
+  return {
+    outcome: 'info',
+    content: esEn(
+      msg.language,
+      'Hola. Estoy en Build Studio — decime qué querés construir o cambiar en tu producto.',
+      "Hi. I'm in Build Studio — tell me what to build or change in your product.",
+    ),
+    suggestions: buildCommandSuggestions(msg.language),
+  }
+}
+
 export function plainNoteResponse(msg: ClassifiedMessage): ChatAgentResponse {
   return {
     outcome: 'clarification',
@@ -191,6 +203,8 @@ export function buildAgentResponse(msg: ClassifiedMessage): ChatAgentResponse | 
       return emailContactResponse(msg)
     case 'url':
       return urlDetectedResponse(msg)
+    case 'greeting':
+      return greetingResponse(msg)
     case 'unclear_request':
       return unclearRequestResponse(msg)
     case 'unsupported':
