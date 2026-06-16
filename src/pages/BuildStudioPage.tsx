@@ -34,6 +34,8 @@ function BuildStudioContent({ build }: { build: Build }) {
     markExternalDone,
     createGitHubPr,
     connectRepoMock,
+    saveManualVersion,
+    feedback,
   } = useBuildStudio(build)
 
   const [input, setInput] = useState('')
@@ -48,16 +50,16 @@ function BuildStudioContent({ build }: { build: Build }) {
     if (!cmd) return
     setInput('')
     const proposal = await sendCommand(cmd)
-    if (proposal?.canAutoApply && !proposal.requiresConfirmation) {
+    if (proposal && proposal.canAutoApply && !proposal.requiresConfirmation && !proposal.readOnly) {
       await applyProposal(proposal)
     }
   }
 
   const handleQuickCommand = async (cmd: string) => {
     const proposal = await sendCommand(cmd)
-    if (proposal?.canAutoApply && !proposal.requiresConfirmation) {
+    if (proposal && proposal.canAutoApply && !proposal.requiresConfirmation && !proposal.readOnly) {
       await applyProposal(proposal)
-    } else {
+    } else if (proposal && !proposal.readOnly) {
       setInput(cmd)
     }
   }
@@ -81,11 +83,14 @@ function BuildStudioContent({ build }: { build: Build }) {
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {feedback && (
+            <span className="text-xs text-amber-300">{feedback}</span>
+          )}
           <LanguageSelector compact />
           <Link to={`/app/builds/${build.id}`}>
             <Button variant="ghost" size="sm">{t('studio.backToWorkspace')}</Button>
           </Link>
-          <Button variant="secondary" size="sm" disabled={!activeVersion}>
+          <Button variant="secondary" size="sm" onClick={() => saveManualVersion()}>
             {t('studio.saveVersion')}
           </Button>
           <Button variant="secondary" size="sm" onClick={() => setPublishMock(true)}>

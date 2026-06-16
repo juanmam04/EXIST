@@ -9,7 +9,10 @@ import type {
   StudioState,
 } from '../types/studio'
 import {
+  appStateEquals,
   applyChanges,
+  augmentChangesWithSetup,
+  buildContextFromBuild,
   calculateLaunchReadiness,
   createVersion,
   generateChangesSummary,
@@ -18,9 +21,13 @@ import {
   getLaunchBlockers,
   getLaunchScore,
   migrateStudioState,
+  noMutationMessage,
   proposeChanges,
   restoreVersion,
+  unsupportedIntentMessage,
 } from '../services/buildStudioService'
+import { formatLaunchBlockersMessage } from '../services/buildStudio/launchBlockers'
+import { normalizeStudioIntent } from '../services/buildStudio/intentNormalizer'
 import {
   branchNameFromCommand,
   commitMessageFromCommand,
@@ -33,13 +40,41 @@ function uid(): string {
   return crypto.randomUUID()
 }
 
-function norm(s: string): string {
-  return s.trim().toLowerCase()
+function mergeEnvVars(
+  previous: ReturnType<typeof generateEnvVars>,
+  next: ReturnType<typeof generateEnvVars>,
+) {
+  const byId = new Map(previous.map((v) => [v.id, v]))
+  return next.map((v) => {
+    const old = byId.get(v.id)
+    if (!old?.value) return v
+    return { ...v, value: old.value, status: old.status }
+  })
+}
+
+function mergeExternalSetup(
+  previous: ReturnType<typeof generateExternalRequirements>,
+  next: ReturnType<typeof generateExternalRequirements>,
+) {
+  const byId = new Map(previous.map((e) => [e.id, e]))
+  return next.map((e) => {
+    const old = byId.get(e.id)
+    return old?.status === 'done' ? { ...e, status: 'done' as const } : e
+  })
+}
+
+function stampChanges(
+  changes: ReturnType<typeof generateChangesSummary>,
+  versionId: string,
+): ReturnType<typeof generateChangesSummary> {
+  const at = new Date().toISOString()
+  return changes.map((c) => ({ ...c, versionId, createdAt: at }))
 }
 
 export function useBuildStudio(build: Build) {
   const { updateBuild } = useBuilds()
   const [thinking, setThinking] = useState(false)
+  const [feedback, setFeedback] = useState<string | null>(null)
 
   const studio = useMemo(
     () => migrateStudioState(build.workspace.studio, build),
@@ -60,11 +95,12 @@ export function useBuildStudio(build: Build) {
   const activeVersion = studio.versions.find((v) => v.id === studio.activeVersionId) ?? studio.versions[0]
   const launchScore = getLaunchScore(studio.launchReadiness)
   const launchBlockers = getLaunchBlockers(studio.launchReadiness)
+  const ctx = useMemo(() => buildContextFromBuild(build), [build])
 
   const sendCommand = useCallback(
     async (command: string) => {
       const trimmed = command.trim()
-      if (!trimmed || thinking) return
+      if (!trimmed || thinking) return null
 
       const userMsg: StudioMessage = {
         id: uid(),
@@ -74,12 +110,70 @@ export function useBuildStudio(build: Build) {
       }
 
       setThinking(true)
+      setFeedback(null)
       persist({ ...studio, status: 'thinking', messages: [...studio.messages, userMsg] })
 
       await new Promise((r) => setTimeout(r, 350))
 
-      const ctx = { buildName: build.name, originalIdea: build.originalIdea, productType: build.buildConfig?.productType }
+      const { intent, language } = normalizeStudioIntent(trimmed)
       const proposal = proposeChanges(trimmed, ctx, studio.appState)
+
+      if (!proposal) {
+        const existMsg: StudioMessage = {
+          id: uid(),
+          role: 'exist',
+          content: unsupportedIntentMessage(language),
+          createdAt: new Date().toISOString(),
+        }
+        const activity: StudioActivity = {
+          id: uid(),
+          timestamp: new Date().toISOString(),
+          userPrompt: trimmed,
+          proposedChanges: [],
+          appliedChanges: [],
+          externalRequirementsAdded: [],
+          status: 'cancelled',
+        }
+        persist({
+          ...studio,
+          status: 'ready',
+          messages: [...studio.messages, userMsg, existMsg],
+          pendingProposal: undefined,
+          activityLog: [activity, ...studio.activityLog].slice(0, 50),
+        })
+        setThinking(false)
+        return null
+      }
+
+      if (proposal.readOnly && intent === 'blocking_launch') {
+        const blockersMsg = formatLaunchBlockersMessage(studio, language)
+        const existMsg: StudioMessage = {
+          id: uid(),
+          role: 'exist',
+          content: blockersMsg,
+          proposal,
+          createdAt: new Date().toISOString(),
+        }
+        const activity: StudioActivity = {
+          id: uid(),
+          timestamp: new Date().toISOString(),
+          userPrompt: trimmed,
+          proposedChanges: proposal.proposedChanges,
+          appliedChanges: [],
+          externalRequirementsAdded: [],
+          status: 'proposed',
+        }
+        persist({
+          ...studio,
+          status: 'ready',
+          messages: [...studio.messages, userMsg, existMsg],
+          pendingProposal: undefined,
+          drawerTab: 'launch',
+          activityLog: [activity, ...studio.activityLog].slice(0, 50),
+        })
+        setThinking(false)
+        return proposal
+      }
 
       const existMsg: StudioMessage = {
         id: uid(),
@@ -109,31 +203,48 @@ export function useBuildStudio(build: Build) {
 
       persist(next)
       setThinking(false)
-
-      if (proposal.canAutoApply && !proposal.requiresConfirmation) {
-        return proposal
-      }
       return proposal
     },
-    [build.name, build.originalIdea, build.buildConfig?.productType, persist, studio, thinking],
+    [ctx, persist, studio, thinking],
   )
 
   const applyProposal = useCallback(
     async (proposal?: StudioProposal) => {
       const p = proposal ?? studio.pendingProposal
-      if (!p) return
+      if (!p || p.readOnly) return
 
       persist({ ...studio, status: 'applying' })
       await new Promise((r) => setTimeout(r, 300))
 
       const before = studio.appState
-      const after = applyChanges(p, before, build.name)
-      const changes = p.changes.length ? p.changes : generateChangesSummary(before, after)
-      const versionNumber = (studio.versions[0]?.number ?? 0) + 1
-      const version = createVersion(p.command, after, changes, build.name, versionNumber)
+      const after = applyChanges(p, before, ctx)
 
-      const externalSetup = generateExternalRequirements(after)
-      const envVars = generateEnvVars(after)
+      if (appStateEquals(before, after)) {
+        const existMsg: StudioMessage = {
+          id: uid(),
+          role: 'exist',
+          content: noMutationMessage(p.language),
+          createdAt: new Date().toISOString(),
+        }
+        persist({
+          ...studio,
+          status: 'ready',
+          messages: [...studio.messages, existMsg],
+          pendingProposal: undefined,
+        })
+        return
+      }
+
+      const versionNumber = (studio.versions[0]?.number ?? 0) + 1
+      const versionId = crypto.randomUUID()
+      let changes = augmentChangesWithSetup(before, after, generateChangesSummary(before, after))
+      changes = stampChanges(changes, versionId)
+
+      const version = createVersion(p.command, after, changes, build.name, versionNumber)
+      const versionWithId = { ...version, id: versionId, changes }
+
+      const externalSetup = mergeExternalSetup(studio.externalSetup, generateExternalRequirements(after))
+      const envVars = mergeEnvVars(studio.envVars, generateEnvVars(after))
       const launchReadiness = calculateLaunchReadiness(after, envVars, externalSetup)
 
       const activity: StudioActivity = {
@@ -142,7 +253,7 @@ export function useBuildStudio(build: Build) {
         userPrompt: p.command,
         proposedChanges: p.proposedChanges,
         appliedChanges: changes.map((c) => c.label),
-        versionId: version.id,
+        versionId,
         externalRequirementsAdded: externalSetup.map((e) => e.name),
         status: 'applied',
       }
@@ -150,16 +261,19 @@ export function useBuildStudio(build: Build) {
       const gitSync = {
         ...studio.gitSync,
         status: 'unsaved_changes' as const,
-        unsyncedVersionIds: [...studio.gitSync.unsyncedVersionIds, version.id],
+        unsyncedVersionIds: [...studio.gitSync.unsyncedVersionIds, versionId],
       }
 
-      const drawerTab = norm(p.command).includes('blocking launch') ? 'launch' as const : 'changes' as const
+      const drawerTab: StudioDrawerTab =
+        p.intent === 'add_auth' || p.intent === 'add_mercado_pago' || p.intent === 'add_stripe' || p.intent === 'add_payments'
+          ? 'environment'
+          : 'changes'
 
       persist({
         ...studio,
         appState: after,
-        versions: [version, ...studio.versions].slice(0, 30),
-        activeVersionId: version.id,
+        versions: [versionWithId, ...studio.versions].slice(0, 30),
+        activeVersionId: versionId,
         pendingProposal: undefined,
         status: 'ready',
         lastChanges: changes,
@@ -169,10 +283,78 @@ export function useBuildStudio(build: Build) {
         activityLog: [activity, ...studio.activityLog].slice(0, 50),
         gitSync,
         drawerTab,
+        previewRoute: after.pages[0]?.id ?? studio.previewRoute,
       })
     },
-    [build, persist, studio],
+    [build.name, ctx, persist, studio],
   )
+
+  const saveManualVersion = useCallback(() => {
+    const baseline = activeVersion?.appState ?? studio.appState
+    if (appStateEquals(baseline, studio.appState)) {
+      const lang = studio.appState.copy?.locale ?? 'en'
+      setFeedback(lang === 'es' ? 'No hay cambios nuevos para guardar.' : 'No new changes to save.')
+      return false
+    }
+
+    const versionNumber = (studio.versions[0]?.number ?? 0) + 1
+    const versionId = crypto.randomUUID()
+    const command = studio.appState.copy?.locale === 'es' ? 'Guardado manual' : 'Manual save'
+    let changes = augmentChangesWithSetup(baseline, studio.appState, generateChangesSummary(baseline, studio.appState))
+    if (!changes.length) {
+      changes = [{
+        id: uid(),
+        label: command,
+        area: 'UI',
+        status: 'applied',
+        versionId,
+        createdAt: new Date().toISOString(),
+      }]
+    } else {
+      changes = stampChanges(changes, versionId)
+    }
+
+    const version = {
+      ...createVersion(command, studio.appState, changes, build.name, versionNumber),
+      id: versionId,
+      title: command,
+      changes,
+    }
+
+    const externalSetup = mergeExternalSetup(studio.externalSetup, generateExternalRequirements(studio.appState))
+    const envVars = mergeEnvVars(studio.envVars, generateEnvVars(studio.appState))
+    const launchReadiness = calculateLaunchReadiness(studio.appState, envVars, externalSetup)
+
+    const activity: StudioActivity = {
+      id: uid(),
+      timestamp: new Date().toISOString(),
+      userPrompt: command,
+      proposedChanges: [],
+      appliedChanges: changes.map((c) => c.label),
+      versionId,
+      externalRequirementsAdded: [],
+      status: 'applied',
+    }
+
+    persist({
+      ...studio,
+      versions: [version, ...studio.versions].slice(0, 30),
+      activeVersionId: versionId,
+      lastChanges: changes,
+      externalSetup,
+      envVars,
+      launchReadiness,
+      gitSync: {
+        ...studio.gitSync,
+        status: 'unsaved_changes',
+        unsyncedVersionIds: [...studio.gitSync.unsyncedVersionIds, versionId],
+      },
+      activityLog: [activity, ...studio.activityLog].slice(0, 50),
+      drawerTab: 'versions',
+    })
+    setFeedback(null)
+    return true
+  }, [activeVersion?.appState, build.name, persist, studio])
 
   const cancelProposal = useCallback(() => {
     const activity: StudioActivity = {
@@ -195,19 +377,22 @@ export function useBuildStudio(build: Build) {
   const restoreVersionById = useCallback(
     (versionId: string) => {
       const restored = restoreVersion(studio, versionId)
+      const vNum = restored.versions.find((v) => v.id === versionId)?.number
       const activity: StudioActivity = {
         id: uid(),
         timestamp: new Date().toISOString(),
-        userPrompt: `Restore version`,
+        userPrompt: 'Restore version',
         proposedChanges: [],
-        appliedChanges: [`Restored v${restored.versions.find((v) => v.id === versionId)?.number}`],
+        appliedChanges: [`Restored v${vNum}`],
         versionId,
         externalRequirementsAdded: [],
         status: 'restored',
       }
       persist({
         ...restored,
+        lastChanges: restored.versions.find((v) => v.id === versionId)?.changes ?? [],
         activityLog: [activity, ...studio.activityLog].slice(0, 50),
+        drawerTab: 'changes',
       })
     },
     [persist, studio],
@@ -291,7 +476,7 @@ export function useBuildStudio(build: Build) {
         timestamp: new Date().toISOString(),
         userPrompt: version.command,
         proposedChanges: [],
-        appliedChanges: [`PR created: ${pr.url}`],
+        appliedChanges: [`PR created (mock): ${pr.url}`],
         versionId: version.id,
         externalRequirementsAdded: [],
         status: 'git_synced',
@@ -330,9 +515,11 @@ export function useBuildStudio(build: Build) {
     thinking,
     launchScore,
     launchBlockers,
+    feedback,
     sendCommand,
     applyProposal,
     cancelProposal,
+    saveManualVersion,
     restoreVersionById,
     setDrawerTab,
     setPreviewRoute,

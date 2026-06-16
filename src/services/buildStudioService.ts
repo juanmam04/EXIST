@@ -7,44 +7,23 @@ import type {
   LaunchReadinessItem,
   StudioChange,
   StudioEnvVar,
-  StudioPage,
   StudioProposal,
   StudioState,
   StudioTemplate,
   StudioVersion,
 } from '../types/studio'
+import { defaultCopyForTemplate, buildAppCopy } from './buildStudio/appCopy'
+import { applyIntent, applyWizardModules, proposeFromIntent } from './buildStudio/intentEngine'
+import { normalizeStudioIntent } from './buildStudio/intentNormalizer'
+import { buildContextFromBuild, mapProductType, type BuildContext } from './buildStudio/types'
+
+export type { BuildContext } from './buildStudio/types'
+export { buildContextFromBuild } from './buildStudio/types'
 
 const EXIST_BLUE = '#0A84FF'
 
 function uid(): string {
   return crypto.randomUUID()
-}
-
-function norm(cmd: string): string {
-  return cmd.trim().toLowerCase()
-}
-
-function hasPage(app: GeneratedApp, id: string): boolean {
-  return app.pages.some((p) => p.id === id)
-}
-
-function addPage(app: GeneratedApp, page: StudioPage): GeneratedApp {
-  if (hasPage(app, page.id)) return app
-  return { ...app, pages: [...app.pages, page] }
-}
-
-function enableModule<K extends keyof GeneratedApp['modules']>(
-  app: GeneratedApp,
-  key: K,
-  patch: Partial<GeneratedApp['modules'][K]>,
-): GeneratedApp {
-  return {
-    ...app,
-    modules: {
-      ...app.modules,
-      [key]: { ...app.modules[key], enabled: true, ...patch },
-    },
-  }
 }
 
 function change(
@@ -56,10 +35,11 @@ function change(
   return { id: uid(), label, area, status, ...extra }
 }
 
-export function createDefaultApp(template: StudioTemplate, _buildName: string): GeneratedApp {
+export function createDefaultApp(template: StudioTemplate, buildName: string): GeneratedApp {
   return {
     productType: template,
     theme: { style: 'default', mode: 'dark', accentColor: EXIST_BLUE },
+    copy: defaultCopyForTemplate(template, buildName),
     pages: [
       {
         id: 'home',
@@ -171,351 +151,28 @@ export function appToBlocks(app: GeneratedApp, buildName: string): import('../ty
   return blocks
 }
 
-export interface BuildContext {
-  buildName: string
-  originalIdea: string
-  productType?: string
-}
-
+/** @deprecated Use buildContextFromBuild */
 export function interpretBuildCommand(command: string, ctx: BuildContext): string {
-  const c = norm(command)
-  if (c.includes('mvp')) return `Generate initial MVP for ${ctx.buildName}`
-  if (c.includes('phase 2')) return 'Add Phase 2 features beyond MVP'
-  if (c.includes('blocking launch')) return 'Diagnose launch blockers'
-  if (c.includes('blue') || c.includes('button')) return 'Update primary CTA styling'
-  if (c.includes('premium') || c.includes('design')) return 'Improve visual design quality'
-  if (c.includes('auth') || c.includes('login')) return 'Add authentication flow'
-  if (c.includes('payment') || c.includes('stripe') || c.includes('mercado')) return 'Add payments infrastructure'
-  if (c.includes('review')) return 'Add reviews module'
-  if (c.includes('catalog') || c.includes('product')) return 'Add product catalog'
-  if (c.includes('cart') || c.includes('checkout')) return 'Add shopping cart and checkout'
-  return command
+  const { intent, language } = normalizeStudioIntent(command)
+  const proposal = proposeFromIntent(intent, command, ctx, language)
+  return proposal?.understanding ?? command
 }
 
 export function proposeChanges(
   command: string,
   ctx: BuildContext,
   _app: GeneratedApp,
-): StudioProposal {
-  const c = norm(command)
-  const proposedChanges: string[] = []
-  const impact: StudioProposal['impact'] = {}
-  const changes: StudioChange[] = []
-  let requiresConfirmation = false
-  let canAutoApply = false
-
-  const addImpact = (area: ChangeArea, item: string) => {
-    impact[area] = [...(impact[area] ?? []), item]
-  }
-
-  if (c.includes('mvp') || c === 'generate mvp' || c.includes('create mvp')) {
-    proposedChanges.push('Create core pages for product type', 'Enable essential modules', 'Set up data model')
-    addImpact('UI', 'Landing, login, dashboard pages')
-    addImpact('Data', 'Users, settings tables')
-    changes.push(change('Generate MVP pages', 'UI'), change('Initialize data model', 'Data'))
-    requiresConfirmation = true
-  } else if (c.includes('phase 2')) {
-    proposedChanges.push('Add advanced modules', 'Expand admin capabilities', 'Add analytics hooks')
-    addImpact('UI', 'Settings, billing pages')
-    addImpact('Admin', 'Advanced controls')
-    changes.push(change('Add Phase 2 modules', 'UI'), change('Extend admin panel', 'Admin'))
-    requiresConfirmation = true
-  } else if (c.includes('blue') || (c.includes('button') && c.includes('blue')) || c.includes('cta')) {
-    proposedChanges.push('Update primary CTA to EXIST blue accent')
-    addImpact('UI', 'Hero CTA button')
-    changes.push(change('Set accent color to #0A84FF', 'UI', 'applied', { relatedPage: 'home' }))
-    canAutoApply = true
-  } else if (c.includes('light mode') || c.includes('light background')) {
-    proposedChanges.push('Switch preview to light mode')
-    addImpact('UI', 'Global theme')
-    changes.push(change('Enable light mode theme', 'UI'))
-    canAutoApply = true
-  } else if (c.includes('premium') || c.includes('improve design') || c.includes('linear')) {
-    proposedChanges.push('Apply premium typography and spacing', 'Refine hero layout', 'Polish card components')
-    addImpact('UI', 'Global design system')
-    changes.push(change('Upgrade to premium style', 'UI'))
-    canAutoApply = true
-  } else if (c.includes('auth') || c.includes('login') || c.includes('google')) {
-    proposedChanges.push('Add login page', 'Enable auth module', 'Add user table to data model')
-    addImpact('Auth', 'Email + OAuth sign-in')
-    addImpact('UI', 'Login page')
-    addImpact('Data', 'Users table')
-    changes.push(
-      change('Add login page', 'UI', 'applied', { relatedPage: 'login' }),
-      change('Enable auth module', 'Auth'),
-      change('Add users to data model', 'Data'),
-    )
-    requiresConfirmation = true
-  } else if (c.includes('payment') || c.includes('stripe') || c.includes('mercado') || c.includes('checkout')) {
-    proposedChanges.push('Add pricing/checkout pages', 'Enable payments module', 'Add payment env requirements')
-    addImpact('Payments', c.includes('mercado') ? 'Mercado Pago' : 'Stripe')
-    addImpact('UI', 'Pricing + checkout')
-    addImpact('Environment', 'API keys required')
-    addImpact('External', 'Payment provider account')
-    changes.push(
-      change('Add checkout flow', 'UI', 'needs_setup', { relatedPage: 'checkout' }),
-      change('Enable payments module', 'Payments', 'needs_setup'),
-      change('Add STRIPE_SECRET_KEY or MP token', 'Environment', 'external_required'),
-    )
-    requiresConfirmation = true
-  } else if (c.includes('admin')) {
-    proposedChanges.push('Add admin panel page', 'Enable admin module')
-    addImpact('Admin', 'User & content management')
-    addImpact('UI', 'Admin page')
-    changes.push(change('Add admin panel', 'Admin'), change('Add admin page', 'UI', 'applied', { relatedPage: 'admin' }))
-    requiresConfirmation = true
-  } else if (c.includes('dashboard')) {
-    proposedChanges.push('Add user dashboard page')
-    addImpact('UI', 'Dashboard with widgets')
-    changes.push(change('Add dashboard page', 'UI', 'applied', { relatedPage: 'dashboard' }))
-    canAutoApply = true
-  } else if (c.includes('pricing')) {
-    proposedChanges.push('Add pricing page')
-    addImpact('UI', 'Pricing tiers')
-    changes.push(change('Add pricing page', 'UI', 'applied', { relatedPage: 'pricing' }))
-    canAutoApply = true
-  } else if (c.includes('landing')) {
-    proposedChanges.push('Enhance landing page sections')
-    addImpact('UI', 'Hero, features, CTA')
-    changes.push(change('Expand landing page', 'UI', 'applied', { relatedPage: 'home' }))
-    canAutoApply = true
-  } else if (c.includes('review')) {
-    proposedChanges.push('Add reviews module', 'Show ratings on listings', 'Add moderation in admin')
-    addImpact('UI', 'Reviews section')
-    addImpact('Data', 'Reviews table')
-    addImpact('Admin', 'Review moderation')
-    changes.push(
-      change('Enable reviews module', 'UI'),
-      change('Add reviews table', 'Data'),
-      change('Add review moderation', 'Admin', 'needs_setup'),
-    )
-    requiresConfirmation = true
-  } else if (c.includes('listing') || c.includes('provider')) {
-    proposedChanges.push('Add listings/providers page', 'Enable search if needed')
-    addImpact('UI', 'Listings grid')
-    addImpact('Data', 'Providers table')
-    changes.push(change('Add listings page', 'UI'), change('Add providers data model', 'Data'))
-    requiresConfirmation = true
-  } else if (c.includes('search') || c.includes('filter')) {
-    proposedChanges.push('Enable search & filters module')
-    addImpact('UI', 'Search bar + filters')
-    changes.push(change('Enable search module', 'UI'))
-    canAutoApply = true
-  } else if (c.includes('catalog') || c.includes('product')) {
-    proposedChanges.push('Add product catalog page')
-    addImpact('UI', 'Product grid + detail')
-    addImpact('Data', 'Products table')
-    changes.push(change('Add product catalog', 'UI'), change('Add products table', 'Data'))
-    requiresConfirmation = true
-  } else if (c.includes('cart')) {
-    proposedChanges.push('Enable cart module')
-    addImpact('UI', 'Cart sidebar')
-    changes.push(change('Enable cart module', 'UI'))
-    requiresConfirmation = true
-  } else if (c.includes('order') || c.includes('inventory')) {
-    proposedChanges.push('Add orders management', 'Enable inventory tracking')
-    addImpact('Admin', 'Orders & inventory')
-    addImpact('Data', 'Orders table')
-    changes.push(change('Add orders admin', 'Admin'), change('Add orders table', 'Data'))
-    requiresConfirmation = true
-  } else if (c.includes('database')) {
-    proposedChanges.push('Enable database module', 'Expand data model')
-    addImpact('Data', 'Core tables')
-    addImpact('Environment', 'Supabase connection')
-    changes.push(change('Enable database', 'Data', 'needs_setup'), change('Add Supabase env vars', 'Environment', 'external_required'))
-    requiresConfirmation = true
-  } else if (c.includes('environment') || c.includes('env var')) {
-    proposedChanges.push('Scan required environment variables')
-    addImpact('Environment', 'Provider keys')
-    changes.push(change('List required env vars', 'Environment', 'needs_setup'))
-    canAutoApply = true
-  } else if (c.includes('github') || c.includes('connect github')) {
-    proposedChanges.push('Prepare GitHub sync flow')
-    addImpact('External', 'GitHub repo connection')
-    changes.push(change('Enable GitHub sync prep', 'External', 'external_required'))
-    requiresConfirmation = true
-  } else if (c.includes('deploy') || c.includes('launch')) {
-    proposedChanges.push('Generate deploy checklist', 'Update launch readiness')
-    addImpact('Launch', 'Deploy prerequisites')
-    addImpact('External', 'Vercel + domain')
-    changes.push(change('Add deploy checklist', 'Launch'), change('Track Vercel setup', 'External', 'external_required'))
-    requiresConfirmation = true
-  } else if (c.includes('blocking launch') || c.includes('blocker')) {
-    proposedChanges.push('Run launch readiness diagnosis')
-    addImpact('Launch', 'Blockers report')
-    changes.push(change('Diagnose launch blockers', 'Launch'))
-    canAutoApply = true
-  } else if (c.includes('fix') && c.includes('error')) {
-    proposedChanges.push('Clear preview errors', 'Validate app state')
-    addImpact('UI', 'Error states')
-    changes.push(change('Fix preview errors', 'UI'))
-    canAutoApply = true
-  } else if (c.includes('waitlist')) {
-    proposedChanges.push('Add waitlist page')
-    addImpact('UI', 'Waitlist signup')
-    changes.push(change('Add waitlist page', 'UI', 'applied', { relatedPage: 'waitlist' }))
-    canAutoApply = true
-  } else {
-    proposedChanges.push('Add to execution plan', 'Partial UI update where possible')
-    addImpact('Launch', 'Tracked as planned work')
-    changes.push(change(`Planned: ${command.slice(0, 80)}`, 'Launch', 'planned'))
-    requiresConfirmation = true
-  }
-
-  const understanding = interpretBuildCommand(command, ctx)
-
-  return {
-    understanding,
-    proposedChanges,
-    impact,
-    changes,
-    requiresConfirmation,
-    canAutoApply,
-    command,
-  }
+): StudioProposal | null {
+  const { intent, language } = normalizeStudioIntent(command)
+  if (intent === 'unknown') return null
+  return proposeFromIntent(intent, command, ctx, language)
 }
 
-export function applyChanges(proposal: StudioProposal, app: GeneratedApp, buildName: string): GeneratedApp {
-  let next = { ...app, pages: [...app.pages], dataModel: [...app.dataModel], errors: [] as string[] }
-  const c = norm(proposal.command)
+export { unsupportedIntentMessage, noMutationMessage } from './buildStudio/intentNormalizer'
+export { appStateEquals } from './buildStudio/appStateUtils'
 
-  if (c.includes('mvp')) {
-    next = generateMvp(next, buildName)
-  }
-  if (c.includes('phase 2')) {
-    next = generatePhase2(next)
-  }
-  if (c.includes('blue') || (c.includes('button') && !c.includes('add'))) {
-    next = { ...next, theme: { ...next.theme, accentColor: EXIST_BLUE } }
-  }
-  if (c.includes('light mode') || c.includes('light background')) {
-    next = { ...next, theme: { ...next.theme, mode: 'light' } }
-  }
-  if (c.includes('premium') || c.includes('improve design') || c.includes('linear')) {
-    next = { ...next, theme: { ...next.theme, style: 'premium' } }
-  }
-  if (c.includes('auth') || c.includes('login') || c.includes('google')) {
-    next = enableModule(next, 'auth', { provider: c.includes('google') ? 'google' : 'email' })
-    next = addPage(next, { id: 'login', type: 'login', title: 'Login', sections: ['Sign in form', 'OAuth'] })
-    if (!next.dataModel.includes('users')) next.dataModel.push('users')
-  }
-  if (c.includes('dashboard')) {
-    next = addPage(next, { id: 'dashboard', type: 'dashboard', title: 'Dashboard', sections: ['Stats', 'Activity', 'Actions'] })
-  }
-  if (c.includes('admin')) {
-    next = enableModule(next, 'admin', {})
-    next = addPage(next, { id: 'admin', type: 'admin', title: 'Admin', sections: ['Users', 'Content', 'Settings'] })
-  }
-  if (c.includes('pricing') && !c.includes('payment')) {
-    next = addPage(next, { id: 'pricing', type: 'pricing', title: 'Pricing', sections: ['Tiers', 'Features', 'CTA'] })
-  }
-  if (c.includes('payment') || c.includes('stripe') || c.includes('mercado') || c.includes('checkout')) {
-    const provider = c.includes('mercado') ? 'mercadopago' : 'stripe'
-    next = enableModule(next, 'payments', { provider })
-    next = addPage(next, { id: 'pricing', type: 'pricing', title: 'Pricing', sections: ['Plans'] })
-    next = addPage(next, { id: 'checkout', type: 'checkout', title: 'Checkout', sections: ['Cart', 'Payment', 'Confirm'] })
-    if (!next.dataModel.includes('orders')) next.dataModel.push('orders')
-  }
-  if (c.includes('landing')) {
-    const home = next.pages.find((p) => p.id === 'home')
-    if (home) {
-      next.pages = next.pages.map((p) =>
-        p.id === 'home' ? { ...p, sections: ['Hero', 'Features', 'Social proof', 'CTA'] } : p,
-      )
-    }
-  }
-  if (c.includes('review')) {
-    next = enableModule(next, 'reviews', {})
-    if (!next.dataModel.includes('reviews')) next.dataModel.push('reviews')
-    const listings = next.pages.find((p) => p.type === 'listings')
-    if (listings) {
-      next.pages = next.pages.map((p) =>
-        p.id === listings.id ? { ...p, sections: [...p.sections, 'Reviews'] } : p,
-      )
-    }
-  }
-  if (c.includes('listing') || c.includes('provider')) {
-    next = addPage(next, {
-      id: 'listings',
-      type: 'listings',
-      title: c.includes('provider') ? 'Providers' : 'Listings',
-      sections: ['Grid', 'Filters', 'Detail'],
-    })
-    if (!next.dataModel.includes('providers')) next.dataModel.push('providers')
-  }
-  if (c.includes('search') || c.includes('filter')) {
-    next = enableModule(next, 'search', {})
-  }
-  if (c.includes('catalog') || c.includes('product')) {
-    next = addPage(next, { id: 'products', type: 'products', title: 'Products', sections: ['Catalog', 'Detail'] })
-    if (!next.dataModel.includes('products')) next.dataModel.push('products')
-  }
-  if (c.includes('cart')) {
-    next = enableModule(next, 'cart', {})
-  }
-  if (c.includes('order') || c.includes('inventory')) {
-    next = enableModule(next, 'inventory', {})
-    if (!next.dataModel.includes('orders')) next.dataModel.push('orders')
-  }
-  if (c.includes('database')) {
-    next = enableModule(next, 'database', {})
-    if (!next.dataModel.includes('settings')) next.dataModel.push('settings')
-  }
-  if (c.includes('github')) {
-    next = enableModule(next, 'github', {})
-  }
-  if (c.includes('deploy')) {
-    next = enableModule(next, 'deploy', {})
-  }
-  if (c.includes('waitlist')) {
-    next = addPage(next, { id: 'waitlist', type: 'waitlist', title: 'Waitlist', sections: ['Signup form'] })
-  }
-  if (c.includes('fix') && c.includes('error')) {
-    next = { ...next, errors: [] }
-  }
-
-  return next
-}
-
-function generateMvp(app: GeneratedApp, _buildName: string): GeneratedApp {
-  let next: GeneratedApp = { ...app, theme: { ...app.theme, style: 'premium' } }
-  const type = app.productType
-
-  next = addPage(next, {
-    id: 'home',
-    type: 'landing',
-    title: 'Home',
-    sections: ['Hero', 'Value props', 'How it works', 'CTA'],
-  })
-
-  if (type === 'saas' || type === 'ai-tool') {
-    next = enableModule(next, 'auth', { provider: 'email' })
-    next = addPage(next, { id: 'login', type: 'login', title: 'Login', sections: ['Sign in'] })
-    next = addPage(next, { id: 'dashboard', type: 'dashboard', title: 'Dashboard', sections: ['Overview'] })
-    next = addPage(next, { id: 'pricing', type: 'pricing', title: 'Pricing', sections: ['Plans'] })
-    next.dataModel = ['users', 'subscriptions', 'settings']
-  } else if (type === 'marketplace' || type === 'directory') {
-    next = enableModule(next, 'search', {})
-    next = addPage(next, { id: 'listings', type: 'listings', title: 'Listings', sections: ['Search', 'Cards'] })
-    next = addPage(next, { id: 'login', type: 'login', title: 'Login', sections: ['Sign in'] })
-    next.dataModel = ['users', 'listings', 'categories']
-  } else if (type === 'ecommerce') {
-    next = enableModule(next, 'cart', {})
-    next = addPage(next, { id: 'products', type: 'products', title: 'Products', sections: ['Catalog'] })
-    next = addPage(next, { id: 'checkout', type: 'checkout', title: 'Checkout', sections: ['Cart', 'Pay'] })
-    next.dataModel = ['users', 'products', 'orders']
-  }
-
-  return next
-}
-
-function generatePhase2(app: GeneratedApp): GeneratedApp {
-  let next = enableModule(app, 'admin', {})
-  next = addPage(next, { id: 'admin', type: 'admin', title: 'Admin', sections: ['Users', 'Analytics'] })
-  next = addPage(next, { id: 'settings', type: 'settings', title: 'Settings', sections: ['Profile', 'Billing'] })
-  next = enableModule(next, 'analytics', {})
-  if (!next.dataModel.includes('events')) next = { ...next, dataModel: [...next.dataModel, 'events'] }
-  return next
+export function applyChanges(proposal: StudioProposal, app: GeneratedApp, ctx: BuildContext): GeneratedApp {
+  return applyIntent(proposal.intent, app, ctx)
 }
 
 export function generateChangesSummary(before: GeneratedApp, after: GeneratedApp): StudioChange[] {
@@ -543,7 +200,57 @@ export function generateChangesSummary(before: GeneratedApp, after: GeneratedApp
   for (const t of newTables) {
     changes.push(change(`Added ${t} table`, 'Data'))
   }
-  return changes.length ? changes : [change('Updated app state', 'UI')]
+  const homeBefore = before.pages.find((p) => p.id === 'home')
+  const homeAfter = after.pages.find((p) => p.id === 'home')
+  if (homeBefore && homeAfter && JSON.stringify(homeBefore.sections) !== JSON.stringify(homeAfter.sections)) {
+    changes.push(change(
+      after.copy.locale === 'es' ? 'Actualizada landing con secciones del MVP' : 'Updated MVP landing sections',
+      'UI',
+      'applied',
+      { relatedPage: 'home' },
+    ))
+  }
+  if (before.copy.headline !== after.copy.headline) {
+    changes.push(change(
+      after.copy.locale === 'es' ? 'Headline del producto actualizado' : 'Updated product headline',
+      'UI',
+      'applied',
+      { relatedPage: 'home' },
+    ))
+  }
+  return changes
+}
+
+export function augmentChangesWithSetup(
+  before: GeneratedApp,
+  after: GeneratedApp,
+  changes: StudioChange[],
+): StudioChange[] {
+  const locale = after.copy?.locale ?? 'en'
+  const extra: StudioChange[] = [...changes]
+  const beforeEnv = generateEnvVars(before)
+  const afterEnv = generateEnvVars(after)
+  for (const v of afterEnv) {
+    if (!beforeEnv.some((b) => b.id === v.id)) {
+      extra.push(change(
+        locale === 'es' ? `Variables ${v.name}` : `Added ${v.name}`,
+        'Environment',
+        'needs_setup',
+      ))
+    }
+  }
+  const beforeExt = generateExternalRequirements(before)
+  const afterExt = generateExternalRequirements(after)
+  for (const e of afterExt) {
+    if (!beforeExt.some((b) => b.id === e.id)) {
+      extra.push(change(
+        locale === 'es' ? `Configuración externa: ${e.name}` : `External setup: ${e.name}`,
+        'External',
+        'external_required',
+      ))
+    }
+  }
+  return extra
 }
 
 export function createVersion(
@@ -574,20 +281,43 @@ export function createVersion(
 export function restoreVersion(state: StudioState, versionId: string): StudioState {
   const version = state.versions.find((v) => v.id === versionId)
   if (!version) return state
+  const externalSetup = mergeExternalSetup(state.externalSetup, generateExternalRequirements(version.appState))
+  const envVars = mergeEnvVars(state.envVars, generateEnvVars(version.appState))
+  const launchReadiness = calculateLaunchReadiness(version.appState, envVars, externalSetup)
   return {
     ...state,
     activeVersionId: versionId,
     appState: version.appState,
     lastChanges: version.changes,
+    externalSetup,
+    envVars,
+    launchReadiness,
     previewRoute: version.appState.pages[0]?.id ?? 'home',
     status: 'ready',
   }
 }
 
+function mergeEnvVars(previous: StudioEnvVar[], next: StudioEnvVar[]): StudioEnvVar[] {
+  const byId = new Map(previous.map((v) => [v.id, v]))
+  return next.map((v) => {
+    const old = byId.get(v.id)
+    if (!old?.value) return v
+    return { ...v, value: old.value, status: old.status }
+  })
+}
+
+function mergeExternalSetup(previous: ExternalSetupItem[], next: ExternalSetupItem[]): ExternalSetupItem[] {
+  const byId = new Map(previous.map((e) => [e.id, e]))
+  return next.map((e) => {
+    const old = byId.get(e.id)
+    return old?.status === 'done' ? { ...e, status: 'done' as const } : e
+  })
+}
+
 export function generateExternalRequirements(app: GeneratedApp): ExternalSetupItem[] {
   const items: ExternalSetupItem[] = []
 
-  if (app.modules.database.enabled || app.dataModel.length > 1) {
+  if (app.modules.auth.enabled || app.modules.database.enabled || app.dataModel.length > 0) {
     items.push({
       id: 'supabase',
       name: 'Supabase project',
@@ -611,6 +341,36 @@ export function generateExternalRequirements(app: GeneratedApp): ExternalSetupIt
         : 'Create Stripe account → verify business → get secret key → set up webhook endpoint.',
       provider: isMp ? 'Mercado Pago' : 'Stripe',
     })
+    if (isMp) {
+      items.push({
+        id: 'mp-webhook',
+        name: 'Mercado Pago webhook',
+        whyNeeded: 'Mercado Pago needs a webhook URL to confirm payments.',
+        status: 'missing',
+        canExistDoIt: 'partially',
+        instructions: 'Configure webhook endpoint in Mercado Pago → point to your API route.',
+        provider: 'Mercado Pago',
+      })
+      items.push({
+        id: 'mp-verify',
+        name: 'Payment account verification',
+        whyNeeded: 'Mercado Pago must verify your business before live charges.',
+        status: 'missing',
+        canExistDoIt: 'no',
+        instructions: 'Complete identity and business verification in Mercado Pago dashboard.',
+        provider: 'Mercado Pago',
+      })
+    } else {
+      items.push({
+        id: 'stripe-webhook',
+        name: 'Stripe webhook',
+        whyNeeded: 'Stripe needs a webhook endpoint to confirm payments.',
+        status: 'missing',
+        canExistDoIt: 'partially',
+        instructions: 'Stripe Dashboard → Developers → Webhooks → add endpoint.',
+        provider: 'Stripe',
+      })
+    }
   }
   if (app.modules.deploy.enabled) {
     items.push({
@@ -672,7 +432,7 @@ export function generateExternalRequirements(app: GeneratedApp): ExternalSetupIt
 export function generateEnvVars(app: GeneratedApp): StudioEnvVar[] {
   const vars: StudioEnvVar[] = []
 
-  if (app.modules.database.enabled || app.dataModel.length > 0) {
+  if (app.modules.auth.enabled || app.modules.database.enabled || app.dataModel.length > 0) {
     vars.push({
       id: 'supabase-url',
       name: 'NEXT_PUBLIC_SUPABASE_URL',
@@ -694,19 +454,54 @@ export function generateEnvVars(app: GeneratedApp): StudioEnvVar[] {
   }
   if (app.modules.payments.enabled) {
     const isMp = app.modules.payments.provider === 'mercadopago'
-    vars.push({
-      id: isMp ? 'mp-token' : 'stripe-secret',
-      name: isMp ? 'MERCADOPAGO_ACCESS_TOKEN' : 'STRIPE_SECRET_KEY',
-      provider: isMp ? 'mercadopago' : 'stripe',
-      required: true,
-      status: 'missing',
-      explanation: isMp
-        ? 'Mercado Pago uses this token to create secure payments.'
-        : 'Stripe uses this key so your app can create secure payments.',
-      whereToGet: isMp
-        ? 'Mercado Pago → Tus integraciones → Credenciales'
-        : 'Stripe Dashboard → Developers → API keys → Secret key',
-    })
+    if (isMp) {
+      vars.push({
+        id: 'mp-token',
+        name: 'MERCADOPAGO_ACCESS_TOKEN',
+        provider: 'mercadopago',
+        required: true,
+        status: 'missing',
+        explanation: 'Mercado Pago uses this token to create secure payments.',
+        whereToGet: 'Mercado Pago → Tus integraciones → Credenciales',
+      })
+      vars.push({
+        id: 'mp-public',
+        name: 'MERCADOPAGO_PUBLIC_KEY',
+        provider: 'mercadopago',
+        required: true,
+        status: 'missing',
+        explanation: 'Public key used in the checkout UI.',
+        whereToGet: 'Mercado Pago → Credenciales → Public key',
+      })
+      vars.push({
+        id: 'mp-webhook-secret',
+        name: 'MERCADOPAGO_WEBHOOK_SECRET',
+        provider: 'mercadopago',
+        required: true,
+        status: 'missing',
+        explanation: 'Validates webhook events from Mercado Pago.',
+        whereToGet: 'Mercado Pago → Webhooks → signing secret',
+      })
+    } else {
+      vars.push({
+        id: 'stripe-secret',
+        name: 'STRIPE_SECRET_KEY',
+        provider: 'stripe',
+        required: true,
+        status: 'missing',
+        explanation: 'Stripe uses this key so your app can create secure payments.',
+        whereToGet: 'Stripe Dashboard → Developers → API keys → Secret key',
+      })
+      vars.push({
+        id: 'stripe-webhook',
+        name: 'STRIPE_WEBHOOK_SECRET',
+        provider: 'stripe',
+        required: true,
+        status: 'missing',
+        explanation: 'Validates webhook events from Stripe.',
+        whereToGet: 'Stripe Dashboard → Developers → Webhooks → signing secret',
+      })
+    }
   }
   if (app.modules.email.enabled) {
     vars.push({
@@ -805,13 +600,15 @@ export function migrateStudioState(
   }
 
   if (partial?.appState && partial.versions?.length) {
+    const ctx = buildContextFromBuild(build)
+    const appState = ensureAppCopy(partial.appState, ctx, template)
     return {
       template,
-      appState: partial.appState,
+      appState,
       versions: partial.versions.map((v, i) => ({
         ...v,
         number: v.number ?? partial.versions!.length - i,
-        appState: v.appState ?? partial.appState!,
+        appState: v.appState ?? appState,
         changes: v.changes ?? [],
         launchReadinessScore: v.launchReadinessScore ?? 0,
         externalBlockers: v.externalBlockers ?? [],
@@ -821,9 +618,13 @@ export function migrateStudioState(
       messages: partial.messages ?? [],
       status: partial.status ?? 'ready',
       activityLog: partial.activityLog ?? [],
-      externalSetup: partial.externalSetup ?? generateExternalRequirements(partial.appState),
-      envVars: partial.envVars ?? generateEnvVars(partial.appState),
-      launchReadiness: partial.launchReadiness ?? calculateLaunchReadiness(partial.appState, partial.envVars ?? [], partial.externalSetup ?? []),
+      externalSetup: partial.externalSetup ?? generateExternalRequirements(appState),
+      envVars: partial.envVars ?? generateEnvVars(appState),
+      launchReadiness: partial.launchReadiness ?? calculateLaunchReadiness(
+        appState,
+        partial.envVars ?? generateEnvVars(appState),
+        partial.externalSetup ?? generateExternalRequirements(appState),
+      ),
       gitSync: partial.gitSync ?? defaultGitSync(),
       previewRoute: partial.previewRoute ?? 'home',
       deviceMode: partial.deviceMode ?? 'desktop',
@@ -832,7 +633,10 @@ export function migrateStudioState(
     }
   }
 
-  const appState = createDefaultApp(template, buildName)
+  const ctx = buildContextFromBuild(build)
+  let appState = createDefaultApp(template, buildName)
+  appState = { ...appState, copy: buildAppCopy(ctx, template) }
+  appState = applyWizardModules(appState, ctx)
   const version = createVersion('Initialize studio', appState, [change('Initialized app', 'UI')], buildName, 1)
   return {
     template,
@@ -844,7 +648,11 @@ export function migrateStudioState(
     activityLog: [],
     externalSetup: generateExternalRequirements(appState),
     envVars: generateEnvVars(appState),
-    launchReadiness: calculateLaunchReadiness(appState, [], []),
+    launchReadiness: calculateLaunchReadiness(
+      appState,
+      generateEnvVars(appState),
+      generateExternalRequirements(appState),
+    ),
     gitSync: defaultGitSync(),
     previewRoute: 'home',
     deviceMode: 'desktop',
@@ -853,14 +661,9 @@ export function migrateStudioState(
   }
 }
 
-function mapProductType(productType?: string): StudioTemplate {
-  switch (productType) {
-    case 'marketplace': return 'marketplace'
-    case 'ecommerce': return 'ecommerce'
-    case 'ai-tool': return 'ai-tool'
-    case 'directory': return 'directory'
-    default: return 'saas'
-  }
+function ensureAppCopy(app: GeneratedApp, ctx: BuildContext, template: StudioTemplate): GeneratedApp {
+  if (app.copy?.headline) return app
+  return { ...app, copy: buildAppCopy(ctx, template) }
 }
 
 export function defaultGitSync(): import('../types/studio').StudioGitSync {

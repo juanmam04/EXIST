@@ -8,13 +8,83 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
   const text = isLight ? 'text-zinc-900' : 'text-white'
   const muted = isLight ? 'text-zinc-500' : 'text-zinc-400'
   const card = isLight ? 'border-zinc-200 bg-white' : 'border-white/10 bg-white/[0.03]'
+  const locale = app.copy?.locale ?? 'en'
+  const copy = app.copy
 
   switch (page.type) {
+    case 'landing':
+      return (
+        <div className={`${bg} min-h-[360px]`}>
+          <div className="mx-auto max-w-2xl px-6 py-10 text-center sm:py-14">
+            <p className={`text-[10px] uppercase tracking-wide ${muted}`}>{copy?.market ?? page.title}</p>
+            <h1 className={`mt-3 text-2xl font-semibold leading-tight sm:text-3xl ${text}`}>
+              {copy?.headline ?? page.title}
+            </h1>
+            <p className={`mt-4 text-sm leading-relaxed ${muted}`}>
+              {copy?.subheadline ?? page.sections.join(' · ')}
+            </p>
+            <button
+              type="button"
+              className="mt-8 rounded-lg px-6 py-2.5 text-sm font-medium text-white shadow-lg"
+              style={{ backgroundColor: accent }}
+            >
+              {copy?.primaryCta ?? (locale === 'es' ? 'Empezar' : 'Get started')}
+            </button>
+          </div>
+          {page.sections.length > 0 && (
+            <div className={`border-t ${isLight ? 'border-zinc-200' : 'border-white/10'} px-6 py-8`}>
+              <h2 className={`mb-4 text-center text-xs font-medium uppercase tracking-wide ${muted}`}>
+                {locale === 'es' ? 'Cómo funciona' : 'How it works'}
+              </h2>
+              <div className="mx-auto grid max-w-3xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {page.sections.map((section) => (
+                  <div key={section} className={`rounded-xl border ${card} p-4 text-left`}>
+                    <p className={`text-sm font-medium ${text}`}>{section}</p>
+                    <p className={`mt-1 text-xs ${muted}`}>
+                      {locale === 'es' ? 'Vista previa del flujo' : 'Flow preview'}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {copy?.stackNote && (
+            <p className={`pb-6 text-center text-[10px] ${muted}`}>{copy.stackNote}</p>
+          )}
+        </div>
+      )
+    case 'booking':
+      return (
+        <div className={`${bg} p-6`}>
+          <h2 className={`text-lg font-medium ${text}`}>{page.title}</h2>
+          <p className={`mt-1 text-xs ${muted}`}>
+            {locale === 'es' ? 'Flujo de reserva para clientes' : 'Client booking flow'}
+          </p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+            {(page.sections.length ? page.sections : ['Service', 'Time', 'Confirm']).map((step, i) => (
+              <div key={step} className={`rounded-xl border ${card} p-4 ${i === 1 ? 'ring-1 ring-exist-accent/30' : ''}`}>
+                <p className={`text-[10px] uppercase ${muted}`}>{locale === 'es' ? `Paso ${i + 1}` : `Step ${i + 1}`}</p>
+                <p className={`mt-2 text-sm font-medium ${text}`}>{step}</p>
+                {i === 1 && (
+                  <div className="mt-3 grid grid-cols-3 gap-1">
+                    {['10:00', '11:30', '15:00'].map((t) => (
+                      <span key={t} className={`rounded border px-1 py-1 text-center text-[10px] ${card} ${text}`}>{t}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+          <button type="button" className="mt-6 rounded-lg px-5 py-2 text-sm text-white" style={{ backgroundColor: accent }}>
+            {locale === 'es' ? 'Confirmar turno' : 'Confirm booking'}
+          </button>
+        </div>
+      )
     case 'login':
       return (
         <div className={`${bg} flex min-h-[320px] items-center justify-center p-6`}>
           <div className={`w-full max-w-sm rounded-xl border ${card} p-6`}>
-            <h2 className={`text-lg font-medium ${text}`}>Sign in</h2>
+            <h2 className={`text-lg font-medium ${text}`}>{locale === 'es' ? 'Ingresar' : 'Sign in'}</h2>
             <p className={`mt-1 text-xs ${muted}`}>
               {app.modules.auth.provider === 'google' ? 'Google + Email' : 'Email + password'}
             </p>
@@ -31,9 +101,9 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
     case 'dashboard':
       return (
         <div className={`${bg} p-6 space-y-4`}>
-          <h2 className={`text-lg font-medium ${text}`}>Dashboard</h2>
+          <h2 className={`text-lg font-medium ${text}`}>{page.title}</h2>
           <div className="grid gap-3 sm:grid-cols-3">
-            {['Active users', 'Revenue', 'Tasks'].map((m) => (
+            {(page.sections.length ? page.sections : ['Overview', 'Activity', 'Actions']).map((m) => (
               <div key={m} className={`rounded-xl border ${card} p-4`}>
                 <p className={`text-xs ${muted}`}>{m}</p>
                 <p className={`mt-2 text-xl font-semibold ${text}`}>—</p>
@@ -121,6 +191,14 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
         </div>
       )
     default:
+      if (page.type === 'custom') {
+        return (
+          <div className={`${bg} p-6 sm:p-10 text-center`}>
+            <h1 className={`text-2xl sm:text-3xl font-semibold ${text}`}>{page.title}</h1>
+            <p className={`mt-3 text-sm ${muted}`}>{page.sections.join(' · ')}</p>
+          </div>
+        )
+      }
       return (
         <div className={`${bg} p-6 sm:p-10 text-center`}>
           <h1 className={`text-2xl sm:text-3xl font-semibold ${text}`}>

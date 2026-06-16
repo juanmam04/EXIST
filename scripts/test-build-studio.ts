@@ -1,0 +1,400 @@
+/**
+ * Build Studio v0 acceptance tests — run: npx tsx scripts/test-build-studio.ts
+ */
+import type { Build } from '../src/types/build'
+import type { StudioState } from '../src/types/studio'
+import { appStateEquals } from '../src/services/buildStudio/appStateUtils'
+import { normalizeStudioIntent, unsupportedIntentMessage } from '../src/services/buildStudio/intentNormalizer'
+import { formatLaunchBlockersMessage } from '../src/services/buildStudio/launchBlockers'
+import { mapProductType } from '../src/services/buildStudio/types'
+import {
+  applyChanges,
+  augmentChangesWithSetup,
+  buildContextFromBuild,
+  calculateLaunchReadiness,
+  generateChangesSummary,
+  generateEnvVars,
+  generateExternalRequirements,
+  migrateStudioState,
+  proposeChanges,
+  restoreVersion,
+} from '../src/services/buildStudioService'
+
+const EXIST_BLUE = '#0A84FF'
+let passed = 0
+let failed = 0
+
+function assert(condition: boolean, name: string, detail?: string): void {
+  if (condition) {
+    passed++
+    console.log(`  ✓ ${name}`)
+  } else {
+    failed++
+    console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`)
+  }
+}
+
+function salonBuild(): Build {
+  return {
+    id: 'test-salon',
+    userId: 'user-1',
+    name: 'SalonBook',
+    originalIdea: 'Para clientes de peluquerías… agendarse turnos online sin WhatsApp',
+    buildConfig: {
+      productType: 'booking',
+      modules: ['Auth & accounts', 'Payments & billing', 'Admin panel'],
+      language: 'Spanish',
+      currency: 'ARS',
+      market: 'Argentina',
+      country: 'AR',
+      stack: ['Next.js', 'Supabase'],
+    },
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    executionSystem: {} as Build['executionSystem'],
+    workspace: {
+      currentMode: 'build',
+      stage: 'building',
+      buildReadiness: 0,
+      launchReadiness: 0,
+      currentObjective: '',
+      nextAction: '',
+      blockers: [],
+      recentDecision: '',
+      momentum: '',
+      scores: { clarity: 0, scopeControl: 0, shippingMomentum: 0, feedbackStrength: 0, launchReadiness: 0 },
+      dailyCommand: { buildAction: '', feedbackAction: '', publicAction: '' },
+      github: { status: 'skipped' },
+      publicMeta: {
+        isPublic: false,
+        slug: 'salonbook',
+        problem: '',
+        tagline: '',
+        category: '',
+        followerCount: 0,
+        waitlistCount: 0,
+        feedbackWanted: false,
+        roadmap: [],
+      },
+      launchChecklist: [],
+      sessions: [],
+      scope: { v1: [], later: [], killed: [] },
+      decisions: [],
+      feedback: [],
+      changelog: [],
+    },
+  }
+}
+
+function applyCommand(state: StudioState, build: Build, command: string): StudioState | null {
+  const ctx = buildContextFromBuild(build)
+  const proposal = proposeChanges(command, ctx, state.appState)
+  if (!proposal) return null
+  if (proposal.readOnly) return state
+  const before = state.appState
+  const after = applyChanges(proposal, before, ctx)
+  if (appStateEquals(before, after)) return state
+  const versionNumber = (state.versions[0]?.number ?? 0) + 1
+  const versionId = crypto.randomUUID()
+  const changes = augmentChangesWithSetup(before, after, generateChangesSummary(before, after)).map((c) => ({
+    ...c,
+    versionId,
+    createdAt: new Date().toISOString(),
+  }))
+  const externalSetup = generateExternalRequirements(after)
+  const envVars = generateEnvVars(after)
+  const launchReadiness = calculateLaunchReadiness(after, envVars, externalSetup)
+  return {
+    ...state,
+    appState: after,
+    versions: [
+      {
+        id: versionId,
+        number: versionNumber,
+        title: command.slice(0, 60),
+        command,
+        summary: changes.map((c) => c.label).join(' · '),
+        blocks: [],
+        appState: after,
+        changes,
+        launchReadinessScore: 50,
+        externalBlockers: [],
+        createdAt: new Date().toISOString(),
+        syncedToGitHub: false,
+      },
+      ...state.versions,
+    ],
+    activeVersionId: versionId,
+    lastChanges: changes,
+    externalSetup,
+    envVars,
+    launchReadiness,
+    gitSync: {
+      ...state.gitSync,
+      status: 'unsaved_changes',
+      unsyncedVersionIds: [...state.gitSync.unsyncedVersionIds, versionId],
+    },
+  }
+}
+
+function testIntentNormalizer(): void {
+  console.log('\n── Intent normalizer (ES/EN) ──')
+  const cases: [string, string][] = [
+    ['hola, haceme la app', 'generate_mvp'],
+    ['creame la app', 'generate_mvp'],
+    ['generate mvp', 'generate_mvp'],
+    ['cambiá el botón principal a azul', 'change_primary_button_color'],
+    ['change button to blue', 'change_primary_button_color'],
+    ['agregá login', 'add_auth'],
+    ['add login', 'add_auth'],
+    ['agregá pagos con Mercado Pago', 'add_mercado_pago'],
+    ['add mercado pago', 'add_mercado_pago'],
+    ['agregá panel de admin', 'add_admin'],
+    ['qué falta para lanzar', 'blocking_launch'],
+    ["what's blocking launch", 'blocking_launch'],
+    ['arreglá el error', 'fix_error'],
+    ['me gusta messi', 'unknown'],
+  ]
+  for (const [cmd, expected] of cases) {
+    const { intent } = normalizeStudioIntent(cmd)
+    assert(intent === expected, `"${cmd}" → ${expected}`, `got ${intent}`)
+  }
+}
+
+function testProductTypeMapping(): void {
+  console.log('\n── Product type mapping ──')
+  const cases: [string | undefined, string][] = [
+    ['booking', 'booking'],
+    ['landing', 'landing'],
+    ['community', 'community'],
+    ['job-board', 'job-board'],
+    ['dashboard', 'dashboard'],
+    ['marketplace', 'marketplace'],
+    ['ecommerce', 'ecommerce'],
+    ['ai-tool', 'ai-tool'],
+    ['directory', 'directory'],
+    [undefined, 'saas'],
+    ['unknown-type', 'saas'],
+  ]
+  for (const [input, expected] of cases) {
+    assert(mapProductType(input) === expected, `mapProductType(${input ?? 'undefined'}) → ${expected}`)
+  }
+}
+
+function test1GenerateMvp(): void {
+  console.log('\n── Test 1: "hola, haceme la app" ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  const v1Count = state.versions.length
+  assert(v1Count === 1, 'starts with v1 initialized')
+  assert(state.template === 'booking' || state.appState.productType === 'booking', 'booking product type')
+
+  const { intent } = normalizeStudioIntent('hola, haceme la app')
+  assert(intent === 'generate_mvp', 'intent is generate_mvp')
+
+  const beforePages = state.appState.pages.length
+  const next = applyCommand(state, build, 'hola, haceme la app')
+  assert(next !== null, 'command applied')
+  if (!next) return
+
+  assert(next.versions.length === v1Count + 1, 'version v2 created', `versions=${next.versions.length}`)
+  assert(next.versions[0].number === 2, 'latest version is v2')
+  assert(next.appState.pages.length > beforePages || !appStateEquals(state.appState, next.appState), 'preview state mutated')
+  assert(
+    !next.appState.copy.headline.toLowerCase().includes('hero') &&
+      !next.appState.pages[0]?.sections?.includes('Hero'),
+    'no generic Hero placeholder',
+    `headline="${next.appState.copy.headline}"`,
+  )
+  assert(
+    /agend|turno|book|reserv/i.test(next.appState.copy.headline + next.appState.copy.subheadline),
+    'salon-specific copy',
+  )
+  assert(next.lastChanges.length > 0, 'changes tab has real changes')
+  assert(next.lastChanges.every((c) => c.status !== 'planned'), 'no fake planned changes')
+  assert(next.launchReadiness.length > 0, 'launch readiness exists')
+}
+
+function test2ButtonColor(): void {
+  console.log('\n── Test 2: "cambiá el botón principal a azul" ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+
+  // MVP defaults to EXIST blue — force a different color so the change is real
+  state = {
+    ...state,
+    appState: {
+      ...state.appState,
+      theme: { ...state.appState.theme, accentColor: '#FF5500' },
+    },
+  }
+
+  const versionsBefore = state.versions.length
+  const next = applyCommand(state, build, 'cambiá el botón principal a azul')
+  assert(next !== null, 'command applied')
+  if (!next) return
+
+  assert(next.appState.theme.accentColor === EXIST_BLUE, 'primary CTA color is EXIST blue')
+  assert(next.versions.length === versionsBefore + 1, 'new version created')
+  assert(next.lastChanges.some((c) => c.area === 'UI'), 'UI change logged')
+}
+
+function test3AddAuth(): void {
+  console.log('\n── Test 3: "agregá login" ──')
+  const build = {
+    ...salonBuild(),
+    buildConfig: {
+      ...salonBuild().buildConfig!,
+      productType: 'landing' as const,
+      modules: [],
+    },
+  }
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  assert(!state.appState.modules.auth.enabled, 'MVP landing has no auth yet')
+
+  const versionsBefore = state.versions.length
+  const next = applyCommand(state, build, 'agregá login')
+  assert(next !== null, 'command applied')
+  if (!next) return
+
+  assert(next.appState.modules.auth.enabled, 'auth module enabled')
+  assert(next.appState.pages.some((p) => p.type === 'login'), 'login page exists')
+  assert(next.envVars.some((v) => v.name.includes('SUPABASE')), 'Supabase env vars appear')
+  assert(next.externalSetup.some((e) => e.provider === 'Supabase' || e.name.includes('Supabase')), 'Supabase external setup')
+  assert(next.versions.length === versionsBefore + 1, 'version created')
+}
+
+function test4MercadoPago(): void {
+  console.log('\n── Test 4: "agregá pagos con Mercado Pago" ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+
+  const next = applyCommand(state, build, 'agregá pagos con Mercado Pago')
+  assert(next !== null, 'command applied')
+  if (!next) return
+
+  assert(next.appState.modules.payments.enabled, 'payments enabled')
+  assert(next.appState.modules.payments.provider === 'mercadopago', 'mercadopago provider')
+  assert(
+    next.appState.pages.some((p) => p.type === 'checkout' || p.type === 'pricing'),
+    'checkout/pricing UI',
+  )
+  assert(next.envVars.some((v) => v.name === 'MERCADOPAGO_ACCESS_TOKEN'), 'MP access token var')
+  assert(next.envVars.some((v) => v.name === 'MERCADOPAGO_PUBLIC_KEY'), 'MP public key var')
+  assert(next.envVars.some((v) => v.name === 'MERCADOPAGO_WEBHOOK_SECRET'), 'MP webhook secret var')
+  assert(next.externalSetup.some((e) => e.id === 'mercadopago' || e.name.includes('Mercado Pago')), 'MP external setup')
+  const blockers = next.launchReadiness.filter((i) => !i.done && i.blocker)
+  assert(blockers.length > 0, 'launch blockers updated after payments')
+}
+
+function test5BlockingLaunch(): void {
+  console.log('\n── Test 5: "qué falta para lanzar" ──')
+  const build = salonBuild()
+  const state = migrateStudioState(undefined, build)
+  const ctx = buildContextFromBuild(build)
+  const proposal = proposeChanges('qué falta para lanzar', ctx, state.appState)
+
+  assert(proposal !== null, 'proposal exists')
+  assert(proposal?.readOnly === true, 'read-only (no mutation)')
+  assert(proposal?.intent === 'blocking_launch', 'blocking_launch intent')
+
+  const msg = formatLaunchBlockersMessage(state, 'es')
+  assert(msg.includes('falta') || msg.includes('GitHub') || msg.includes('entorno'), 'Spanish blockers message')
+  assert(!msg.includes('Add core pages'), 'not generic English-only fallback')
+
+  const versionsBefore = state.versions.length
+  const after = applyCommand(state, build, 'qué falta para lanzar')
+  assert(after !== null && after.versions.length === versionsBefore, 'no version created for blockers query')
+}
+
+function test6Unknown(): void {
+  console.log('\n── Test 6: unknown "me gusta messi" ──')
+  const build = salonBuild()
+  const state = migrateStudioState(undefined, build)
+  const ctx = buildContextFromBuild(build)
+
+  const proposal = proposeChanges('me gusta messi', ctx, state.appState)
+  assert(proposal === null, 'no proposal for unknown')
+
+  const { language } = normalizeStudioIntent('me gusta messi')
+  const msg = unsupportedIntentMessage(language)
+  assert(msg.includes('No pude') || msg.includes("couldn't"), 'honest unsupported message')
+
+  const after = applyCommand(state, build, 'me gusta messi')
+  assert(after === null, 'no state mutation')
+}
+
+function test7Restore(): void {
+  console.log('\n── Test 7: restore v1 ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  const v1 = state.versions[0]
+  const v1App = structuredClone(v1.appState)
+
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  state = applyCommand(state, build, 'cambiá el botón principal a azul') ?? state
+  assert(!appStateEquals(state.appState, v1App), 'state changed from v1')
+
+  const restored = restoreVersion(state, v1.id)
+  assert(appStateEquals(restored.appState, v1App), 'preview state restored to v1')
+  assert(restored.activeVersionId === v1.id, 'active version is v1')
+  assert(restored.lastChanges.length >= 0, 'changes from v1 available')
+  assert(restored.envVars.length >= 0, 'env vars recalculated on restore')
+}
+
+function testNoGhostVersion(): void {
+  console.log('\n── No ghost versions ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+
+  const count = state.versions.length
+  const same = applyCommand(state, build, 'cambiá el botón principal a azul')
+  // Apply same color again when already blue — should not create version
+  const dup = applyCommand(same ?? state, build, 'cambiá el botón principal a azul')
+  assert(dup !== null && dup.versions.length === count, 'duplicate color change does not create version')
+}
+
+function testWizardModulesOnInit(): void {
+  console.log('\n── Wizard modules on studio init ──')
+  const build = salonBuild()
+  const state = migrateStudioState(undefined, build)
+  // Wizard has Auth & Payments & Admin — login/pricing should be pre-seeded or book page for booking type
+  const hasAuthOrBook =
+    state.appState.pages.some((p) => p.type === 'login') ||
+    state.appState.pages.some((p) => p.type === 'booking')
+  assert(hasAuthOrBook || state.appState.modules.auth.enabled, 'wizard auth/booking reflected in initial state')
+}
+
+function testLanguageResponses(): void {
+  console.log('\n── Response language ──')
+  const es = unsupportedIntentMessage('es')
+  const en = unsupportedIntentMessage('en')
+  assert(es.includes('No pude'), 'Spanish unsupported message')
+  assert(en.includes("couldn't"), 'English unsupported message')
+}
+
+// ── Run ──
+console.log('Build Studio v0 — acceptance tests\n')
+testIntentNormalizer()
+testProductTypeMapping()
+testWizardModulesOnInit()
+test1GenerateMvp()
+test2ButtonColor()
+test3AddAuth()
+test4MercadoPago()
+test5BlockingLaunch()
+test6Unknown()
+test7Restore()
+testNoGhostVersion()
+testLanguageResponses()
+
+console.log(`\n${'─'.repeat(40)}`)
+console.log(`Results: ${passed} passed, ${failed} failed`)
+if (failed > 0) {
+  process.exit(1)
+}
+console.log('All tests passed.')

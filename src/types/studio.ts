@@ -1,4 +1,14 @@
-export type StudioTemplate = 'saas' | 'marketplace' | 'ecommerce' | 'ai-tool' | 'directory'
+export type StudioTemplate =
+  | 'saas'
+  | 'marketplace'
+  | 'ecommerce'
+  | 'ai-tool'
+  | 'directory'
+  | 'booking'
+  | 'landing'
+  | 'community'
+  | 'job-board'
+  | 'dashboard'
 
 export type StudioStatus = 'ready' | 'thinking' | 'applying' | 'running' | 'error'
 
@@ -35,6 +45,7 @@ export interface StudioPage {
     | 'orders'
     | 'settings'
     | 'waitlist'
+    | 'booking'
     | 'custom'
   title: string
   sections: string[]
@@ -56,6 +67,16 @@ export interface StudioModules {
   email: { enabled: boolean }
 }
 
+export interface AppCopy {
+  locale: 'es' | 'en'
+  market?: string
+  currency?: string
+  headline: string
+  subheadline: string
+  primaryCta: string
+  stackNote?: string
+}
+
 export interface GeneratedApp {
   productType: StudioTemplate
   theme: StudioTheme
@@ -63,6 +84,7 @@ export interface GeneratedApp {
   modules: StudioModules
   dataModel: string[]
   errors: string[]
+  copy: AppCopy
 }
 
 export interface StudioChange {
@@ -72,6 +94,8 @@ export interface StudioChange {
   status: ChangeStatus
   relatedPage?: string
   relatedModule?: string
+  versionId?: string
+  createdAt?: string
 }
 
 export interface StudioVersion {
@@ -112,6 +136,35 @@ export interface StudioMessage {
   createdAt: string
 }
 
+export type StudioIntent =
+  | 'generate_mvp'
+  | 'generate_phase_two'
+  | 'change_primary_button_color'
+  | 'improve_design'
+  | 'add_auth'
+  | 'add_dashboard'
+  | 'add_admin'
+  | 'add_payments'
+  | 'add_mercado_pago'
+  | 'add_stripe'
+  | 'add_database'
+  | 'add_provider_profiles'
+  | 'add_listings'
+  | 'add_search'
+  | 'add_reviews'
+  | 'add_favorites'
+  | 'add_booking'
+  | 'add_product_catalog'
+  | 'add_cart'
+  | 'add_checkout'
+  | 'add_orders'
+  | 'add_inventory'
+  | 'add_pricing'
+  | 'fix_error'
+  | 'blocking_launch'
+  | 'prepare_launch'
+  | 'unknown'
+
 export interface StudioProposal {
   understanding: string
   proposedChanges: string[]
@@ -120,6 +173,9 @@ export interface StudioProposal {
   requiresConfirmation: boolean
   canAutoApply: boolean
   command: string
+  intent: StudioIntent
+  language: 'es' | 'en'
+  readOnly?: boolean
 }
 
 export interface ExternalSetupItem {
