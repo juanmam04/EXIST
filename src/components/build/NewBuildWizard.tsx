@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import type { BuildConfig, ProductType } from '../../types/buildConfig'
 import {
   BUILD_MODULES,
@@ -240,7 +240,7 @@ export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit
         <div className="rounded-xl border border-exist-border bg-exist-surface/30 p-5 space-y-3 text-sm">
           <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.idea')}:</span> <span className="text-zinc-300">{idea}</span></p>
           <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.type')}:</span> <span className="text-zinc-300">{PRODUCT_TYPES.find((p) => p.id === productType)?.label}</span></p>
-          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.market')}:</span> <span className="text-zinc-300">{config.market} · {language} · {currency}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.market')}:</span> <span className="text-zinc-300">{config.market} ┬À {language} ┬À {currency}</span></p>
           <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.modules')}:</span> <span className="text-zinc-300">{modules.join(', ') || t('build.wizard.none')}</span></p>
           <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.stack')}:</span> <span className="text-zinc-300">{stack.join(', ')}</span></p>
         </div>
