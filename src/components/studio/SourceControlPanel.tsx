@@ -77,14 +77,20 @@ export function SourceControlPanel({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge studio={studio} />
-        {gitSync.isMock && !STUDIO_CAPABILITIES.realGitHub && (
+        {gitSync.isMock && (
           <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-[10px] text-zinc-500">
             {t('studio.github.mockDevMode')}
           </span>
         )}
       </div>
 
-      {!STUDIO_CAPABILITIES.realGitHub && (
+      {!gitSync.isMock && STUDIO_CAPABILITIES.realGitHub && (
+        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs leading-relaxed text-emerald-200">
+          {t('studio.github.realModeBanner')}
+        </div>
+      )}
+
+      {gitSync.isMock && (
         <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs leading-relaxed text-amber-200">
           {t('studio.github.mockModeBanner')}
         </div>

@@ -78,7 +78,10 @@ function isUnclearRequest(c: string): boolean {
     /\bque\s+sea\s+profesional\b/.test(c) ||
     /\b(se\s+ve|looks?)\s+(muy\s+)?(basic[oa]|básic[oa])\b/.test(c) ||
     /\bparece\s+hech[ao]\s+por\s+un\s+ni[nñ]o\b/.test(c) ||
-    /\bdale\s+m[aá]s\s+nivel\b/.test(c)
+    /\bdale\s+m[aá]s\s+nivel\b/.test(c) ||
+    /\bno\s+mejoraste\s+nada\b/.test(c) ||
+    /\b(sigue|est[aá])\s+igual\b/.test(c) ||
+    /\bnada\s+cambi[oó]\b/.test(c)
   ) {
     return false
   }

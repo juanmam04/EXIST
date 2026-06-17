@@ -65,6 +65,8 @@ import {
   createAndConnectRepo,
   createPrFromVersion,
   commitVersionToMain,
+  fetchGitHubConnection,
+  setGitHubUserIdProvider,
 } from '../services/github'
 import { needsGitHubGate, requiresGitHubForExport } from '../lib/githubRequirements'
 import {
@@ -132,6 +134,10 @@ export function useBuildStudio(build: Build) {
     [ctx.language],
   )
 
+  useEffect(() => {
+    setGitHubUserIdProvider(() => build.userId)
+  }, [build.userId])
+
   const persist = useCallback(
     (updater: StudioState | ((prev: StudioState) => StudioState)) => {
       updateBuild(build.id, (b) => {
@@ -147,6 +153,34 @@ export function useBuildStudio(build: Build) {
     },
     [build, locale, updateBuild],
   )
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const githubResult = params.get('github')
+    if (!githubResult) return
+
+    const cleanUrl = () => {
+      params.delete('github')
+      params.delete('reason')
+      const next = `${window.location.pathname}${params.toString() ? `?${params}` : ''}`
+      window.history.replaceState({}, '', next)
+    }
+
+    if (githubResult === 'connected') {
+      void fetchGitHubConnection(build.userId).then((connection) => {
+        persist((prev) => ({ ...prev, ...studioAfterGitHubConnect(connection) }))
+        setGithubSetupOpen(true)
+        cleanUrl()
+      })
+      return
+    }
+
+    if (githubResult === 'error') {
+      const reason = params.get('reason')
+      setFeedback(reason ? `GitHub: ${decodeURIComponent(reason)}` : 'No se pudo conectar GitHub.')
+      cleanUrl()
+    }
+  }, [build.userId, persist])
 
   const resolvePlan = useCallback(
     (proposal: StudioProposal): BuildPlan | null => {
@@ -1067,13 +1101,14 @@ export function useBuildStudio(build: Build) {
   const handleConnectGitHub = useCallback(async () => {
     setGithubBusy(true)
     try {
-      const connection = await connectGitHub()
-      persist({ ...studio, ...studioAfterGitHubConnect(connection) })
+      const result = await connectGitHub(build.userId)
+      if (result === 'redirecting') return
+      persist({ ...studio, ...studioAfterGitHubConnect(result) })
       setGithubSetupOpen(true)
     } finally {
       setGithubBusy(false)
     }
-  }, [persist, studio])
+  }, [build.userId, persist, studio])
 
   const handlePreviewOnly = useCallback(() => {
     persist({ ...studio, ...studioAfterPreviewOnly() })
@@ -1103,6 +1138,7 @@ export function useBuildStudio(build: Build) {
             addGitignore: true,
           },
           build.name,
+          build.id,
         )
         repo.latestCommit = initialCommit
         persist({

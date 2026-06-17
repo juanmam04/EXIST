@@ -1,4 +1,3 @@
-import { STUDIO_CAPABILITIES } from '../../lib/studioConfig'
 import type {
   ConnectRepoInput,
   CreateRepoInput,
@@ -7,31 +6,19 @@ import type {
   GitHubRepoRef,
   StudioRepoConnection,
 } from '../../types/github'
-
-const API = '/api/github'
+import { ghApi } from './githubApiClient'
+import * as projectFiles from '../projectFiles/projectFileService'
+import { commitMultipleFiles } from './githubContentService'
 
 function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
 
-async function apiPost<T>(path: string, body: unknown): Promise<T | null> {
-  if (!STUDIO_CAPABILITIES.realGitHub) return null
-  try {
-    const res = await fetch(`${API}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(body),
-    })
-    if (!res.ok) return null
-    return (await res.json()) as T
-  } catch {
-    return null
-  }
-}
-
 export async function listRepos(_query?: string): Promise<GitHubRepoRef[]> {
-  const real = await apiPost<{ repos: GitHubRepoRef[] }>('/repos/list', { query: _query })
+  const real = await ghApi<{ repos: GitHubRepoRef[] }>('/repos/list', {
+    method: 'POST',
+    body: JSON.stringify({ query: _query }),
+  })
   if (real?.repos) return real.repos
 
   await delay(400)
@@ -45,15 +32,6 @@ export async function listRepos(_query?: string): Promise<GitHubRepoRef[]> {
       defaultBranch: 'main',
       updatedAt: new Date().toISOString(),
     },
-    {
-      owner: 'dev-user',
-      name: 'empty-starter',
-      fullName: 'dev-user/empty-starter',
-      url: 'https://github.com/dev-user/empty-starter',
-      visibility: 'public',
-      defaultBranch: 'main',
-      updatedAt: new Date().toISOString(),
-    },
   ]
 }
 
@@ -63,7 +41,10 @@ export async function getRepo(owner: string, name: string): Promise<GitHubRepoRe
 }
 
 export async function createRepo(input: CreateRepoInput): Promise<GitHubRepoRef> {
-  const real = await apiPost<GitHubRepoRef>('/repos', input)
+  const real = await ghApi<GitHubRepoRef>('/repos', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
   if (real) return real
 
   await delay(700)
@@ -79,7 +60,13 @@ export async function createRepo(input: CreateRepoInput): Promise<GitHubRepoRef>
   }
 }
 
-export async function inspectRepo(_owner: string, name: string): Promise<GitHubRepoInspection> {
+export async function inspectRepo(owner: string, name: string): Promise<GitHubRepoInspection> {
+  const real = await ghApi<GitHubRepoInspection>('/repos/inspect', {
+    method: 'POST',
+    body: JSON.stringify({ owner, name }),
+  })
+  if (real) return real
+
   await delay(350)
   const empty = name.includes('empty')
   if (empty) {
@@ -114,7 +101,8 @@ export function connectRepoToBuild(repo: GitHubRepoRef, inspection?: GitHubRepoI
 }
 
 export async function connectExistingRepo(input: ConnectRepoInput): Promise<StudioRepoConnection> {
-  const repo = await getRepo(input.owner, input.name)
+  const repos = await listRepos(`${input.owner}/${input.name}`)
+  const repo = repos.find((r) => r.owner === input.owner && r.name === input.name)
   if (!repo) throw new Error('Repository not found')
   const inspection = await inspectRepo(input.owner, input.name)
   return connectRepoToBuild(repo, inspection)
@@ -123,6 +111,7 @@ export async function connectExistingRepo(input: ConnectRepoInput): Promise<Stud
 export async function createAndConnectRepo(
   input: CreateRepoInput,
   buildName: string,
+  buildId?: string,
 ): Promise<{ repo: StudioRepoConnection; initialCommit: GitHubCommitRef }> {
   const repoRef = await createRepo(input)
   const repo = connectRepoToBuild(repoRef, {
@@ -133,6 +122,54 @@ export async function createAndConnectRepo(
     detectedRoutes: [],
     recommendedAction: 'Initialized by EXIST.',
   })
+
+  if (buildId) {
+    const files = projectFiles.listFiles(buildId).map((f) => ({ path: f.path, content: f.content }))
+    if (files.length) {
+      const committed = await commitMultipleFiles(
+        repoRef.owner,
+        repoRef.name,
+        files,
+        repoRef.defaultBranch,
+        `Initialize ${buildName} with EXIST`,
+      )
+      if (!committed.mock) {
+        return {
+          repo,
+          initialCommit: {
+            sha: committed.sha,
+            message: committed.message,
+            branch: committed.branch,
+            url: committed.url,
+            mock: false,
+          },
+        }
+      }
+    }
+  }
+
+  const latest = await ghApi<{ commit: { sha: string; message: string; url: string } | null }>(
+    '/repos/latest-commit',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        owner: repoRef.owner,
+        repo: repoRef.name,
+        branch: repoRef.defaultBranch,
+      }),
+    },
+  )
+
+  if (latest?.commit) {
+    const initialCommit: GitHubCommitRef = {
+      sha: latest.commit.sha,
+      message: latest.commit.message,
+      branch: repoRef.defaultBranch,
+      url: latest.commit.url,
+      mock: false,
+    }
+    return { repo, initialCommit }
+  }
 
   await delay(500)
   const initialCommit: GitHubCommitRef = {

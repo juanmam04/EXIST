@@ -63,6 +63,12 @@ export interface StudioPage {
   title: string
   sections: string[]
   modules?: string[]
+  /** Rich preview layout — synced from project files when design is upgraded */
+  layout?: 'default' | 'professional'
+  sectionDetails?: { title: string; body: string }[]
+  audienceBlocks?: { title: string; body: string }[]
+  benefits?: string[]
+  secondaryCta?: string
 }
 
 export interface StudioModules {

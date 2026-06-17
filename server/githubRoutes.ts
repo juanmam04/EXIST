@@ -1,39 +1,46 @@
-import type { Express, Response } from 'express'
-import type { AuthedRequest } from './authMiddleware.js'
+import type { Express, Request, Response } from 'express'
+import type { AuthedRequest } from '../authMiddleware.js'
+import { requireUserId } from '../authMiddleware.js'
+import { applyGitHubHandlerResult, handleGitHubRequest } from './github/handler.js'
 
-/**
- * GitHub API routes — tokens must stay server-side when real integration ships.
- * Current implementation returns 501 until OAuth/App installation is configured.
- */
-export function registerGitHubRoutes(app: Express): void {
-  app.post('/api/github/connect', (_req: AuthedRequest, res: Response) => {
-    res.status(501).json({
-      error: 'GitHub connect not configured',
-      hint: 'Set GITHUB_CLIENT_ID and server-side token storage. Client uses mock adapter until then.',
+function authed(req: Request, res: Response, next: () => void) {
+  requireUserId(req, res, next)
+}
+
+function mount(
+  app: Express,
+  method: 'get' | 'post',
+  route: string,
+  needsAuth: boolean,
+  pathKey: string,
+) {
+  const handler = async (req: Request, res: Response) => {
+    const userId = needsAuth ? (req as AuthedRequest).userId : req.header('x-user-id')?.trim() || null
+    const result = await handleGitHubRequest({
+      method: method.toUpperCase(),
+      path: pathKey,
+      userId,
+      query: req.query as Record<string, string | string[] | undefined>,
+      body: req.body,
     })
-  })
+    applyGitHubHandlerResult(res, result)
+  }
+  if (needsAuth) app[method](route, authed, handler)
+  else app[method](route, handler)
+}
 
-  app.get('/api/github/repos', (_req: AuthedRequest, res: Response) => {
-    res.status(501).json({ error: 'GitHub repos not configured' })
-  })
-
-  app.post('/api/github/repos', (_req: AuthedRequest, res: Response) => {
-    res.status(501).json({ error: 'GitHub create repo not configured' })
-  })
-
-  app.post('/api/github/builds/:buildId/connect-repo', (_req: AuthedRequest, res: Response) => {
-    res.status(501).json({ error: 'Connect repo not configured' })
-  })
-
-  app.post('/api/github/builds/:buildId/create-branch', (_req: AuthedRequest, res: Response) => {
-    res.status(501).json({ error: 'Create branch not configured' })
-  })
-
-  app.post('/api/github/builds/:buildId/commit', (_req: AuthedRequest, res: Response) => {
-    res.status(501).json({ error: 'Commit not configured' })
-  })
-
-  app.post('/api/github/builds/:buildId/pull-request', (_req: AuthedRequest, res: Response) => {
-    res.status(501).json({ error: 'Pull request not configured' })
-  })
+export function registerGitHubRoutes(app: Express): void {
+  mount(app, 'get', '/api/github/status', false, 'status')
+  mount(app, 'get', '/api/github/connection', true, 'connection')
+  mount(app, 'post', '/api/github/oauth/url', true, 'oauth/url')
+  mount(app, 'get', '/api/github/oauth/callback', false, 'oauth/callback')
+  mount(app, 'post', '/api/github/disconnect', true, 'disconnect')
+  mount(app, 'post', '/api/github/repos/list', true, 'repos/list')
+  mount(app, 'post', '/api/github/repos', true, 'repos')
+  mount(app, 'post', '/api/github/repos/inspect', true, 'repos/inspect')
+  mount(app, 'post', '/api/github/repos/latest-commit', true, 'repos/latest-commit')
+  mount(app, 'post', '/api/github/branches', true, 'branches')
+  mount(app, 'post', '/api/github/commits', true, 'commits')
+  mount(app, 'post', '/api/github/pull-requests', true, 'pull-requests')
+  mount(app, 'post', '/api/github/connect', true, 'connect')
 }

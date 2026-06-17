@@ -4,6 +4,7 @@ import { listFiles, readFile } from '../projectFiles/projectFileService'
 import { defaultAppConfig, parseAppConfig } from '../projectFiles/projectTemplates'
 import type { BuildContext } from '../buildStudio/types'
 import { mapProductType } from '../buildStudio/types'
+import { professionalLandingPreviewMeta } from '../buildStudio/designImprovements'
 
 const PAGE_MAP: Record<string, StudioPage['type']> = {
   Home: 'landing',
@@ -84,11 +85,39 @@ export function getPreviewModel(buildId: string, ctx: BuildContext): GeneratedAp
   app.pages = pageFiles.map((f) => {
     const component = f.path.replace('src/pages/', '').replace('.tsx', '')
     const nav = config.navItems.find((n) => n.id === pageIdFromPath(f.path) || n.label === component)
+    const homeContent = component === 'Home' ? f.content : ''
+    const isProfessionalLanding =
+      component === 'Home' &&
+      config.theme.style === 'premium' &&
+      (homeContent.includes('home-professional') ||
+        homeContent.includes('hero-premium') ||
+        homeContent.includes('section-premium'))
+
+    if (isProfessionalLanding) {
+      const meta = professionalLandingPreviewMeta(config, ctx)
+      return {
+        id: pageIdFromPath(f.path),
+        type: 'landing' as const,
+        title: nav?.label ?? (config.locale === 'es' ? 'Inicio' : 'Home'),
+        sections: meta.howItWorks.map((s) => s.title),
+        layout: 'professional' as const,
+        sectionDetails: meta.howItWorks,
+        audienceBlocks: [meta.forClients, meta.forOwners],
+        benefits: meta.benefits,
+        secondaryCta: meta.secondaryCta,
+      }
+    }
+
     return {
       id: pageIdFromPath(f.path),
       type: PAGE_MAP[component] ?? 'custom',
       title: nav?.label ?? component,
-      sections: component === 'Home' ? (config.locale === 'es' ? ['Propuesta', 'Cómo funciona', 'CTA'] : ['Value', 'How it works', 'CTA']) : [],
+      sections:
+        component === 'Home'
+          ? config.locale === 'es'
+            ? ['Propuesta', 'Cómo funciona', 'CTA']
+            : ['Value', 'How it works', 'CTA']
+          : [],
     }
   })
 

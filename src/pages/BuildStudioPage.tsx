@@ -5,6 +5,7 @@ import { StudioChatSidebar } from '../components/studio/StudioChatSidebar'
 import { BuildActivityPanel } from '../components/studio/BuildActivityPanel'
 import { StudioChatPanel } from '../components/studio/StudioChatPanel'
 import { StudioPreviewFrame } from '../components/studio/StudioPreviewFrame'
+import { StudioPreviewSplit } from '../components/studio/StudioPreviewSplit'
 import { StudioDrawer } from '../components/studio/StudioDrawer'
 import { StudioHonestyBar } from '../components/studio/StudioHonestyBar'
 import { StudioHeader } from '../components/studio/StudioHeader'
@@ -171,49 +172,52 @@ function BuildStudioContent({ build }: { build: Build }) {
         </div>
 
         {/* Preview + drawer column */}
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <div className="exist-studio-preview-shell relative min-h-0 flex-1">
-            <StudioPreviewFrame
-              key={refreshKey}
-              app={studio.appState}
-              buildName={build.name}
-              previewSlug={previewSlug}
-              activeRoute={studio.previewRoute}
-              deviceMode={studio.deviceMode}
-              constructing={Boolean(
-                construction?.active &&
-                  (construction.phase === 'write' ||
-                    construction.phase === 'preview' ||
-                    construction.phase === 'version'),
-              )}
-              constructionPhase={construction?.phase}
-              constructionFileCount={construction?.fileCount}
-              constructionVersion={construction?.versionNumber}
-              onRouteChange={setPreviewRoute}
-              onDeviceChange={setDeviceMode}
-              onRefresh={() => setRefreshKey((k) => k + 1)}
-            />
-          </div>
-
-          <div className="exist-studio-panel max-h-[38vh] shrink-0 overflow-hidden lg:max-h-[280px]">
-            <StudioDrawer
-              studio={studio}
-              projectFiles={projectFiles}
-              launchScore={launchScore}
-              launchBlockers={launchBlockers}
-              activeVersion={activeVersion}
-              onTabChange={setDrawerTab}
-              onRestoreVersion={restoreVersionById}
-              onMarkExternalDone={markExternalDone}
-              onUpdateEnvVar={updateEnvVar}
-              onCreatePr={() => void createGitHubPr()}
-              onConnectGitHub={() => void handleConnectGitHub()}
-              onCreateRepo={() => openGitHubSetup()}
-              onUseExistingRepo={() => openGitHubSetup()}
-              onCommitMain={() => void commitVersionToMainHandler()}
-              onDisconnectRepo={disconnectRepo}
-            />
-          </div>
+        <div className="flex min-h-0 flex-1 flex-col">
+          <StudioPreviewSplit
+            preview={
+              <div className="exist-studio-preview-shell relative h-full min-h-0 overflow-hidden">
+                <StudioPreviewFrame
+                  key={refreshKey}
+                  app={studio.appState}
+                  buildName={build.name}
+                  previewSlug={previewSlug}
+                  activeRoute={studio.previewRoute}
+                  deviceMode={studio.deviceMode}
+                  constructing={Boolean(
+                    construction?.active &&
+                      (construction.phase === 'write' ||
+                        construction.phase === 'preview' ||
+                        construction.phase === 'version'),
+                  )}
+                  constructionPhase={construction?.phase}
+                  constructionFileCount={construction?.fileCount}
+                  constructionVersion={construction?.versionNumber}
+                  onRouteChange={setPreviewRoute}
+                  onDeviceChange={setDeviceMode}
+                  onRefresh={() => setRefreshKey((k) => k + 1)}
+                />
+              </div>
+            }
+            drawer={
+              <StudioDrawer
+                studio={studio}
+                projectFiles={projectFiles}
+                launchScore={launchScore}
+                launchBlockers={launchBlockers}
+                activeVersion={activeVersion}
+                onTabChange={setDrawerTab}
+                onRestoreVersion={restoreVersionById}
+                onMarkExternalDone={markExternalDone}
+                onUpdateEnvVar={updateEnvVar}
+                onCreatePr={() => void createGitHubPr()}
+                onConnectGitHub={() => void handleConnectGitHub()}
+                onCreateRepo={() => openGitHubSetup()}
+                onUseExistingRepo={() => openGitHubSetup()}
+                onCommitMain={() => void commitVersionToMainHandler()}
+                onDisconnectRepo={disconnectRepo}
+              />
+            }
+          />
         </div>
       </div>
 

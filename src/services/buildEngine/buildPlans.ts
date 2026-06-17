@@ -13,12 +13,9 @@ import {
 } from '../projectFiles/projectTemplates'
 import * as files from '../projectFiles/projectFileService'
 import {
-  appendPremiumStyles,
   appendProfessionalStyles,
   enhanceCopyForPremium,
   enhanceCopyForProfessionalPage,
-  premiumHomePage,
-  premiumHomeSections,
   professionalHomePage,
 } from '../buildStudio/designImprovements'
 import { resolvePreviewTargetScreen, screenToPagePath } from '../../lib/resolvePreviewTargetScreen'
@@ -285,8 +282,8 @@ export function createBuildPlan(
 
       const homePath = 'src/pages/Home.tsx'
       const beforeHome = readOrEmpty(buildId, homePath)
-      const sections = premiumHomeSections(config, ctx)
-      const afterHome = premiumHomePage({ ...config, copy: enhancedCopy, theme: { ...config.theme, style: 'premium' } }, sections)
+      const pageConfig = { ...config, copy: enhancedCopy, theme: { ...config.theme, style: 'premium' as const } }
+      const afterHome = professionalHomePage(pageConfig, ctx)
       ops.push(op(beforeHome ? 'update' : 'create', homePath, 'Premium landing layout', afterHome, beforeHome || undefined))
 
       const dashPath = 'src/pages/Dashboard.tsx'
@@ -297,7 +294,7 @@ export function createBuildPlan(
       }
 
       const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
-      const afterStyles = appendPremiumStyles(beforeStyles)
+      const afterStyles = appendProfessionalStyles(beforeStyles)
       if (afterStyles !== beforeStyles) {
         ops.push(op('update', 'src/styles.css', 'Premium visual styles', afterStyles, beforeStyles))
       }

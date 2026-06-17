@@ -1,6 +1,9 @@
+export { setGitHubUserIdProvider } from './githubApiClient'
+
 export {
   connectGitHub,
   disconnectGitHub,
+  fetchGitHubConnection,
   getGitHubConnection,
   refreshGitHubToken,
   defaultGitHubConnection,

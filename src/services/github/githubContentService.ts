@@ -1,3 +1,5 @@
+import { ghApi } from './githubApiClient'
+
 function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
@@ -18,15 +20,15 @@ export async function getFile(
 }
 
 export async function createOrUpdateFile(
-  _owner: string,
-  _repo: string,
+  owner: string,
+  repo: string,
   path: string,
-  _content: string,
-  _message: string,
-  _branch?: string,
+  content: string,
+  message: string,
+  branch?: string,
 ): Promise<{ path: string; mock: boolean }> {
-  await delay(300)
-  return { path, mock: true }
+  const result = await commitMultipleFiles(owner, repo, [{ path, content }], branch ?? 'main', message)
+  return { path, mock: result.mock }
 }
 
 export async function getTree(_owner: string, _repo: string, _branch?: string): Promise<string[]> {
@@ -35,12 +37,21 @@ export async function getTree(_owner: string, _repo: string, _branch?: string): 
 }
 
 export async function commitMultipleFiles(
-  _owner: string,
-  _repo: string,
-  _files: FileChange[],
+  owner: string,
+  repo: string,
+  files: FileChange[],
   branch: string,
   message: string,
-): Promise<{ sha: string; branch: string; message: string; mock: boolean }> {
+): Promise<{ sha: string; branch: string; message: string; mock: boolean; url?: string }> {
+  const real = await ghApi<{ sha: string; branch: string; message: string; url: string; mock: boolean }>(
+    '/commits',
+    {
+      method: 'POST',
+      body: JSON.stringify({ owner, repo, branch, message, files }),
+    },
+  )
+  if (real) return real
+
   await delay(600)
   return {
     sha: `mock_${Date.now().toString(36)}`,

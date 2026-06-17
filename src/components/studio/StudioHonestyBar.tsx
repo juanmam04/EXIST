@@ -8,7 +8,8 @@ export function StudioHonestyBar() {
     t('studio.honesty.fileBacked'),
     t('studio.honesty.localStorage'),
   ]
-  if (!STUDIO_CAPABILITIES.realGitHub) items.push(t('studio.honesty.gitMock'))
+  if (STUDIO_CAPABILITIES.realGitHub) items.push(t('studio.honesty.gitReal'))
+  else items.push(t('studio.honesty.gitMock'))
   if (!STUDIO_CAPABILITIES.realDeploy) items.push(t('studio.honesty.deployLater'))
 
   return (

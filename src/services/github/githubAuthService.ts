@@ -1,42 +1,38 @@
-import { STUDIO_CAPABILITIES } from '../../lib/studioConfig'
 import type { GitHubConnection } from '../../types/github'
+import { STUDIO_CAPABILITIES } from '../../lib/studioConfig'
+import { getApiBase } from '../../lib/appUrl'
 
-const API = '/api/github'
+function apiUrl(path: string): string {
+  const base = getApiBase()
+  return `${base}${path.startsWith('/') ? path : `/${path}`}`
+}
+import { ghApi, setGitHubUserIdProvider } from './githubApiClient'
+
+export { setGitHubUserIdProvider }
 
 function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
 
-async function apiPost<T>(path: string, body: unknown): Promise<T | null> {
-  if (!STUDIO_CAPABILITIES.realGitHub) return null
-  try {
-    const res = await fetch(`${API}${path}`, {
+export async function connectGitHub(userId: string, returnTo?: string): Promise<GitHubConnection | 'redirecting'> {
+  if (STUDIO_CAPABILITIES.realGitHub) {
+    const res = await fetch(apiUrl('/api/github/oauth/url'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-User-Id': userId,
+      },
       credentials: 'include',
-      body: JSON.stringify(body),
+      body: JSON.stringify({ returnTo: returnTo ?? window.location.href }),
     })
-    if (!res.ok) return null
-    return (await res.json()) as T
-  } catch {
-    return null
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error((data as { error?: string }).error ?? 'GitHub OAuth unavailable')
+    }
+    const { url } = (await res.json()) as { url: string }
+    window.location.href = url
+    return 'redirecting'
   }
-}
-
-export function defaultGitHubConnection(): GitHubConnection {
-  return {
-    connected: false,
-    accessTokenStatus: 'missing',
-    scopes: [],
-    reposAccess: 'none',
-    selectedRepos: [],
-    isMock: !STUDIO_CAPABILITIES.realGitHub,
-  }
-}
-
-export async function connectGitHub(): Promise<GitHubConnection> {
-  const real = await apiPost<GitHubConnection>('/connect', {})
-  if (real) return { ...real, isMock: false }
 
   await delay(500)
   return {
@@ -51,8 +47,24 @@ export async function connectGitHub(): Promise<GitHubConnection> {
   }
 }
 
+export async function fetchGitHubConnection(userId: string): Promise<GitHubConnection> {
+  if (!STUDIO_CAPABILITIES.realGitHub) return defaultGitHubConnection()
+  try {
+    const res = await fetch(apiUrl('/api/github/connection'), {
+      headers: { 'X-User-Id': userId },
+      credentials: 'include',
+    })
+    if (!res.ok) return defaultGitHubConnection()
+    const data = (await res.json()) as GitHubConnection
+    return { ...data, isMock: false }
+  } catch {
+    return defaultGitHubConnection()
+  }
+}
+
 export async function disconnectGitHub(): Promise<GitHubConnection> {
-  await apiPost('/disconnect', {})
+  const real = await ghApi<GitHubConnection>('/disconnect', { method: 'POST', body: '{}' })
+  if (real) return { ...real, isMock: false }
   return defaultGitHubConnection()
 }
 
@@ -60,14 +72,17 @@ export function getGitHubConnection(stored: GitHubConnection | undefined): GitHu
   return stored ?? defaultGitHubConnection()
 }
 
-export async function refreshGitHubToken(): Promise<GitHubConnection> {
-  const real = await apiPost<GitHubConnection>('/refresh', {})
-  if (real) return real
-  await delay(300)
+export async function refreshGitHubToken(userId: string): Promise<GitHubConnection> {
+  return fetchGitHubConnection(userId)
+}
+
+export function defaultGitHubConnection(): GitHubConnection {
   return {
-    ...defaultGitHubConnection(),
-    connected: true,
-    accessTokenStatus: 'connected',
-    isMock: true,
+    connected: false,
+    accessTokenStatus: 'missing',
+    scopes: [],
+    reposAccess: 'none',
+    selectedRepos: [],
+    isMock: !STUDIO_CAPABILITIES.realGitHub,
   }
 }

@@ -40,6 +40,7 @@ import {
 import type { Build } from '../src/types/build.js'
 import type { User } from '../src/types/user.js'
 import { registerGitHubRoutes } from './githubRoutes.js'
+import { isGitHubConfigured } from './github/config.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
@@ -72,6 +73,7 @@ app.get('/api/health', async (_req, res) => {
     ai: Boolean(process.env.ANTHROPIC_API_KEY),
     model: MODEL,
     db,
+    github: isGitHubConfigured(),
   })
 })
 

@@ -68,21 +68,23 @@ export async function syncVersionToBranch(
 ): Promise<{ branch: string; mock: boolean }> {
   const branch = branchNameFromCommand(version.command)
   const base = baseBranch ?? repo.repo.defaultBranch
-  await createBranch(repo.repo.owner, repo.repo.name, base, branch)
+  const branchResult = await createBranch(repo.repo.owner, repo.repo.name, base, branch)
   const files = (version.changedFiles ?? []).map((path) => ({
     path,
     content: projectFiles.readFile(buildId, path)?.content ?? '',
   }))
+  let commitMock = true
   if (files.length) {
-    await commitMultipleFiles(
+    const committed = await commitMultipleFiles(
       repo.repo.owner,
       repo.repo.name,
       files,
       branch,
       commitMessageFromCommand(version.command),
     )
+    commitMock = committed.mock
   }
-  return { branch, mock: true }
+  return { branch, mock: branchResult.mock || commitMock }
 }
 
 export async function createPrFromVersion(

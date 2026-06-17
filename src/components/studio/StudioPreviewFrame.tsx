@@ -10,6 +10,142 @@ function pageBackground(app: GeneratedApp): { className: string; style?: React.C
   return { className: isLight ? 'bg-zinc-50' : 'bg-zinc-950' }
 }
 
+function ProfessionalLanding({
+  page,
+  app,
+  accent,
+  isLight,
+  bg,
+  bgStyle,
+  text,
+  muted,
+  card,
+}: {
+  page: StudioPage
+  app: GeneratedApp
+  accent: string
+  isLight: boolean
+  bg: string
+  bgStyle?: React.CSSProperties
+  text: string
+  muted: string
+  card: string
+}) {
+  const locale = app.copy?.locale ?? 'en'
+  const copy = app.copy
+  const steps = page.sectionDetails ?? page.sections.map((title) => ({ title, body: '' }))
+  const audience = page.audienceBlocks ?? []
+  const benefits = page.benefits ?? []
+  const secondaryCta = page.secondaryCta ?? (locale === 'es' ? 'Ver cómo funciona' : 'See how it works')
+
+  return (
+    <div className={`${bg} min-h-[360px]`} style={bgStyle}>
+      <div
+        className="relative px-6 py-12 text-center sm:py-16"
+        style={{
+          background: isLight
+            ? `linear-gradient(180deg, color-mix(in srgb, ${accent} 10%, white) 0%, transparent 70%)`
+            : `linear-gradient(180deg, color-mix(in srgb, ${accent} 14%, #0a0a0a) 0%, transparent 70%)`,
+        }}
+      >
+        <p className={`text-[10px] font-medium uppercase tracking-[0.14em] ${muted}`}>
+          {copy?.market ?? page.title}
+        </p>
+        <h1 className={`mx-auto mt-4 max-w-2xl text-2xl font-bold leading-tight tracking-tight sm:text-4xl ${text}`}>
+          {copy?.headline ?? page.title}
+        </h1>
+        <p className={`mx-auto mt-4 max-w-xl text-sm leading-relaxed sm:text-base ${muted}`}>
+          {copy?.subheadline ?? ''}
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            className="rounded-xl px-6 py-3 text-sm font-semibold text-white shadow-lg"
+            style={{ backgroundColor: accent, boxShadow: `0 8px 28px color-mix(in srgb, ${accent} 35%, transparent)` }}
+          >
+            {copy?.primaryCta ?? (locale === 'es' ? 'Empezar' : 'Get started')}
+          </button>
+          <button
+            type="button"
+            className={`rounded-xl border px-6 py-3 text-sm font-medium ${card} ${text}`}
+            style={{ borderColor: `color-mix(in srgb, ${accent} 40%, ${isLight ? '#e4e4e7' : '#333'})` }}
+          >
+            {secondaryCta}
+          </button>
+        </div>
+      </div>
+
+      {steps.length > 0 && (
+        <div className={`border-t px-6 py-10 ${isLight ? 'border-zinc-200' : 'border-white/10'}`}>
+          <h2 className={`mb-6 text-center text-[11px] font-semibold uppercase tracking-[0.14em] ${muted}`}>
+            {locale === 'es' ? 'Cómo funciona' : 'How it works'}
+          </h2>
+          <div className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-3">
+            {steps.map((step, i) => (
+              <div key={step.title} className={`rounded-2xl border ${card} p-5 text-left`}>
+                <span
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold"
+                  style={{ backgroundColor: `color-mix(in srgb, ${accent} 18%, transparent)`, color: accent }}
+                >
+                  {i + 1}
+                </span>
+                <p className={`mt-3 text-sm font-semibold ${text}`}>{step.title}</p>
+                {step.body && <p className={`mt-2 text-xs leading-relaxed ${muted}`}>{step.body}</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {audience.length > 0 && (
+        <div className={`border-t px-6 py-10 ${isLight ? 'border-zinc-200' : 'border-white/10'}`}>
+          <div className="mx-auto grid max-w-4xl gap-4 sm:grid-cols-2">
+            {audience.map((block) => (
+              <div key={block.title} className={`rounded-2xl border ${card} p-5 text-left`}>
+                <p className={`text-sm font-semibold ${text}`}>{block.title}</p>
+                <p className={`mt-2 text-xs leading-relaxed ${muted}`}>{block.body}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {benefits.length > 0 && (
+        <div className={`border-t px-6 py-10 ${isLight ? 'border-zinc-200' : 'border-white/10'}`}>
+          <h2 className={`mb-6 text-center text-[11px] font-semibold uppercase tracking-[0.14em] ${muted}`}>
+            {locale === 'es' ? 'Beneficios' : 'Benefits'}
+          </h2>
+          <div className="mx-auto grid max-w-4xl gap-3 sm:grid-cols-2">
+            {benefits.map((b) => (
+              <div key={b} className={`rounded-xl border ${card} px-4 py-3 text-left`}>
+                <p className={`text-sm font-medium ${text}`}>{b}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className={`border-t px-6 py-12 text-center ${isLight ? 'border-zinc-200' : 'border-white/10'}`}>
+        <h2 className={`text-lg font-semibold ${text}`}>{locale === 'es' ? 'Próximo paso' : 'Next step'}</h2>
+        <p className={`mx-auto mt-2 max-w-md text-sm ${muted}`}>
+          {locale === 'es'
+            ? `Empezá a usar ${copy?.market ?? page.title} con una experiencia más profesional.`
+            : `Start using ${copy?.market ?? page.title} with a more professional experience.`}
+        </p>
+        <button
+          type="button"
+          className="mt-6 rounded-xl px-6 py-3 text-sm font-semibold text-white"
+          style={{ backgroundColor: accent }}
+        >
+          {copy?.primaryCta ?? (locale === 'es' ? 'Empezar' : 'Get started')}
+        </button>
+      </div>
+
+      {copy?.stackNote && <p className={`pb-6 text-center text-[10px] ${muted}`}>{copy.stackNote}</p>}
+    </div>
+  )
+}
+
 function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
   const accent = app.theme.accentColor
   const isLight = app.theme.mode === 'light'
@@ -22,6 +158,21 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
 
   switch (page.type) {
     case 'landing':
+      if (page.layout === 'professional') {
+        return (
+          <ProfessionalLanding
+            page={page}
+            app={app}
+            accent={accent}
+            isLight={isLight}
+            bg={bg}
+            bgStyle={bgStyle}
+            text={text}
+            muted={muted}
+            card={card}
+          />
+        )
+      }
       return (
         <div className={`${bg} min-h-[360px]`} style={bgStyle}>
           <div className="mx-auto max-w-2xl px-6 py-10 text-center sm:py-14">
@@ -264,7 +415,7 @@ export function StudioPreviewFrame({
   const page = app.pages.find((p) => p.id === activeRoute) ?? app.pages[0]
 
   return (
-    <div className="flex h-full flex-col bg-[#0a0a0c]">
+    <div className="flex h-full min-h-0 flex-col bg-[#0a0a0c]">
       {/* Browser chrome */}
       <div className="flex items-center gap-3 border-b border-white/[0.06] bg-[#111113] px-3 py-2.5">
         <div className="flex shrink-0 items-center gap-1.5" aria-hidden>

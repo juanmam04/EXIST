@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { checkDbConnection, isDbConfigured } from '../server/db.js'
+import { isGitHubConfigured } from '../server/github/config.js'
 
 const MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6'
 
@@ -17,5 +18,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ai: Boolean(process.env.ANTHROPIC_API_KEY),
     model: MODEL,
     db,
+    github: isGitHubConfigured(),
   })
 }

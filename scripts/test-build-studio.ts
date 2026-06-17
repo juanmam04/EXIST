@@ -26,6 +26,7 @@ import {
   createEngineVersionMeta,
   handleBuildPrompt,
 } from '../src/services/buildEngine/buildEngine'
+import { refreshPreviewFromFiles } from '../src/services/preview/previewRuntime'
 import * as projectFiles from '../src/services/projectFiles/projectFileService'
 import { needsGitHubGate, requiresGitHubForDeploy, suggestRepoName } from '../src/lib/githubRequirements'
 import { connectGitHub, defaultGitHubConnection } from '../src/services/github/githubAuthService'
@@ -532,6 +533,11 @@ function testAcceptanceImprovePageProfessionally(): void {
   const lastVersion = next.versions[0]
   assert(lastVersion.changes.length >= 3, 'changes logged')
   assert(lastVersion.intent === 'improve_current_page_professionally', 'version intent')
+
+  const previewApp = refreshPreviewFromFiles(build.id, ctx)
+  const homePage = previewApp.pages.find((p) => p.id === 'home')
+  assert(homePage?.layout === 'professional', 'preview uses professional layout')
+  assert(previewApp.copy.headline.includes('Reservá turnos'), 'preview headline updated')
 }
 
 function testAcceptanceSummarize(): void {
@@ -554,7 +560,7 @@ async function testGitHubConnectAndRepo(): Promise<void> {
   console.log('\n── GitHub: connect + create repo ──')
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
-  const conn = await connectGitHub()
+  const conn = await connectGitHub('user-1')
   assert(conn.connected, 'github connected')
   assert(conn.isMock, 'mock labeled')
   state = { ...state, ...studioAfterGitHubConnect(conn) }

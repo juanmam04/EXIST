@@ -83,6 +83,76 @@ export function enhanceCopyForPremium(config: AppConfigModel, ctx: BuildContext)
   return enhanceCopyForProfessionalPage(config, ctx)
 }
 
+export interface ProfessionalLandingPreview {
+  howItWorks: { title: string; body: string }[]
+  forClients: { title: string; body: string }
+  forOwners: { title: string; body: string }
+  benefits: string[]
+  secondaryCta: string
+}
+
+export function professionalLandingPreviewMeta(
+  config: AppConfigModel,
+  ctx: BuildContext,
+): ProfessionalLandingPreview {
+  const locale = config.locale
+  const template = mapProductType(ctx.productType)
+  const secondaryCta =
+    template === 'booking' && locale === 'es'
+      ? 'Ver panel para peluquerías'
+      : locale === 'es'
+        ? 'Ver cómo funciona'
+        : 'See how it works'
+
+  const howItWorks =
+    template === 'booking' && locale === 'es'
+      ? [
+          { title: 'Elegí servicio', body: 'Corte, color o tratamiento — sin mensajes de ida y vuelta.' },
+          { title: 'Elegí horario disponible', body: 'Horarios reales según la agenda del salón.' },
+          { title: 'Confirmá tu turno', body: 'Recibís confirmación al instante.' },
+        ]
+      : locale === 'es'
+        ? [
+            { title: 'Descubrí el valor', body: 'Entendé en segundos qué resuelve el producto.' },
+            { title: 'Probá el flujo', body: 'Un recorrido simple, sin fricción.' },
+            { title: 'Empezá hoy', body: 'CTA claro para convertir.' },
+          ]
+        : [
+            { title: 'Pick a service', body: 'Clear options without back-and-forth messages.' },
+            { title: 'Choose an open slot', body: 'Real availability from the schedule.' },
+            { title: 'Confirm booking', body: 'Instant confirmation for your client.' },
+          ]
+
+  const forClients =
+    template === 'booking' && locale === 'es'
+      ? {
+          title: 'Para clientes',
+          body: 'Reservá cuando quieras, desde el celular, sin esperar respuesta por WhatsApp.',
+        }
+      : locale === 'es'
+        ? { title: 'Para tus usuarios', body: 'Una experiencia clara desde el primer scroll.' }
+        : { title: 'For your users', body: 'A clear experience from the first scroll.' }
+
+  const forOwners =
+    template === 'booking' && locale === 'es'
+      ? {
+          title: 'Para dueños de peluquería',
+          body: 'Gestioná tu agenda, reducí mensajes y llamadas, y seguí el día desde un panel.',
+        }
+      : locale === 'es'
+        ? { title: 'Para tu equipo', body: 'Operación más ordenada y menos caótica.' }
+        : { title: 'For your team', body: 'More organized operations with less chaos.' }
+
+  const benefits =
+    template === 'booking' && locale === 'es'
+      ? ['Gestioná tu agenda', 'Reducí mensajes y llamadas', 'Mostrá disponibilidad real', 'Confirmaciones automáticas']
+      : locale === 'es'
+        ? ['Jerarquía visual más clara', 'Copy específico del producto', 'CTA más fuerte', 'Secciones con propósito']
+        : ['Clearer visual hierarchy', 'Product-specific copy', 'Stronger CTA', 'Purposeful sections']
+
+  return { howItWorks, forClients, forOwners, benefits, secondaryCta }
+}
+
 export function enhanceCopyForProfessionalPage(
   config: AppConfigModel,
   ctx: BuildContext,
@@ -116,49 +186,7 @@ export function enhanceCopyForProfessionalPage(
 
 export function professionalHomePage(config: AppConfigModel, ctx: BuildContext): string {
   const locale = config.locale
-  const template = mapProductType(ctx.productType)
-  const secondaryCta =
-    template === 'booking' && locale === 'es' ? 'Ver panel para peluquerías' : locale === 'es' ? 'Ver cómo funciona' : 'See how it works'
-
-  const howItWorks =
-    template === 'booking' && locale === 'es'
-      ? [
-          { title: 'Elegí servicio', body: 'Corte, color o tratamiento — sin mensajes de ida y vuelta.' },
-          { title: 'Elegí horario disponible', body: 'Horarios reales según la agenda del salón.' },
-          { title: 'Confirmá tu turno', body: 'Recibís confirmación al instante.' },
-        ]
-      : locale === 'es'
-        ? [
-            { title: 'Descubrí el valor', body: 'Entendé en segundos qué resuelve el producto.' },
-            { title: 'Probá el flujo', body: 'Un recorrido simple, sin fricción.' },
-            { title: 'Empezá hoy', body: 'CTA claro para convertir.' },
-          ]
-        : [
-            { title: 'Pick a service', body: 'Clear options without back-and-forth messages.' },
-            { title: 'Choose an open slot', body: 'Real availability from the schedule.' },
-            { title: 'Confirm booking', body: 'Instant confirmation for your client.' },
-          ]
-
-  const forClients =
-    template === 'booking' && locale === 'es'
-      ? { title: 'Para clientes', body: 'Reservá cuando quieras, desde el celular, sin esperar respuesta por WhatsApp.' }
-      : locale === 'es'
-        ? { title: 'Para tus usuarios', body: 'Una experiencia clara desde el primer scroll.' }
-        : { title: 'For your users', body: 'A clear experience from the first scroll.' }
-
-  const forOwners =
-    template === 'booking' && locale === 'es'
-      ? { title: 'Para dueños de peluquería', body: 'Gestioná tu agenda, reducí mensajes y llamadas, y seguí el día desde un panel.' }
-      : locale === 'es'
-        ? { title: 'Para tu equipo', body: 'Operación más ordenada y menos caótica.' }
-        : { title: 'For your team', body: 'More organized operations with less chaos.' }
-
-  const benefits =
-    template === 'booking' && locale === 'es'
-      ? ['Gestioná tu agenda', 'Reducí mensajes y llamadas', 'Mostrá disponibilidad real', 'Confirmaciones automáticas']
-      : locale === 'es'
-        ? ['Jerarquía visual más clara', 'Copy específico del producto', 'CTA más fuerte', 'Secciones con propósito']
-        : ['Clearer visual hierarchy', 'Product-specific copy', 'Stronger CTA', 'Purposeful sections']
+  const { howItWorks, forClients, forOwners, benefits, secondaryCta } = professionalLandingPreviewMeta(config, ctx)
 
   return `import { appConfig } from '../config/appConfig'
 import { Button } from '../components/Button'

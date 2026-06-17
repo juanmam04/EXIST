@@ -12,10 +12,10 @@ export const STUDIO_CAPABILITIES = {
   fileBackedPreview: true,
   versionSnapshots: true,
   envAndExternalTracking: true,
-  mockGitHub: true,
+  realGitHub: viteEnv.VITE_STUDIO_REAL_GITHUB === 'true',
+  mockGitHub: viteEnv.VITE_STUDIO_REAL_GITHUB !== 'true',
   mockPublish: true,
   realDeploy: false,
-  realGitHub: false,
   cloudFileStorage: false,
   llmFileGeneration: false,
 } as const
