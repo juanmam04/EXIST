@@ -14,6 +14,7 @@ import { generateScaffold } from '../projectFiles/projectTemplates'
 import { refreshPreviewFromFiles, inspectAppConfig } from '../preview/previewRuntime'
 import { createBuildPlan } from './buildPlans'
 import { classifyPrompt, normalizeIntent, toEngineIntent } from './intentNormalizer'
+import { resolvePromptWithContext } from '../../lib/studioConversationContext'
 import type {
   BuildPlan,
   EngineApplyResult,
@@ -50,10 +51,11 @@ export function planToProposal(plan: BuildPlan, ctx: BuildContext): StudioPropos
     plan.command,
     ctx,
     plan.language,
-    plan.accentColor || plan.backgroundColor
+    plan.accentColor || plan.backgroundColor || plan.screen
       ? {
           ...(plan.accentColor ? { accentColor: plan.accentColor } : {}),
           ...(plan.backgroundColor ? { backgroundColor: plan.backgroundColor } : {}),
+          ...(plan.screen ? { screen: plan.screen } : {}),
         }
       : undefined,
   )
@@ -86,6 +88,7 @@ export function planToProposal(plan: BuildPlan, ctx: BuildContext): StudioPropos
     readOnly: plan.readOnly,
     accentColor: plan.accentColor,
     backgroundColor: plan.backgroundColor,
+    screen: plan.screen,
     enginePlanId: plan.id,
   }
 }
@@ -98,9 +101,19 @@ export function handleBuildPrompt(
 ): EnginePromptResult {
   ensureProjectFiles(buildId, ctx)
 
-  const classified = classifyPrompt(prompt, recentMessages)
-  const normalized = normalizeIntent(prompt)
+  const resolved = resolvePromptWithContext(prompt, recentMessages)
+  const effectivePrompt = resolved.text
+
+  const classified = classifyPrompt(effectivePrompt, recentMessages)
+  const normalized = normalizeIntent(effectivePrompt)
   const engineIntent = toEngineIntent(classified, normalized)
+
+  const contextPrefix =
+    resolved.fromContext && resolved.ack
+      ? classified.language === 'es'
+        ? `Entendí — ${resolved.ack}. `
+        : `Got it — ${resolved.ack}. `
+      : ''
 
   if (/\b(ignorar|ignore)\b/i.test(prompt)) {
     const res = ignoreAckResponse(classified.language)
@@ -132,7 +145,7 @@ export function handleBuildPrompt(
     }
   }
 
-  const plan = createBuildPlan(buildId, engineIntent, prompt, ctx, normalized.language, normalized.params)
+  const plan = createBuildPlan(buildId, engineIntent, effectivePrompt, ctx, normalized.language, normalized.params)
   if (!plan) {
     return {
       outcome: 'clarification',
@@ -144,12 +157,12 @@ export function handleBuildPrompt(
   }
 
   if (plan.readOnly) {
-    return { outcome: 'read_only', message: plan.summary, plan }
+    return { outcome: 'read_only', message: contextPrefix + plan.summary, plan }
   }
 
   return {
     outcome: 'proposed',
-    message: plan.summary,
+    message: contextPrefix + plan.summary,
     plan,
   }
 }
@@ -256,7 +269,7 @@ export function getEngineLaunchBlockers(
   let msg = formatLaunchBlockersMessage(studio, language)
 
   if (!inspection.hasAppConfig) {
-    msg += language === 'es' ? '\n· Falta src/config/appConfig.ts' : '\n· Missing src/config/appConfig.ts'
+    msg += language === 'es' ? '\n· Falta la configuración del producto' : '\n· Product configuration is missing'
   }
   if (!inspection.hasHome) {
     msg += language === 'es' ? '\n· Falta página Home' : '\n· Missing Home page'

@@ -134,8 +134,8 @@ export function unsupportedResponse(msg: ClassifiedMessage): ChatAgentResponse {
     outcome: 'unsupported',
     content: esEn(
       msg.language,
-      'No interpreté eso como un comando de build. Puedo generar el MVP, cambiar el diseño, agregar login, pagos, admin o revisar qué falta para lanzar.',
-      "I didn't read that as a build command. I can generate the MVP, change design, add login, payments, admin, or check launch blockers.",
+      'No llegué a interpretarlo solo con esa frase. Contame qué pantalla o qué cambio querés — o seguí la conversación con más detalle y lo resuelvo.',
+      "I couldn't interpret that phrase alone. Tell me which screen or change you want — or continue the conversation with more detail and I'll handle it.",
     ),
     suggestions: buildCommandSuggestions(msg.language),
   }
@@ -146,8 +146,8 @@ export function greetingResponse(msg: ClassifiedMessage): ChatAgentResponse {
     outcome: 'info',
     content: esEn(
       msg.language,
-      'Hola. Estoy en Build Studio — decime qué querés construir o cambiar en tu producto.',
-      "Hi. I'm in Build Studio — tell me what to build or change in your product.",
+      'Hola. Soy tu copiloto de producto — puedo armar pantallas, pulir diseño, agregar login, pagos y más. Contame qué querés lograr.',
+      "Hi. I'm your product copilot — I can build screens, polish design, add login, payments, and more. Tell me what you want to achieve.",
     ),
     suggestions: buildCommandSuggestions(msg.language),
   }

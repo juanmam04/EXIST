@@ -17,6 +17,8 @@ import { applyIntent, applyWizardModules, proposeFromIntent } from './buildStudi
 import { normalizeStudioIntent, type NormalizedIntent } from './buildStudio/intentNormalizer'
 import { buildContextFromBuild, mapProductType, type BuildContext } from './buildStudio/types'
 import { initBuildEngine, updateStudioFromProject, restoreProjectVersion } from './buildEngine/buildEngine'
+import { defaultGitHubConnection } from './github/githubAuthService'
+import { migrateSourceControlStatus } from '../types/github'
 import { createEmptyChatThread, normalizeStudioChats } from '../lib/studioChatThreads'
 
 export type { BuildContext } from './buildStudio/types'
@@ -662,6 +664,8 @@ export function migrateStudioState(
       messages: partial.messages ?? [],
       status: partial.status ?? 'ready',
       activityLog: partial.activityLog ?? [],
+      buildActivities: partial.buildActivities ?? [],
+      activeBuildActivityId: partial.activeBuildActivityId,
       externalSetup: partial.externalSetup ?? generateExternalRequirements(appState),
       envVars: partial.envVars ?? generateEnvVars(appState),
       launchReadiness: partial.launchReadiness ?? calculateLaunchReadiness(
@@ -669,7 +673,10 @@ export function migrateStudioState(
         partial.envVars ?? generateEnvVars(appState),
         partial.externalSetup ?? generateExternalRequirements(appState),
       ),
-      gitSync: partial.gitSync ?? defaultGitSync(),
+      gitSync: normalizeGitSync(partial.gitSync ?? defaultGitSync()),
+      buildMode: partial.buildMode ?? 'unset',
+      githubConnection: partial.githubConnection ?? defaultGitHubConnection(),
+      repoConnection: partial.repoConnection,
       previewRoute: partial.previewRoute ?? 'home',
       deviceMode: partial.deviceMode ?? 'desktop',
       drawerTab: partial.drawerTab ?? 'changes',
@@ -698,6 +705,7 @@ export function migrateStudioState(
     activeChatId: initialThread.id,
     status: 'ready',
     activityLog: [],
+    buildActivities: [],
     externalSetup: generateExternalRequirements(appState),
     envVars: generateEnvVars(appState),
     launchReadiness: calculateLaunchReadiness(
@@ -706,6 +714,8 @@ export function migrateStudioState(
       generateExternalRequirements(appState),
     ),
     gitSync: defaultGitSync(),
+    buildMode: 'unset',
+    githubConnection: defaultGitHubConnection(),
     previewRoute: 'home',
     deviceMode: 'desktop',
     drawerTab: 'changes',
@@ -718,9 +728,19 @@ function ensureAppCopy(app: GeneratedApp, ctx: BuildContext, template: StudioTem
   return { ...app, copy: buildAppCopy(ctx, template) }
 }
 
+export function normalizeGitSync(gitSync: import('../types/studio').StudioGitSync): import('../types/studio').StudioGitSync {
+  return {
+    ...gitSync,
+    status: migrateSourceControlStatus(gitSync.status) as import('../types/studio').GitSyncStatus,
+    openPrs: gitSync.openPrs ?? [],
+    unsyncedVersionIds: gitSync.unsyncedVersionIds ?? [],
+    isMock: gitSync.isMock ?? true,
+  }
+}
+
 export function defaultGitSync(): import('../types/studio').StudioGitSync {
   return {
-    status: 'no_repo',
+    status: 'no_github_connected',
     openPrs: [],
     unsyncedVersionIds: [],
     isMock: true,

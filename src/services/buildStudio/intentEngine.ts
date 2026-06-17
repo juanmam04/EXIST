@@ -39,6 +39,7 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     generate_phase_two: 'Agrego funciones de fase 2: admin, settings y analytics.',
     change_primary_button_color: 'Cambio el color del botón principal a azul EXIST.',
     improve_design: 'Mejoro el diseño con estilo premium.',
+    improve_screen_design: 'Puliré el diseño de esa pantalla con un estilo profesional.',
     add_auth: 'Agrego login y módulo de autenticación.',
     add_dashboard: 'Agrego panel de usuario.',
     add_admin: 'Agrego panel de administración.',
@@ -72,6 +73,7 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     generate_phase_two: 'Add Phase 2: admin, settings, and analytics.',
     change_primary_button_color: 'Change the primary CTA color to EXIST blue.',
     improve_design: 'Upgrade to premium design styling.',
+    improve_screen_design: 'Polish that screen with a professional layout.',
     add_auth: 'Add login and authentication.',
     add_dashboard: 'Add user dashboard.',
     add_admin: 'Add admin panel.',
@@ -165,6 +167,28 @@ export function proposeFromIntent(
         'UI',
         'applied',
         { relatedPage: 'home' },
+      ))
+      canAutoApply = true
+      break
+    }
+    case 'improve_screen_design': {
+      const screen = params?.screen ?? 'home'
+      const screenLabel =
+        language === 'es'
+          ? ({ login: 'login', home: 'inicio', checkout: 'checkout', admin: 'admin', dashboard: 'panel', booking: 'reservas', pricing: 'precios' }[screen] ?? screen)
+          : screen
+      proposedChanges.push(
+        language === 'es'
+          ? `Diseño premium en ${screenLabel}`
+          : `Premium layout on ${screenLabel}`,
+        language === 'es' ? 'Tipografía y espaciado más cuidados' : 'Refined typography and spacing',
+        language === 'es' ? 'Formularios y tarjetas más claros' : 'Clearer forms and cards',
+      )
+      changes.push(change(
+        language === 'es' ? `Diseño premium — ${screenLabel}` : `Premium design — ${screenLabel}`,
+        'UI',
+        'applied',
+        { relatedPage: screen === 'home' ? 'home' : screen },
       ))
       canAutoApply = true
       break
@@ -457,6 +481,8 @@ export function applyIntent(
       return { ...next, theme: { ...next.theme, accentColor: params?.accentColor ?? EXIST_BLUE } }
     case 'change_background_color':
       return { ...next, theme: { ...next.theme, backgroundColor: params?.backgroundColor ?? '#34C759' } }
+    case 'improve_screen_design':
+      return { ...next, theme: { ...next.theme, style: 'premium' } }
     case 'improve_design':
       return { ...next, theme: { ...next.theme, style: 'premium' } }
     case 'add_auth':

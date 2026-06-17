@@ -39,6 +39,7 @@ import {
 } from './adminRepository.js'
 import type { Build } from '../src/types/build.js'
 import type { User } from '../src/types/user.js'
+import { registerGitHubRoutes } from './githubRoutes.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
@@ -451,6 +452,8 @@ app.post('/api/admin/reset-db', async (req, res) => {
     res.status(500).json({ error: message })
   }
 })
+
+registerGitHubRoutes(app)
 
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath, { index: false, maxAge: '1h' }))

@@ -280,6 +280,51 @@ export function Login() {
 `
 }
 
+export function premiumLoginPage(locale: 'es' | 'en'): string {
+  return `import { Layout } from '../components/Layout'
+import { Button } from '../components/Button'
+
+export function Login() {
+  return (
+    <Layout title="${locale === 'es' ? 'Ingresar' : 'Sign in'}">
+      <div className="login-shell">
+        <div className="login-card">
+          <p className="login-eyebrow">${locale === 'es' ? 'Bienvenido de nuevo' : 'Welcome back'}</p>
+          <h1 className="login-title">${locale === 'es' ? 'Ingresá a tu cuenta' : 'Sign in to your account'}</h1>
+          <p className="login-subtitle">${locale === 'es' ? 'Accedé a tu panel en segundos.' : 'Access your dashboard in seconds.'}</p>
+          <form className="login-form premium">
+            <label>
+              <span>Email</span>
+              <input type="email" placeholder="you@company.com" autoComplete="email" />
+            </label>
+            <label>
+              <span>${locale === 'es' ? 'Contraseña' : 'Password'}</span>
+              <input type="password" placeholder="••••••••" autoComplete="current-password" />
+            </label>
+            <Button type="submit">${locale === 'es' ? 'Continuar' : 'Continue'}</Button>
+          </form>
+        </div>
+      </div>
+    </Layout>
+  )
+}
+`
+}
+
+export function premiumLoginStyles(): string {
+  return `
+.login-shell { min-height: 70vh; display: flex; align-items: center; justify-content: center; padding: 2rem 1.25rem; }
+.login-card { width: 100%; max-width: 24rem; padding: 2rem; border-radius: 1.25rem; border: 1px solid #27272a; background: linear-gradient(165deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01)); box-shadow: 0 24px 48px rgba(0,0,0,0.35); }
+.login-eyebrow { margin: 0; font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.login-title { margin: 0.75rem 0 0; font-size: 1.5rem; font-weight: 600; line-height: 1.2; }
+.login-subtitle { margin: 0.5rem 0 1.5rem; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+.login-form.premium { display: flex; flex-direction: column; gap: 1rem; }
+.login-form.premium label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.8rem; color: var(--muted); }
+.login-form.premium input { padding: 0.75rem 0.9rem; border-radius: 0.65rem; border: 1px solid #3f3f46; background: #09090b; color: var(--text); font-size: 0.95rem; }
+.login-form.premium input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
+`
+}
+
 function pricingPage(locale: 'es' | 'en'): string {
   return `import { Layout } from '../components/Layout'
 import { Button } from '../components/Button'

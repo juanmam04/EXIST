@@ -72,16 +72,13 @@ function isMostlyUrl(text: string, url: string): boolean {
 }
 
 function isUnclearRequest(c: string): boolean {
+  if (/\b(mejor|dise[nñ]o|premium|lindo|profesional|moderno|hero|landing|boton|botón|layout|visual)\b/.test(c)) {
+    return false
+  }
   return (
     /\bno\s+me\s+gusta\b/.test(c) ||
-    /\bhacelo\s+mejor\b/.test(c) ||
-    /\bhazlo\s+mejor\b/.test(c) ||
-    /\bmake\s+it\s+better\b/.test(c) ||
-    /\besto\s+se\s+ve\b/.test(c) ||
-    /\bse\s+ve\s+(horrible|feo|mal)\b/.test(c) ||
-    /\blooks?\s+(bad|terrible|awful|horrible)\b/.test(c) ||
     /\bno\s+me\s+convence\b/.test(c) ||
-    /\best[aá]\s+mal\b/.test(c)
+    /\best[aá]\s+mal\b/.test(c) && !/\b(arregl|mejor|cambi)\b/.test(c)
   )
 }
 
@@ -138,6 +135,7 @@ function intentToCategory(intent: StudioIntent): MessageCategory {
     case 'change_primary_button_color':
     case 'change_accent_color':
     case 'change_background_color':
+    case 'improve_screen_design':
     case 'improve_design':
       return 'small_ui_change'
     case 'add_mercado_pago':

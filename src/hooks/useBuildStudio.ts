@@ -10,6 +10,7 @@ import {
 import type { Build } from '../types/build'
 import { useBuilds } from '../context/BuildsContext'
 import type {
+  BuildActivity,
   StudioActivity,
   StudioConstructionPhase,
   StudioConstructionState,
@@ -29,6 +30,17 @@ import {
   restoreVersion,
 } from '../services/buildStudioService'
 import {
+  advanceBuildActivity,
+  completeBuildActivityStep,
+  createBuildActivity,
+  finishBuildActivity,
+  planActivityDescriptions,
+  understandActivityDescription,
+} from '../services/buildStudio/buildActivity'
+import { buildAppliedResult, formatSimpleAppliedMessage, summarizeLastChange } from '../services/buildStudio/appliedResponse'
+import { technicalDetailLines } from '../lib/studioSurfaceCopy'
+import { normalizeStudioIntent } from '../services/buildStudio/intentNormalizer'
+import {
   applyBuildPlan,
   createEngineVersionMeta,
   getEngineLaunchBlockers,
@@ -45,6 +57,25 @@ import {
   createPullRequest,
   markVersionSynced,
 } from '../services/gitSyncService'
+import {
+  connectGitHub,
+  connectExistingRepo,
+  createAndConnectRepo,
+  createPrFromVersion,
+  commitVersionToMain,
+} from '../services/github'
+import { needsGitHubGate, requiresGitHubForDeploy, requiresGitHubForExport } from '../lib/githubRequirements'
+import {
+  gitSyncAfterApply,
+  isRealBuild,
+  studioAfterGitHubConnect,
+  studioAfterPreviewOnly,
+  studioAfterRepoConnect,
+  versionAfterCommit,
+  versionAfterPr,
+  versionPreviewOnly,
+} from '../lib/githubStudioState'
+import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 
 function uid(): string {
@@ -73,18 +104,20 @@ async function constructionPause(
   await pause(ms, runId)
 }
 
-function doneSummary(language: 'es' | 'en', _version: number, _fileCount: number, summary: string): string {
-  if (language === 'es') return `Listo — ${summary}`
-  return `Done — ${summary}`
-}
-
 export function useBuildStudio(build: Build) {
   const { updateBuild } = useBuilds()
   const [thinking, setThinking] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [construction, setConstruction] = useState<StudioConstructionState | null>(null)
+  const [liveActivity, setLiveActivity] = useState<BuildActivity | null>(null)
+  const [activityOpen, setActivityOpen] = useState(false)
   const pendingPlansRef = useRef<Map<string, BuildPlan>>(new Map())
+  const pendingCommandRef = useRef<string | null>(null)
   const runControlRef = useRef(createStudioRunControl())
+  const [githubSetupOpen, setGithubSetupOpen] = useState(false)
+  const [saveChangesOpen, setSaveChangesOpen] = useState(false)
+  const [pendingSaveVersionId, setPendingSaveVersionId] = useState<string | null>(null)
+  const [githubBusy, setGithubBusy] = useState(false)
 
   const studio = useMemo(
     () => migrateStudioState(build.workspace.studio, build),
@@ -129,6 +162,7 @@ export function useBuildStudio(build: Build) {
         {
           ...(proposal.accentColor ? { accentColor: proposal.accentColor } : {}),
           ...(proposal.backgroundColor ? { backgroundColor: proposal.backgroundColor } : {}),
+          ...(proposal.screen ? { screen: proposal.screen } : {}),
         },
       )
     },
@@ -205,20 +239,54 @@ export function useBuildStudio(build: Build) {
     })
   }, [clearConstruction, ctx.language, persist])
 
+  const activeBuildActivity =
+    liveActivity ??
+    studio.buildActivities.find((a) => a.id === studio.activeBuildActivityId) ??
+    studio.buildActivities[0]
+
+  const persistActivity = useCallback(
+    (activity: BuildActivity | null) => {
+      setLiveActivity(activity)
+      if (!activity) return
+      persist((prev) => ({
+        ...prev,
+        buildActivities: [activity, ...prev.buildActivities.filter((a) => a.id !== activity.id)].slice(0, 20),
+        activeBuildActivityId: activity.id,
+      }))
+    },
+    [persist],
+  )
+
   const applyPlanWithProgress = useCallback(
     async (
       p: StudioProposal,
       plan: BuildPlan,
-      opts: { existMessageId: string; runId: number; rollbackVersionId: string },
+      opts: { existMessageId: string; runId: number; rollbackVersionId: string; activity?: BuildActivity },
     ): Promise<boolean> => {
-      const { existMessageId, runId, rollbackVersionId } = opts
+      const { existMessageId, runId, rollbackVersionId, activity: startActivity } = opts
       const pause = runControlRef.current.pause.bind(runControlRef.current)
+      const lang = p.language
 
       try {
         setThinking(true)
+        let activity = startActivity ?? liveActivity
+        if (activity) {
+          const { plan: planDesc, apply: applyDesc } = planActivityDescriptions(plan, ctx, lang)
+          activity = completeBuildActivityStep(activity, 'context', lang === 'es' ? 'Contexto del producto leído.' : 'Product context loaded.')
+          activity = completeBuildActivityStep(activity, 'plan', planDesc)
+          setLiveActivity(activity)
+          persistActivity(activity)
+        }
+
         setConstructionPhase('write', { fileCount: plan.fileOperations.length })
         persist((prev) => ({ ...prev, status: 'applying' }))
         await constructionPause(pause, runId)
+
+        if (activity) {
+          const { apply: applyDesc } = planActivityDescriptions(plan, ctx, lang)
+          activity = advanceBuildActivity(activity, 'apply', applyDesc)
+          setLiveActivity(activity)
+        }
 
         let versionNumber = 1
         persist((prev) => {
@@ -228,12 +296,15 @@ export function useBuildStudio(build: Build) {
 
         const versionId = crypto.randomUUID()
 
-      setConstructionPhase('write', { fileCount: plan.fileOperations.length })
-      const result = applyBuildPlan(build.id, plan, ctx, versionId)
+        setConstructionPhase('write', { fileCount: plan.fileOperations.length })
+        const result = applyBuildPlan(build.id, plan, ctx, versionId)
 
         if (!result.applied || result.changedFiles.length === 0) {
           clearConstruction()
           setThinking(false)
+          if (activity) {
+            persistActivity(finishBuildActivity(activity, { failed: true }))
+          }
           persist((prev) => ({
             ...prev,
             status: 'ready',
@@ -252,29 +323,79 @@ export function useBuildStudio(build: Build) {
           return false
         }
 
+        if (activity) {
+          activity = completeBuildActivityStep(
+            activity,
+            'apply',
+            lang === 'es' ? 'Apliqué los cambios en tu producto.' : 'Applied changes to your product.',
+            technicalDetailLines(result.changedFiles, lang).join('\n'),
+          )
+        }
+
         setConstructionPhase('preview', { fileCount: result.changedFiles.length })
         await constructionPause(pause, runId)
 
-      const meta = createEngineVersionMeta(plan, result, versionNumber)
-      const changes = stampChanges(meta.changes, versionId)
+        if (activity) {
+          activity = completeBuildActivityStep(
+            activity,
+            'preview',
+            lang === 'es' ? 'Preview actualizada.' : 'Preview refreshed.',
+          )
+          setLiveActivity(activity)
+        }
 
-      const version = {
-        ...createVersion(p.command, result.appState, changes, build.name, versionNumber),
-        id: versionId,
-        changes,
-        fileSnapshotId: meta.fileSnapshotId,
-        changedFiles: meta.changedFiles,
-        intent: plan.intent as StudioProposal['intent'],
-        summary: meta.summary,
-      }
+        const meta = createEngineVersionMeta(plan, result, versionNumber)
+        const changes = stampChanges(meta.changes, versionId)
+
+        const version = {
+          ...createVersion(p.command, result.appState, changes, build.name, versionNumber),
+          id: versionId,
+          changes,
+          fileSnapshotId: meta.fileSnapshotId,
+          changedFiles: meta.changedFiles,
+          intent: plan.intent as StudioProposal['intent'],
+          summary: meta.summary,
+          githubStatus:
+            prev.buildMode === 'real_build'
+              ? ('unsynced_changes' as const)
+              : ('preview_only_changes' as const),
+          repoUrl: prev.repoConnection?.repo.url,
+        }
 
         setConstructionPhase('version', { fileCount: result.changedFiles.length, versionNumber })
         await constructionPause(pause, runId)
 
-      pendingPlansRef.current.delete(plan.id)
-      const summaryText = doneSummary(p.language, versionNumber, result.changedFiles.length, meta.summary)
+        pendingPlansRef.current.delete(plan.id)
+        const appliedResult = buildAppliedResult(plan, ctx, versionNumber, result.changedFiles, lang)
+        const summaryText = formatSimpleAppliedMessage(appliedResult)
+        let shouldOpenSaveModal = false
 
-      persist((prev) => {
+        if (activity) {
+          activity = completeBuildActivityStep(
+            activity,
+            'version',
+            lang === 'es' ? `Guardé la versión v${versionNumber}.` : `Saved version v${versionNumber}.`,
+          )
+          activity = completeBuildActivityStep(
+            activity,
+            'launch',
+            lang === 'es'
+              ? 'Marcamos que GitHub todavía no tiene estos cambios.'
+              : 'Marked that GitHub does not have these changes yet.',
+          )
+          activity = finishBuildActivity(activity, {
+            versionId,
+            relatedChanges: changes,
+            advancedDetails: technicalDetailLines(result.changedFiles, lang),
+          })
+          setLiveActivity(activity)
+          persistActivity(activity)
+        }
+
+        persist((prev) => {
+        if (prev.buildMode === 'real_build' && prev.repoConnection) {
+          shouldOpenSaveModal = true
+        }
         const envVars = result.envVars.map((v) => {
           const old = prev.envVars.find((e) => e.id === v.id)
           return old?.value ? { ...v, value: old.value, status: old.status } : v
@@ -307,6 +428,7 @@ export function useBuildStudio(build: Build) {
                 ? {
                     ...m,
                     content: summaryText,
+                    result: appliedResult,
                     outcome: 'applied' as const,
                     status: 'completed' as const,
                     versionId,
@@ -319,33 +441,41 @@ export function useBuildStudio(build: Build) {
             logActivity({
               userPrompt: p.command,
               proposedChanges: p.proposedChanges,
-              appliedChanges: [...result.humanSummary, `Files: ${result.changedFiles.join(', ')}`],
+              appliedChanges: result.humanSummary,
               versionId,
               externalRequirementsAdded: externalSetup.map((e) => e.name),
               status: 'applied',
             }),
             ...prev.activityLog,
           ].slice(0, 50),
-          gitSync: {
-            ...prev.gitSync,
-            status: 'unsaved_changes',
-            unsyncedVersionIds: [...prev.gitSync.unsyncedVersionIds, versionId],
-          },
+          gitSync: gitSyncAfterApply(prev.gitSync, versionId, prev.buildMode),
           drawerTab,
-          previewRoute: result.appState.pages[0]?.id ?? prev.previewRoute,
+          previewRoute:
+            plan.intent === 'improve_design'
+              ? 'home'
+              : plan.intent === 'improve_screen_design' && plan.screen
+                ? plan.screen === 'home'
+                  ? 'home'
+                  : plan.screen
+                : result.appState.pages[0]?.id ?? prev.previewRoute,
         }
       })
 
+        setLiveActivity(null)
         setFeedback(summaryText)
         clearConstruction()
         setThinking(false)
+        if (shouldOpenSaveModal) {
+          setPendingSaveVersionId(versionId)
+          setSaveChangesOpen(true)
+        }
         return true
       } catch (e) {
         if (e instanceof StudioRunCancelled) return false
         throw e
       }
     },
-    [build.id, build.name, clearConstruction, ctx, persist, setConstructionPhase],
+    [build.id, build.name, build.originalIdea, clearConstruction, ctx, liveActivity, persist, persistActivity, setConstructionPhase],
   )
 
   const sendCommand = useCallback(
@@ -355,6 +485,37 @@ export function useBuildStudio(build: Build) {
 
       const runId = runControlRef.current.start()
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+
+      if (normalizeStudioIntent(trimmed).intent === 'summarize_changes') {
+        const lastApplied = [...studio.messages].reverse().find((m) => m.role === 'exist' && m.outcome === 'applied')
+        const lastVersion = studio.versions.find((v) => v.id === lastApplied?.versionId) ?? studio.versions[0]
+        const content = summarizeLastChange(build.name, lastApplied?.result, lastVersion?.number, lang)
+
+        const userMsg: StudioMessage = {
+          id: uid(),
+          role: 'user',
+          content: trimmed,
+          createdAt: new Date().toISOString(),
+        }
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: uid(),
+              role: 'exist' as const,
+              content,
+              outcome: 'info' as const,
+              status: 'completed' as const,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }))
+        return null
+      }
+
       const userMsg: StudioMessage = {
         id: uid(),
         role: 'user',
@@ -376,6 +537,12 @@ export function useBuildStudio(build: Build) {
       setThinking(true)
       setFeedback(null)
       setConstructionPhase('interpret')
+      setActivityOpen(true)
+
+      const activity = createBuildActivity(existMsgId, trimmed, lang)
+      const understood = understandActivityDescription(trimmed, lang)
+      let commandActivity = completeBuildActivityStep(activity, 'understand', understood)
+      setLiveActivity(commandActivity)
 
       let recentForEngine: StudioMessage[] = []
       let rollbackVersionId = ''
@@ -443,20 +610,61 @@ export function useBuildStudio(build: Build) {
           !proposal.readOnly
 
         if (shouldAutoApply) {
+          const gate = needsGitHubGate(
+            plan.intent,
+            studio.buildMode,
+            studio.githubConnection.connected,
+            Boolean(studio.repoConnection),
+          )
+          if (gate !== 'none') {
+            pendingCommandRef.current = trimmed
+            setGithubSetupOpen(true)
+            const gateMsg =
+              lang === 'es'
+                ? 'Para convertir esto en software real, conectá GitHub. También podés seguir en modo solo preview.'
+                : 'To turn this into real software, connect GitHub. You can also continue in preview-only mode.'
+            persist((prev) => ({
+              ...prev,
+              status: 'ready',
+              messages: prev.messages.map((m) =>
+                m.id === existMsgId
+                  ? { ...m, content: gateMsg, outcome: 'info' as const, status: 'completed' as const }
+                  : m,
+              ),
+              pendingProposal: proposal,
+              drawerTab: 'source',
+            }))
+            clearConstruction()
+            setThinking(false)
+            setLiveActivity(null)
+            return null
+          }
+
+          const interpretContent =
+            engineResult.message ||
+            (lang === 'es'
+              ? `Entiendo. ${proposal.understanding}`
+              : `Got it. ${proposal.understanding}`)
+
           persist((prev) => ({
             ...prev,
             messages: prev.messages.map((m) =>
               m.id === existMsgId
                 ? {
                     ...m,
-                    content: engineResult.message || proposal.understanding,
+                    content: interpretContent,
                     outcome: 'proposed',
                   }
                 : m,
             ),
             pendingProposal: proposal,
           }))
-          await applyPlanWithProgress(proposal, plan, { existMessageId: existMsgId, runId, rollbackVersionId })
+          await applyPlanWithProgress(proposal, plan, {
+            existMessageId: existMsgId,
+            runId,
+            rollbackVersionId,
+            activity: commandActivity,
+          })
           return proposal
         }
 
@@ -495,7 +703,7 @@ export function useBuildStudio(build: Build) {
         throw e
       }
     },
-    [applyPlanWithProgress, build.id, busy, clearConstruction, ctx, persist, setConstructionPhase, studio],
+    [applyPlanWithProgress, build.id, build.name, build.originalIdea, busy, clearConstruction, ctx, liveActivity, persist, setConstructionPhase, studio.messages, studio.versions],
   )
 
   const applyProposal = useCallback(
@@ -571,11 +779,7 @@ export function useBuildStudio(build: Build) {
       versions: [version, ...studio.versions].slice(0, 30),
       activeVersionId: versionId,
       lastChanges: changes,
-      gitSync: {
-        ...studio.gitSync,
-        status: 'unsaved_changes',
-        unsyncedVersionIds: [...studio.gitSync.unsyncedVersionIds, versionId],
-      },
+      gitSync: gitSyncAfterApply(studio.gitSync, versionId, studio.buildMode),
       activityLog: [
         logActivity({
           userPrompt: command,
@@ -718,47 +922,61 @@ export function useBuildStudio(build: Build) {
       if (!version) return
 
       const branch = branchNameFromCommand(version.command)
-      const changeSet = prepareGitChangeSet(
-        build.id,
-        version,
-        version.intent ?? 'unknown',
-        studio.envVars.filter((v) => v.required).map((v) => v.name),
-        studio.externalSetup.map((e) => e.name),
-      )
+      const envNames = studio.envVars.filter((v) => v.required).map((v) => v.name)
+      const externalNames = studio.externalSetup.map((e) => e.name)
 
-      const pr = await createPullRequest(build.id, {
-        title: changeSet.commitMessage,
-        description: changeSet.prBody,
-        branch,
-        command: version.command,
-        changes: version.changes,
-        versionNumber: version.number,
-        envRequired: studio.envVars.map((v) => v.name),
-        externalRequired: studio.externalSetup.map((e) => e.name),
-      })
+      let pr: { url: string; number: number; branch: string; mock?: boolean }
+      let prTitle: string
+
+      if (studio.repoConnection && studio.buildMode === 'real_build') {
+        const created = await createPrFromVersion(build.id, studio.repoConnection, version, envNames, externalNames)
+        pr = { url: created.url, number: created.number, branch: created.branch, mock: created.mock }
+        prTitle = created.title
+      } else {
+        const changeSet = prepareGitChangeSet(
+          build.id,
+          version,
+          version.intent ?? 'unknown',
+          envNames,
+          externalNames,
+        )
+        const legacy = await createPullRequest(build.id, {
+          title: changeSet.commitMessage,
+          description: changeSet.prBody,
+          branch,
+          command: version.command,
+          changes: version.changes,
+          versionNumber: version.number,
+          envRequired: studio.envVars.map((v) => v.name),
+          externalRequired: externalNames,
+        })
+        pr = legacy
+        prTitle = changeSet.commitMessage
+      }
 
       const versions = studio.versions.map((v) =>
         v.id === version.id
-          ? { ...v, gitBranch: branch, prUrl: pr.url, syncedToGitHub: true }
+          ? versionAfterPr(v, pr, studio.gitSync.repoUrl ?? studio.repoConnection?.repo.url ?? '')
           : v,
       )
 
+      const mockLabel = pr.mock !== false ? ' (mock)' : ''
       persist({
         ...studio,
         versions,
         gitSync: markVersionSynced(studio.gitSync, version.id, {
           status: 'pr_created',
-          currentBranch: branch,
-          openPrs: [{ title: changeSet.commitMessage, url: pr.url, branch }],
-          repoName: studio.gitSync.repoName ?? `${build.name.toLowerCase().replace(/\s+/g, '-')}`,
-          repoUrl: studio.gitSync.repoUrl ?? 'https://github.com/exist-demo/repo',
-          isMock: true,
+          currentBranch: pr.branch,
+          openPrs: [{ title: prTitle, url: pr.url, branch: pr.branch, number: pr.number }],
+          repoName: studio.gitSync.repoName ?? studio.repoConnection?.repo.name,
+          repoUrl: studio.gitSync.repoUrl ?? studio.repoConnection?.repo.url,
+          isMock: studio.githubConnection.isMock,
         }),
         activityLog: [
           logActivity({
             userPrompt: version.command,
             proposedChanges: [],
-            appliedChanges: [`PR created (mock): ${pr.url}`, ...changeSet.changedFiles],
+            appliedChanges: [`PR created${mockLabel}: ${pr.url}`],
             versionId: version.id,
             externalRequirementsAdded: [],
             status: 'git_synced',
@@ -768,30 +986,187 @@ export function useBuildStudio(build: Build) {
         drawerTab: 'source',
       })
     },
-    [build.id, build.name, persist, studio],
+    [build.id, persist, studio],
   )
+
+  const commitVersionToMainHandler = useCallback(
+    async (versionId?: string) => {
+      const version = studio.versions.find((v) => v.id === (versionId ?? studio.activeVersionId))
+      if (!version || !studio.repoConnection) return
+
+      const commit = await commitVersionToMain(build.id, studio.repoConnection, version)
+      const versions = studio.versions.map((v) =>
+        v.id === version.id
+          ? versionAfterCommit(v, commit, studio.repoConnection!.repo.url)
+          : v,
+      )
+
+      persist({
+        ...studio,
+        versions,
+        gitSync: markVersionSynced(studio.gitSync, version.id, {
+          status: 'committed_to_main',
+          currentBranch: commit.branch,
+          latestCommit: commit.message,
+          latestCommitSha: commit.sha,
+          isMock: commit.mock !== false,
+        }),
+        drawerTab: 'source',
+      })
+    },
+    [build.id, persist, studio],
+  )
+
+  const handleConnectGitHub = useCallback(async () => {
+    setGithubBusy(true)
+    try {
+      const connection = await connectGitHub()
+      persist({ ...studio, ...studioAfterGitHubConnect(connection) })
+      setGithubSetupOpen(true)
+    } finally {
+      setGithubBusy(false)
+    }
+  }, [persist, studio])
+
+  const handlePreviewOnly = useCallback(() => {
+    persist({ ...studio, ...studioAfterPreviewOnly() })
+    setGithubSetupOpen(false)
+    const cmd = pendingCommandRef.current
+    pendingCommandRef.current = null
+    if (cmd) void sendCommand(cmd, { autoApply: true })
+  }, [persist, studio, sendCommand])
+
+  const handleCreateRepo = useCallback(
+    async (input: {
+      name: string
+      owner: string
+      visibility: 'public' | 'private'
+      description: string
+      initializeWithReadme: boolean
+    }) => {
+      setGithubBusy(true)
+      try {
+        const { repo, initialCommit } = await createAndConnectRepo(
+          {
+            name: input.name,
+            owner: input.owner,
+            visibility: input.visibility,
+            description: input.description,
+            initializeWithReadme: input.initializeWithReadme,
+            addGitignore: true,
+          },
+          build.name,
+        )
+        repo.latestCommit = initialCommit
+        persist({
+          ...studio,
+          ...studioAfterRepoConnect(repo, studio.githubConnection, initialCommit.message),
+        })
+        setGithubSetupOpen(false)
+        const cmd = pendingCommandRef.current
+        pendingCommandRef.current = null
+        if (cmd) void sendCommand(cmd, { autoApply: true })
+      } finally {
+        setGithubBusy(false)
+      }
+    },
+    [build.name, persist, studio, sendCommand],
+  )
+
+  const handleConnectExistingRepo = useCallback(
+    async (owner: string, name: string) => {
+      setGithubBusy(true)
+      try {
+        const repo = await connectExistingRepo({ owner, name })
+        persist({
+          ...studio,
+          ...studioAfterRepoConnect(repo, studio.githubConnection),
+        })
+        setGithubSetupOpen(false)
+        const cmd = pendingCommandRef.current
+        pendingCommandRef.current = null
+        if (cmd) void sendCommand(cmd, { autoApply: true })
+      } finally {
+        setGithubBusy(false)
+      }
+    },
+    [persist, studio, sendCommand],
+  )
+
+  const handleSaveToGitHubChoice = useCallback(
+    async (option: SaveToGitHubOption) => {
+      const versionId = pendingSaveVersionId ?? studio.activeVersionId
+      setSaveChangesOpen(false)
+      setPendingSaveVersionId(null)
+
+      if (option === 'discard') return
+
+      if (option === 'exist_only') {
+        const versions = studio.versions.map((v) => (v.id === versionId ? versionPreviewOnly(v) : v))
+        persist({
+          ...studio,
+          versions,
+          gitSync: { ...studio.gitSync, status: 'preview_only_changes' },
+        })
+        return
+      }
+
+      if (option === 'pull_request') {
+        await createGitHubPr(versionId)
+        return
+      }
+
+      if (option === 'commit_main') {
+        await commitVersionToMainHandler(versionId)
+      }
+    },
+    [commitVersionToMainHandler, createGitHubPr, pendingSaveVersionId, persist, studio],
+  )
+
+  const openGitHubSetup = useCallback(() => setGithubSetupOpen(true), [])
+
+  const disconnectRepo = useCallback(() => {
+    persist({
+      ...studio,
+      buildMode: 'unset',
+      repoConnection: undefined,
+      gitSync: {
+        ...studio.gitSync,
+        status: studio.githubConnection.connected ? 'github_connected_no_repo' : 'no_github_connected',
+        repoName: undefined,
+        repoUrl: undefined,
+        unsyncedVersionIds: studio.gitSync.unsyncedVersionIds,
+      },
+    })
+  }, [persist, studio])
 
   const connectRepoMock = useCallback(
     (repoName: string) => {
-      persist({
-        ...studio,
-        gitSync: {
-          ...studio.gitSync,
-          status: 'repo_connected',
-          repoName,
-          repoUrl: `https://github.com/exist-demo/${repoName}`,
-          isMock: true,
-        },
+      void handleCreateRepo({
+        name: repoName,
+        owner: studio.githubConnection.githubUser ?? 'dev-user',
+        visibility: 'private',
+        description: build.name,
+        initializeWithReadme: true,
       })
     },
-    [persist, studio],
+    [build.name, handleCreateRepo, studio.githubConnection.githubUser],
   )
 
   const exportProject = useCallback(() => {
+    if (requiresGitHubForExport() && !isRealBuild(studio)) {
+      setGithubSetupOpen(true)
+      setFeedback(
+        locale === 'es'
+          ? 'Para exportar código real, conectá GitHub primero.'
+          : 'Connect GitHub first to export real code.',
+      )
+      return 0
+    }
     const count = downloadProjectExport(build.id, build.name)
     setFeedback(locale === 'es' ? 'Copia de seguridad descargada.' : 'Backup downloaded.')
     return count
-  }, [build.id, build.name, locale])
+  }, [build.id, build.name, locale, studio])
 
   const newChat = useCallback(() => {
     if (busy) return
@@ -851,6 +1226,23 @@ export function useBuildStudio(build: Build) {
     markExternalDone,
     createGitHubPr,
     connectRepoMock,
+    handleConnectGitHub,
+    handlePreviewOnly,
+    handleCreateRepo,
+    handleConnectExistingRepo,
+    handleSaveToGitHubChoice,
+    commitVersionToMainHandler,
+    openGitHubSetup,
+    disconnectRepo,
+    githubSetupOpen,
+    setGithubSetupOpen,
+    saveChangesOpen,
+    setSaveChangesOpen,
+    pendingSaveVersionId,
+    githubBusy,
     persist,
+    activeBuildActivity,
+    activityOpen,
+    setActivityOpen,
   }
 }

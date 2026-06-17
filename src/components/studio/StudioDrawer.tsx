@@ -5,7 +5,6 @@ import type {
   StudioChange,
   StudioDrawerTab,
   StudioEnvVar,
-  StudioGitSync,
   StudioState,
   StudioVersion,
 } from '../../types/studio'
@@ -159,12 +158,11 @@ function VersionsTab({
               {t('studio.drawer.versionMeta', { changes: v.changes.length })}
             </span>
             <span className="mt-1 block text-[10px] text-zinc-600">
-              {t('studio.drawer.versionLaunch', {
-                score: v.launchReadinessScore,
-                sync: v.syncedToGitHub
-                  ? t('studio.drawer.syncedMock')
-                  : t('studio.drawer.savedInExist'),
-              })}
+              {v.githubStatus
+                ? t(`studio.github.versionStatus.${v.githubStatus}`, { defaultValue: v.githubStatus })
+                : v.syncedToGitHub
+                  ? t('studio.github.versionStatus.pr_created')
+                  : t('studio.github.versionStatus.unsynced_changes')}
             </span>
           </button>
         </li>
@@ -325,63 +323,7 @@ function LaunchTab({
   )
 }
 
-function SourceControlTab({
-  gitSync,
-  activeVersion,
-  onCreatePr,
-  onConnectRepo,
-  repoConnected,
-}: {
-  gitSync: StudioGitSync
-  activeVersion?: StudioVersion
-  onCreatePr: () => void
-  onConnectRepo: (name: string) => void
-  repoConnected: boolean
-}) {
-  const { t } = useTranslation()
-  return (
-    <div className="space-y-3">
-      <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
-        {t('studio.drawer.gitHonestBanner')}
-      </div>
-      <p className="text-xs text-zinc-400">
-        {t('studio.drawer.gitStatus')}: <span className="text-white">{gitSync.status.replace(/_/g, ' ')}</span>
-        {gitSync.isMock && <span className="text-zinc-600"> · {t('studio.drawer.previewOnly')}</span>}
-      </p>
-      {repoConnected ? (
-        <>
-          <p className="text-xs text-zinc-500">{t('studio.drawer.repo')}: {gitSync.repoUrl}</p>
-          {activeVersion && !activeVersion.syncedToGitHub && (
-            <div className="space-y-2 rounded-lg border border-exist-border p-3">
-              <p className="text-sm text-white">{t('studio.drawer.syncVersion', { version: activeVersion.number })}</p>
-              <p className="text-xs text-zinc-500">
-                {t('studio.drawer.branch')}: exist/{activeVersion.command.slice(0, 20).toLowerCase().replace(/\s+/g, '-')}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={onCreatePr}>{t('studio.drawer.createPr')}</Button>
-                <Button size="sm" variant="ghost">{t('studio.drawer.saveExistOnly')}</Button>
-              </div>
-            </div>
-          )}
-          {gitSync.openPrs.map((pr) => (
-            <a key={pr.url} href={pr.url} className="block text-xs text-exist-accent hover:underline">
-              {pr.title}
-            </a>
-          ))}
-        </>
-      ) : (
-        <div className="space-y-2">
-          <p className="text-sm text-zinc-300">{t('studio.drawer.gitNotConnected')}</p>
-          <Button size="sm" variant="secondary" onClick={() => onConnectRepo('my-app')}>
-            {t('studio.drawer.connectRepoMock')}
-          </Button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-interface StudioDrawerProps {
+import { SourceControlPanel } from './SourceControlPanel'
   studio: StudioState
   projectFiles: ProjectFile[]
   launchScore: number
@@ -392,8 +334,11 @@ interface StudioDrawerProps {
   onMarkExternalDone: (id: string) => void
   onUpdateEnvVar: (id: string, value: string) => void
   onCreatePr: () => void
-  onConnectRepo: (name: string) => void
-  repoConnected: boolean
+  onConnectGitHub: () => void
+  onCreateRepo: () => void
+  onUseExistingRepo: () => void
+  onCommitMain: () => void
+  onDisconnectRepo: () => void
 }
 
 export function StudioDrawer({
@@ -407,8 +352,11 @@ export function StudioDrawer({
   onMarkExternalDone,
   onUpdateEnvVar,
   onCreatePr,
-  onConnectRepo,
-  repoConnected,
+  onConnectGitHub,
+  onCreateRepo,
+  onUseExistingRepo,
+  onCommitMain,
+  onDisconnectRepo,
 }: StudioDrawerProps) {
   const { t } = useTranslation()
   return (
@@ -451,12 +399,15 @@ export function StudioDrawer({
           <LaunchTab items={studio.launchReadiness} score={launchScore} blockers={launchBlockers} />
         )}
         {studio.drawerTab === 'source' && (
-          <SourceControlTab
-            gitSync={studio.gitSync}
+          <SourceControlPanel
+            studio={studio}
             activeVersion={activeVersion}
+            onConnectGitHub={onConnectGitHub}
+            onCreateRepo={onCreateRepo}
+            onUseExistingRepo={onUseExistingRepo}
             onCreatePr={onCreatePr}
-            onConnectRepo={onConnectRepo}
-            repoConnected={repoConnected}
+            onCommitMain={onCommitMain}
+            onDisconnectRepo={onDisconnectRepo}
           />
         )}
       </div>

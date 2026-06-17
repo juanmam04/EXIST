@@ -1,5 +1,5 @@
-import { useRef, useEffect, useMemo } from 'react'
-import type { StudioConstructionState, StudioMessage, StudioProposal } from '../../types/studio'
+import { useRef, useEffect, useMemo, useState } from 'react'
+import type { StudioConstructionState, StudioMessage, StudioMessageResult, StudioProposal } from '../../types/studio'
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
 import { StudioConstructionProgress } from './StudioConstructionProgress'
@@ -126,6 +126,62 @@ function UserBubble({ content }: { content: string }) {
   )
 }
 
+function ExistAppliedResult({
+  result,
+  fallbackContent,
+}: {
+  result?: StudioMessageResult
+  fallbackContent: string
+}) {
+  const { t } = useTranslation()
+  const [showAdvanced, setShowAdvanced] = useState(false)
+
+  if (!result) {
+    return <p className="whitespace-pre-wrap">{fallbackContent}</p>
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-zinc-100">{result.summary}</p>
+      {result.changeBullets.length > 0 && (
+        <ul className="space-y-1">
+          {result.changeBullets.map((bullet) => (
+            <li key={bullet} className="flex gap-2 text-sm text-zinc-300">
+              <span className="text-exist-accent">·</span>
+              <span>{bullet}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(result.versionLine || result.statusLine) && (
+        <div className="space-y-0.5 text-[11px] text-zinc-500">
+          {result.versionLine && <p>{result.versionLine}</p>}
+          {result.statusLine && <p>{result.statusLine}</p>}
+        </div>
+      )}
+      {result.nextHint && <p className="text-[11px] leading-relaxed text-zinc-500">{result.nextHint}</p>}
+      {result.advancedDetails && result.advancedDetails.length > 0 && (
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="text-[11px] text-zinc-500 underline-offset-2 transition-colors hover:text-zinc-300 hover:underline"
+          >
+            {showAdvanced ? t('studio.chat.hideTechnical') : t('studio.chat.showTechnical')}
+          </button>
+          {showAdvanced && (
+            <ul className="mt-2 space-y-1 rounded-lg border border-white/[0.06] bg-black/20 p-3 font-mono text-[10px] leading-relaxed text-zinc-500">
+              {result.advancedDetails.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ExistBubble({
   message,
   showProposal,
@@ -193,7 +249,7 @@ function ExistBubble({
               versionNumber={construction.versionNumber}
             />
           ) : (
-            <p className="whitespace-pre-wrap">{message.content}</p>
+            <ExistAppliedResult result={message.result} fallbackContent={message.content} />
           )}
 
           {message.suggestions && message.suggestions.length > 0 && (
@@ -230,6 +286,8 @@ interface StudioChatPanelProps {
   onSend: () => void
   onStop: () => void
   onOpenHistory?: () => void
+  onNewChat?: () => void
+  headerActions?: React.ReactNode
   thinking: boolean
   busy?: boolean
   construction?: StudioConstructionState | null
@@ -247,6 +305,8 @@ export function StudioChatPanel({
   onSend,
   onStop,
   onOpenHistory,
+  onNewChat,
+  headerActions,
   thinking,
   busy = false,
   construction,
@@ -294,23 +354,34 @@ export function StudioChatPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-white/[0.06] bg-gradient-to-r from-exist-accent/[0.06] to-transparent px-4 py-4">
-        <div className="flex items-start justify-between gap-2">
+      <header className="border-b border-white/[0.06] bg-gradient-to-r from-exist-accent/[0.06] to-transparent px-4 py-3.5">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-white">{t('studio.buildWithExist')}</h2>
-            <p className="mt-1 text-xs leading-relaxed text-zinc-500">{t('studio.chatSubtitle')}</p>
+            <p className="mt-0.5 text-xs leading-relaxed text-zinc-500">{t('studio.chatSubtitle')}</p>
           </div>
-          {onOpenHistory && (
-            <div className="flex shrink-0 gap-1">
+          <div className="flex shrink-0 items-center gap-1.5">
+            {headerActions}
+            {onOpenHistory && (
               <button
                 type="button"
                 onClick={onOpenHistory}
-                className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-400 transition-colors hover:border-exist-accent/30 hover:text-white lg:hidden"
+                className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-400 transition-colors hover:border-exist-accent/30 hover:text-white"
               >
                 {t('studio.chatHistory.open')}
               </button>
-            </div>
-          )}
+            )}
+            {onNewChat && (
+              <button
+                type="button"
+                onClick={onNewChat}
+                className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-400 transition-colors hover:border-exist-accent/30 hover:text-white"
+                title={t('studio.chatHistory.newChat')}
+              >
+                +
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -363,21 +434,19 @@ export function StudioChatPanel({
 
       <div className="border-t border-white/[0.06] bg-[#0a0a0c]/50 px-3 py-3">
         {messages.length > 0 && (
-          <div className="exist-studio-chat-scroll mb-3 max-h-20 overflow-x-auto overflow-y-hidden">
-            <div className="flex flex-wrap gap-1.5 pb-1">
-              {Object.entries(quickCommandGroups).map(([group, cmds]) =>
-                cmds.slice(0, group === 'core' ? 4 : 2).map((item) => (
-                  <button
-                    key={`${group}-${item.command}`}
-                    type="button"
-                    disabled={inputDisabled}
-                    onClick={() => onQuickCommand(item.command)}
-                    className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 text-[10px] text-zinc-400 transition-colors hover:border-exist-accent/30 hover:text-white disabled:opacity-40"
-                  >
-                    {item.label}
-                  </button>
-                )),
-              )}
+          <div className="exist-studio-chat-scroll mb-2.5 overflow-x-auto">
+            <div className="flex gap-1.5 pb-1">
+              {(quickCommandGroups.core ?? []).slice(0, 5).map((item) => (
+                <button
+                  key={item.command}
+                  type="button"
+                  disabled={inputDisabled}
+                  onClick={() => onQuickCommand(item.command)}
+                  className="shrink-0 rounded-full border border-white/[0.06] bg-white/[0.02] px-2.5 py-1 text-[10px] text-zinc-500 transition-colors hover:border-exist-accent/25 hover:text-zinc-300 disabled:opacity-40"
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
         )}

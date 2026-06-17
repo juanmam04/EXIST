@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import type { Build } from '../types/build'
 import { StudioChatSidebar } from '../components/studio/StudioChatSidebar'
+import { BuildActivityPanel } from '../components/studio/BuildActivityPanel'
 import { StudioChatPanel } from '../components/studio/StudioChatPanel'
 import { StudioPreviewFrame } from '../components/studio/StudioPreviewFrame'
 import { StudioDrawer } from '../components/studio/StudioDrawer'
@@ -11,6 +12,11 @@ import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
 import { useBuilds } from '../context/BuildsContext'
 import { useBuildStudio } from '../hooks/useBuildStudio'
+import { GitHubSetupModal } from '../components/studio/GitHubSetupModal'
+import { SaveChangesModal } from '../components/studio/SaveChangesModal'
+import { PreviewOnlyBadge } from '../components/studio/PreviewOnlyBadge'
+import { isRepoConnected } from '../lib/githubStudioState'
+import { requiresGitHubForDeploy } from '../lib/githubRequirements'
 import { getPreviewSlug } from '../services/buildStudioService'
 import { useTranslation } from 'react-i18next'
 
@@ -35,6 +41,20 @@ function BuildStudioContent({ build }: { build: Build }) {
     markExternalDone,
     createGitHubPr,
     connectRepoMock,
+    handleConnectGitHub,
+    handlePreviewOnly,
+    handleCreateRepo,
+    handleConnectExistingRepo,
+    handleSaveToGitHubChoice,
+    commitVersionToMainHandler,
+    openGitHubSetup,
+    disconnectRepo,
+    githubSetupOpen,
+    setGithubSetupOpen,
+    saveChangesOpen,
+    setSaveChangesOpen,
+    pendingSaveVersionId,
+    githubBusy,
     saveManualVersion,
     feedback,
     projectStats,
@@ -45,6 +65,9 @@ function BuildStudioContent({ build }: { build: Build }) {
     newChat,
     switchChat,
     deleteChat,
+    activeBuildActivity,
+    activityOpen,
+    setActivityOpen,
   } = useBuildStudio(build)
 
   const [input, setInput] = useState('')
@@ -65,7 +88,14 @@ function BuildStudioContent({ build }: { build: Build }) {
   }, [studio.activeChatId])
 
   const previewSlug = getPreviewSlug(build.name)
-  const repoConnected = studio.gitSync.status !== 'no_repo'
+
+  const handlePublish = () => {
+    if (requiresGitHubForDeploy() && !isRepoConnected(studio)) {
+      setGithubSetupOpen(true)
+      return
+    }
+    setPublishMock(true)
+  }
 
   const handleSend = async () => {
     const cmd = input.trim()
@@ -89,15 +119,18 @@ function BuildStudioContent({ build }: { build: Build }) {
         pageCount={projectStats.pageCount}
         feedback={feedback}
         onSave={() => saveManualVersion()}
-        onPublish={() => setPublishMock(true)}
+        onPublish={handlePublish}
         onExport={() => exportProject()}
       />
 
       <StudioHonestyBar />
+      <div className="flex items-center gap-2 px-4 pt-2 lg:px-4">
+        <PreviewOnlyBadge studio={studio} />
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row lg:gap-4 lg:p-4">
         {/* Chat column */}
-        <div className="flex h-[42vh] min-h-[280px] w-full shrink-0 flex-col lg:h-auto lg:w-[min(440px,34vw)] xl:w-[min(480px,32vw)]">
+        <div className="flex h-[42vh] min-h-[280px] w-full shrink-0 flex-col lg:h-auto lg:w-[min(400px,30vw)] xl:w-[min(440px,28vw)]">
           <div className="exist-studio-panel flex h-full min-h-0 overflow-hidden">
             <StudioChatSidebar
               threads={studio.chatThreads}
@@ -116,6 +149,15 @@ function BuildStudioContent({ build }: { build: Build }) {
                 onSend={() => void handleSend()}
                 onStop={stopConstruction}
                 onOpenHistory={() => setHistoryOpen(true)}
+                onNewChat={() => newChat()}
+                headerActions={
+                  <BuildActivityPanel
+                    activity={activeBuildActivity}
+                    open={activityOpen}
+                    onToggle={() => setActivityOpen((v) => !v)}
+                    onClose={() => setActivityOpen(false)}
+                  />
+                }
                 thinking={thinking}
                 busy={busy}
                 construction={construction}
@@ -166,15 +208,43 @@ function BuildStudioContent({ build }: { build: Build }) {
               onMarkExternalDone={markExternalDone}
               onUpdateEnvVar={updateEnvVar}
               onCreatePr={() => void createGitHubPr()}
-              onConnectRepo={connectRepoMock}
-              repoConnected={repoConnected}
+              onConnectGitHub={() => void handleConnectGitHub()}
+              onCreateRepo={() => openGitHubSetup()}
+              onUseExistingRepo={() => openGitHubSetup()}
+              onCommitMain={() => void commitVersionToMainHandler()}
+              onDisconnectRepo={disconnectRepo}
             />
           </div>
         </div>
       </div>
 
+      <GitHubSetupModal
+        open={githubSetupOpen}
+        buildName={build.name}
+        studio={studio}
+        busy={githubBusy}
+        onClose={() => setGithubSetupOpen(false)}
+        onConnectGitHub={handleConnectGitHub}
+        onPreviewOnly={handlePreviewOnly}
+        onCreateRepo={handleCreateRepo}
+        onConnectExisting={handleConnectExistingRepo}
+      />
+
+      <SaveChangesModal
+        open={saveChangesOpen}
+        versionNumber={studio.versions.find((v) => v.id === pendingSaveVersionId)?.number}
+        isMock={studio.githubConnection.isMock}
+        busy={githubBusy}
+        onClose={() => setSaveChangesOpen(false)}
+        onChoose={(opt) => void handleSaveToGitHubChoice(opt)}
+      />
+
       <Modal open={publishMock} onClose={() => setPublishMock(false)} title={t('studio.publishTitle')}>
-        <p className="text-sm leading-relaxed text-zinc-400">{t('studio.publishSubtitle')}</p>
+        <p className="text-sm leading-relaxed text-zinc-400">
+          {requiresGitHubForDeploy() && !isRepoConnected(studio)
+            ? t('studio.github.deployRequiresGitHub')
+            : t('studio.publishSubtitle')}
+        </p>
         <div className="mt-4 rounded-xl border border-exist-accent/20 bg-exist-accent/5 px-4 py-3 text-center text-sm text-exist-accent">
           {build.name}
         </div>

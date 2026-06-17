@@ -1,3 +1,5 @@
+import type { GitHubConnection, StudioBuildMode, StudioRepoConnection } from './github'
+
 export type StudioTemplate =
   | 'saas'
   | 'marketplace'
@@ -127,6 +129,10 @@ export interface StudioVersion {
   prUrl?: string
   deploymentUrl?: string
   syncedToGitHub: boolean
+  /** Source control state for this version */
+  githubStatus?: GitSyncStatus
+  repoUrl?: string
+  deployed?: boolean
   fileSnapshotId?: string
   changedFiles?: string[]
   intent?: StudioIntent
@@ -159,6 +165,18 @@ export interface StudioMessage {
   rollbackVersionId?: string
   linkedUserMessageId?: string
   command?: string
+  /** Progressive disclosure: simple summary + optional technical details */
+  result?: StudioMessageResult
+}
+
+/** Simple user-facing outcome — technical detail lives in advancedDetails */
+export interface StudioMessageResult {
+  summary: string
+  changeBullets: string[]
+  versionLine?: string
+  statusLine?: string
+  nextHint?: string
+  advancedDetails?: string[]
 }
 
 export type StudioChatOutcome =
@@ -181,6 +199,7 @@ export type StudioIntent =
   | 'change_primary_button_color'
   | 'change_accent_color'
   | 'change_background_color'
+  | 'improve_screen_design'
   | 'improve_design'
   | 'add_auth'
   | 'add_dashboard'
@@ -207,6 +226,7 @@ export type StudioIntent =
   | 'seed_waitlist_email'
   | 'seed_test_user_email'
   | 'set_admin_email'
+  | 'summarize_changes'
   | 'unknown'
 
 export interface StudioProposal {
@@ -222,6 +242,7 @@ export interface StudioProposal {
   readOnly?: boolean
   accentColor?: string
   backgroundColor?: string
+  screen?: string
   contactEmail?: string
   enginePlanId?: string
 }
@@ -266,12 +287,50 @@ export interface StudioActivity {
   status: 'proposed' | 'applied' | 'cancelled' | 'restored' | 'git_synced'
 }
 
+export type BuildActivityStepStatus = 'waiting' | 'running' | 'done' | 'warning' | 'failed'
+
+export interface BuildActivityStep {
+  id: string
+  label: string
+  description: string
+  status: BuildActivityStepStatus
+  advancedDetails?: string
+  timestamp?: string
+}
+
+export type BuildActivityStatus = 'running' | 'done' | 'warning' | 'failed' | 'cancelled'
+
+export interface BuildActivity {
+  id: string
+  commandId: string
+  userPrompt: string
+  title: string
+  status: BuildActivityStatus
+  steps: BuildActivityStep[]
+  createdAt: string
+  completedAt?: string
+  relatedVersionId?: string
+  relatedChanges?: StudioChange[]
+  advancedDetails?: string[]
+}
+
 export type GitSyncStatus =
-  | 'no_repo'
+  | 'no_github_connected'
+  | 'github_connected_no_repo'
   | 'repo_connected'
+  | 'preview_only_changes'
+  | 'unsynced_changes'
+  | 'branch_created'
+  | 'pr_created'
+  | 'committed_to_main'
+  | 'deploy_preview_pending'
+  | 'deploy_preview_ready'
+  | 'production_live'
+  | 'sync_error'
+  /** @deprecated legacy values — migrated in buildStudioService */
+  | 'no_repo'
   | 'unsaved_changes'
   | 'version_saved'
-  | 'pr_created'
   | 'committed'
   | 'deploy_pending'
   | 'deploy_ready'
@@ -291,9 +350,12 @@ export interface StudioGitSync {
   status: GitSyncStatus
   repoName?: string
   repoUrl?: string
+  repoOwner?: string
+  visibility?: 'public' | 'private'
   currentBranch?: string
   latestCommit?: string
-  openPrs: { title: string; url: string; branch: string }[]
+  latestCommitSha?: string
+  openPrs: { title: string; url: string; branch: string; number?: number; state?: string }[]
   unsyncedVersionIds: string[]
   deployPreviewUrl?: string
   deployStatus?: 'queued' | 'building' | 'ready' | 'failed'
@@ -311,10 +373,16 @@ export interface StudioState {
   activeChatId: string
   status: StudioStatus
   activityLog: StudioActivity[]
+  buildActivities: BuildActivity[]
+  activeBuildActivityId?: string
   externalSetup: ExternalSetupItem[]
   envVars: StudioEnvVar[]
   launchReadiness: LaunchReadinessItem[]
   gitSync: StudioGitSync
+  /** preview_only = changes stay in EXIST; real_build = requires GitHub repo */
+  buildMode: StudioBuildMode
+  githubConnection: GitHubConnection
+  repoConnection?: StudioRepoConnection
   previewRoute: string
   deviceMode: 'desktop' | 'mobile'
   drawerTab: StudioDrawerTab

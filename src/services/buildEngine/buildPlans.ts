@@ -6,10 +6,18 @@ import {
   generatePhaseTwoFiles,
   generateScaffold,
   parseAppConfig,
+  premiumLoginPage,
+  premiumLoginStyles,
   serializeAppConfig,
   updateAppConfigField,
 } from '../projectFiles/projectTemplates'
 import * as files from '../projectFiles/projectFileService'
+import {
+  appendPremiumStyles,
+  enhanceCopyForPremium,
+  premiumHomePage,
+  premiumHomeSections,
+} from '../buildStudio/designImprovements'
 import {
   buildAdminOps,
   buildAuthOps,
@@ -63,6 +71,7 @@ function finalizePlan(
     language,
     accentColor: partial.accentColor,
     backgroundColor: partial.backgroundColor,
+    screen: partial.screen,
   }
 }
 
@@ -72,7 +81,7 @@ export function createBuildPlan(
   command: string,
   ctx: BuildContext,
   language: 'es' | 'en',
-  params?: { accentColor?: string; backgroundColor?: string },
+  params?: { accentColor?: string; backgroundColor?: string; screen?: string },
 ): BuildPlan | null {
   const configContent = readOrEmpty(buildId, 'src/config/appConfig.ts')
   const config = parseAppConfig(configContent) ?? defaultAppConfig(ctx)
@@ -137,13 +146,88 @@ export function createBuildPlan(
         backgroundColor: color,
       })
     }
-    case 'improve_design': {
+    case 'improve_screen_design': {
+      const screen = params?.screen ?? 'home'
+      const locale = config.locale
       const beforeConfig = configContent || serializeAppConfig(config)
       const afterConfig = updateAppConfigField(beforeConfig, { theme: { ...config.theme, style: 'premium' } })
-      ops.push(op('update', 'src/config/appConfig.ts', 'Premium design style', afterConfig, beforeConfig))
+      ops.push(op('update', 'src/config/appConfig.ts', 'Premium design for screen', afterConfig, beforeConfig))
+
+      const pagePath =
+        screen === 'login'
+          ? 'src/pages/Login.tsx'
+          : screen === 'checkout'
+            ? 'src/pages/Checkout.tsx'
+            : screen === 'admin'
+              ? 'src/pages/Admin.tsx'
+              : screen === 'dashboard'
+                ? 'src/pages/Dashboard.tsx'
+                : screen === 'booking'
+                  ? 'src/pages/Booking.tsx'
+                  : screen === 'pricing'
+                    ? 'src/pages/Pricing.tsx'
+                    : 'src/pages/Home.tsx'
+
+      if (screen === 'login' && !readOrEmpty(buildId, pagePath)) {
+        ops.push(...buildAuthOps(buildId, config, configContent))
+      }
+
+      const beforePage = readOrEmpty(buildId, pagePath)
+      if (screen === 'login') {
+        const afterPage = premiumLoginPage(locale)
+        ops.push(op(beforePage ? 'update' : 'create', pagePath, 'Premium login screen', afterPage, beforePage || undefined))
+      } else if (beforePage) {
+        const premiumClass = beforePage.includes('className="premium"') ? beforePage : beforePage.replace('<Layout', '<Layout className="premium"')
+        ops.push(op('update', pagePath, `Premium ${screen} screen`, premiumClass, beforePage))
+      }
+
+      const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
+      if (beforeStyles && !beforeStyles.includes('.login-shell')) {
+        ops.push(op('update', 'src/styles.css', 'Premium screen styles', beforeStyles + premiumLoginStyles(), beforeStyles))
+      }
+
+      const screenLabel = language === 'es'
+        ? ({ login: 'login', home: 'inicio', checkout: 'checkout', admin: 'admin', dashboard: 'panel', booking: 'reservas', pricing: 'precios' }[screen] ?? screen)
+        : screen
+
+      return finalizePlan(intent, command, language, ops, {
+        title: language === 'es' ? `Diseño de ${screenLabel}` : `${screenLabel} design`,
+        summary: language === 'es' ? `Diseño premium en ${screenLabel}` : `Premium design on ${screenLabel}`,
+        canAutoApply: true,
+        screen,
+      })
+    }
+    case 'improve_design': {
+      const beforeConfig = configContent || serializeAppConfig(config)
+      const enhancedCopy = enhanceCopyForPremium(config, ctx)
+      const afterConfig = updateAppConfigField(beforeConfig, {
+        theme: { ...config.theme, style: 'premium' },
+        copy: enhancedCopy,
+      })
+      ops.push(op('update', 'src/config/appConfig.ts', 'Premium design + copy', afterConfig, beforeConfig))
+
+      const homePath = 'src/pages/Home.tsx'
+      const beforeHome = readOrEmpty(buildId, homePath)
+      const sections = premiumHomeSections(config, ctx)
+      const afterHome = premiumHomePage({ ...config, copy: enhancedCopy, theme: { ...config.theme, style: 'premium' } }, sections)
+      ops.push(op(beforeHome ? 'update' : 'create', homePath, 'Premium landing layout', afterHome, beforeHome || undefined))
+
+      const dashPath = 'src/pages/Dashboard.tsx'
+      const beforeDash = readOrEmpty(buildId, dashPath)
+      if (beforeDash && !beforeDash.includes('card-premium')) {
+        const afterDash = beforeDash.replace('className="card"', 'className="card card-premium"')
+        ops.push(op('update', dashPath, 'Premium dashboard cards', afterDash, beforeDash))
+      }
+
+      const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
+      const afterStyles = appendPremiumStyles(beforeStyles)
+      if (afterStyles !== beforeStyles) {
+        ops.push(op('update', 'src/styles.css', 'Premium visual styles', afterStyles, beforeStyles))
+      }
+
       return finalizePlan(intent, command, language, ops, {
         title: language === 'es' ? 'Mejorar diseño' : 'Improve design',
-        summary: language === 'es' ? 'Estilo premium aplicado' : 'Premium style applied',
+        summary: language === 'es' ? 'Diseño premium aplicado' : 'Premium design applied',
         canAutoApply: true,
       })
     }

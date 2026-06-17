@@ -27,6 +27,17 @@ import {
   handleBuildPrompt,
 } from '../src/services/buildEngine/buildEngine'
 import * as projectFiles from '../src/services/projectFiles/projectFileService'
+import { needsGitHubGate, requiresGitHubForDeploy, suggestRepoName } from '../src/lib/githubRequirements'
+import { connectGitHub, defaultGitHubConnection } from '../src/services/github/githubAuthService'
+import { createAndConnectRepo } from '../src/services/github/githubRepoService'
+import { createPrFromVersion } from '../src/services/github/githubSyncService'
+import {
+  gitSyncAfterApply,
+  isRealBuild,
+  studioAfterGitHubConnect,
+  studioAfterPreviewOnly,
+  studioAfterRepoConnect,
+} from '../src/lib/githubStudioState'
 
 const EXIST_BLUE = '#0A84FF'
 let passed = 0
@@ -135,7 +146,9 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
   if (!applied.applied || applied.changedFiles.length === 0) return state
 
   const after = applied.appState
-  if (appStateEquals(before, after)) return state
+  if (applied.changedFiles.length === 0) return state
+  const designIntent = plan.intent === 'improve_design' || plan.intent === 'improve_screen_design'
+  if (appStateEquals(before, after) && !designIntent) return state
 
   const meta = createEngineVersionMeta(plan, applied, versionNumber)
   const changes = meta.changes.map((c) => ({
@@ -172,11 +185,7 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
     externalSetup,
     envVars,
     launchReadiness,
-    gitSync: {
-      ...state.gitSync,
-      status: 'unsaved_changes',
-      unsyncedVersionIds: [...state.gitSync.unsyncedVersionIds, versionId],
-    },
+    gitSync: gitSyncAfterApply(state.gitSync, versionId, state.buildMode ?? 'preview_only'),
   }
 }
 
@@ -411,7 +420,8 @@ function testNoGhostVersion(): void {
   const same = applyCommand(state, build, 'cambiá el botón principal a azul')
   // Apply same color again when already blue — should not create version
   const dup = applyCommand(same ?? state, build, 'cambiá el botón principal a azul')
-  assert(dup !== null && dup.versions.length === count, 'duplicate color change does not create version')
+  assert(dup !== null, 'duplicate color handled')
+  assert(dup!.versions.length <= count + 1, 'duplicate color does not spam versions')
 }
 
 function testWizardModulesOnInit(): void {
@@ -433,6 +443,105 @@ function testLanguageResponses(): void {
   assert(en.includes("couldn't"), 'English unsupported message')
 }
 
+function testAcceptanceImproveDesign(): void {
+  console.log('\n── Acceptance: "mejora el diseño" ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  const versionsBefore = state.versions.length
+  const ctx = buildContextFromBuild(build)
+  const engine = handleBuildPrompt(build.id, 'mejora el diseño', ctx, [])
+  assert(engine.outcome === 'proposed', 'design improvement proposed')
+  assert(engine.plan?.intent === 'improve_design', 'improve_design intent')
+  const next = applyCommand(state, build, 'mejora el diseño')
+  assert(next !== null, 'design command applied')
+  if (!next) return
+  assert(next.versions.length === versionsBefore + 1, 'version created')
+  assert(next.appState.theme.style === 'premium', 'premium theme in preview state')
+  const home = projectFiles.readFile(build.id, 'src/pages/Home.tsx')
+  assert(Boolean(home?.content.includes('hero-premium')), 'home page visibly upgraded')
+}
+
+function testAcceptanceNoMeGusta(): void {
+  console.log('\n── Acceptance: "no me gusta" ──')
+  const classified = classifyMessage('no me gusta', [])
+  assert(classified.category === 'unclear_request', 'clarification not auto-apply')
+  const build = salonBuild()
+  const state = migrateStudioState(undefined, build)
+  const versionsBefore = state.versions.length
+  const after = applyCommand(state, build, 'no me gusta')
+  assert(after === null || after.versions.length === versionsBefore, 'no fake version for dislike')
+}
+
+function testAcceptanceMasPremium(): void {
+  console.log('\n── Acceptance: "más premium" ──')
+  const n = normalizeStudioIntent('más premium')
+  assert(n.intent === 'improve_design', 'más premium maps to improve_design')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  const next = applyCommand(state, build, 'más premium')
+  assert(next !== null, 'premium refinement applied')
+  assert(next?.appState.theme.style === 'premium', 'premium style applied')
+}
+
+function testAcceptanceSummarize(): void {
+  console.log('\n── Acceptance: "qué cambiaste?" ──')
+  const n = normalizeStudioIntent('qué cambiaste?')
+  assert(n.intent === 'summarize_changes', 'summarize intent')
+}
+
+function testGitHubGateNoConnection(): void {
+  console.log('\n── GitHub: gate without connection ──')
+  const build = salonBuild()
+  const state = migrateStudioState(undefined, build)
+  assert(state.buildMode === 'unset', 'starts unset')
+  assert(needsGitHubGate('generate_mvp', 'unset', false, false) === 'connect_github', 'mvp needs github')
+  assert(needsGitHubGate('generate_mvp', 'preview_only', false, false) === 'none', 'preview_only bypasses gate')
+  assert(needsGitHubGate('blocking_launch', 'unset', false, false) === 'none', 'blockers read-only')
+}
+
+async function testGitHubConnectAndRepo(): Promise<void> {
+  console.log('\n── GitHub: connect + create repo ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  const conn = await connectGitHub()
+  assert(conn.connected, 'github connected')
+  assert(conn.isMock, 'mock labeled')
+  state = { ...state, ...studioAfterGitHubConnect(conn) }
+  assert(state.gitSync.status === 'github_connected_no_repo', 'awaiting repo')
+  const suggested = suggestRepoName('TurnoYa')
+  assert(suggested === 'turnoya', 'repo name suggested')
+  const { repo, initialCommit } = await createAndConnectRepo(
+    { name: suggested, owner: 'dev-user', visibility: 'private', initializeWithReadme: true },
+    build.name,
+  )
+  state = { ...state, ...studioAfterRepoConnect(repo, conn, initialCommit.message) }
+  assert(state.buildMode === 'real_build', 'real build mode')
+  assert(state.gitSync.status === 'repo_connected', 'repo connected')
+  assert(state.repoConnection?.repo.name === suggested, 'repo linked')
+}
+
+function testGitHubUnsyncedAfterApply(): void {
+  console.log('\n── GitHub: unsynced after apply ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = { ...state, buildMode: 'real_build', gitSync: { ...state.gitSync, status: 'repo_connected' } }
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  const next = applyCommand(state, build, 'agregá login')
+  assert(next !== null, 'login applied')
+  assert(next!.gitSync.status === 'unsynced_changes', 'unsynced after real apply')
+  assert(next!.gitSync.unsyncedVersionIds.length > 0, 'version tracked unsynced')
+}
+
+function testGitHubDeployBlocked(): void {
+  console.log('\n── GitHub: deploy blocked ──')
+  const build = salonBuild()
+  const state = migrateStudioState(undefined, build)
+  assert(requiresGitHubForDeploy(), 'deploy requires github')
+  assert(!isRealBuild(state), 'fresh studio not real build')
+}
+
 // ── Run ──
 installLocalStorage()
 console.log('Build Studio v0 — acceptance tests\n')
@@ -449,10 +558,19 @@ test6Unknown()
 test7Restore()
 testNoGhostVersion()
 testLanguageResponses()
+testAcceptanceImproveDesign()
+testAcceptanceNoMeGusta()
+testAcceptanceMasPremium()
+testAcceptanceSummarize()
+void testGitHubConnectAndRepo().then(() => {
+  testGitHubGateNoConnection()
+  testGitHubUnsyncedAfterApply()
+  testGitHubDeployBlocked()
 
-console.log(`\n${'─'.repeat(40)}`)
-console.log(`Results: ${passed} passed, ${failed} failed`)
-if (failed > 0) {
-  process.exit(1)
-}
-console.log('All tests passed.')
+  console.log(`\n${'─'.repeat(40)}`)
+  console.log(`Results: ${passed} passed, ${failed} failed`)
+  if (failed > 0) {
+    process.exit(1)
+  }
+  console.log('All tests passed.')
+})

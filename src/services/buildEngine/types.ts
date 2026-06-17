@@ -30,6 +30,7 @@ export interface BuildPlan {
   language: 'es' | 'en'
   accentColor?: string
   backgroundColor?: string
+  screen?: string
 }
 
 export interface EngineApplyResult {

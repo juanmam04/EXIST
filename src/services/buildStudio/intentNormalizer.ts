@@ -10,6 +10,7 @@ export interface NormalizedIntent {
   params?: {
     accentColor?: string
     backgroundColor?: string
+    screen?: string
     email?: string
     url?: string
   }
@@ -31,6 +32,34 @@ const COLOR_MAP: Record<string, string> = {
 function extractAccentColor(c: string): string | undefined {
   for (const [name, hex] of Object.entries(COLOR_MAP)) {
     if (new RegExp(`\\b${name}\\b`).test(c)) return hex
+  }
+  return undefined
+}
+
+const SCREEN_ALIASES: Record<string, string> = {
+  login: 'login',
+  ingresar: 'login',
+  ingreso: 'login',
+  signin: 'login',
+  landing: 'home',
+  home: 'home',
+  inicio: 'home',
+  checkout: 'checkout',
+  pago: 'checkout',
+  pagos: 'checkout',
+  admin: 'admin',
+  dashboard: 'dashboard',
+  panel: 'dashboard',
+  reservas: 'booking',
+  reserva: 'booking',
+  booking: 'booking',
+  precios: 'pricing',
+  pricing: 'pricing',
+}
+
+function extractScreen(c: string): string | undefined {
+  for (const [alias, screen] of Object.entries(SCREEN_ALIASES)) {
+    if (new RegExp(`\\b${alias}\\b`).test(c)) return screen
   }
   return undefined
 }
@@ -67,7 +96,15 @@ const EXACT_ALIASES: Record<string, StudioIntent> = {
   'fase 2': 'generate_phase_two',
   'phase 2': 'generate_phase_two',
   'mejorar diseño': 'improve_design',
+  'mejora el diseño': 'improve_design',
   'mejorá el diseño': 'improve_design',
+  'hacelo más lindo': 'improve_design',
+  'hacelo mas lindo': 'improve_design',
+  'más premium': 'improve_design',
+  'mas premium': 'improve_design',
+  'más moderno': 'improve_design',
+  'más clean': 'improve_design',
+  'más startup': 'improve_design',
   'improve design': 'improve_design',
   'agregar login': 'add_auth',
   'agregá login': 'add_auth',
@@ -256,16 +293,46 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
     patterns: [/\b(add|enable)\s+pricing\b/, /\b(agrega|agregá|agregar)\s+precios?\b/],
   },
   {
+    intent: 'summarize_changes',
+    patterns: [
+      /\bqu[eé]\s+cambiaste\b/,
+      /\bqu[eé]\s+cambios?\s+hiciste\b/,
+      /\bwhat\s+did\s+you\s+change\b/,
+      /\bwhat\s+changed\b/,
+      /\bresum[ií]\s+(el\s+)?ultimo\s+cambio\b/,
+      /\búltimo\s+cambio\b/,
+    ],
+  },
+  {
+    intent: 'improve_screen_design',
+    patterns: [
+      /\b(mejor[aá]|improve)\b.*\b(diseño|design)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,
+      /\b(diseño|design)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,
+      /\b(login|landing|home|checkout|admin|dashboard|booking|pricing)\b.*\b(premium|diseño|design|estilo)\b/,
+      /\b(pantalla|screen)\b.*\b(login|home|checkout|admin|dashboard|booking|pricing)\b/,
+    ],
+  },
+  {
     intent: 'improve_design',
     patterns: [
       /\bimprove\s+design\b/,
       /\bpremium\b/,
       /\blinear\b/,
       /\b(mejorar|mejorá|mejora)\s+(el\s+)?dise[nñ]o\b/,
+      /\b(mejorá|mejora)\s+(la\s+)?landing\b/,
+      /\b(mejorá|mejora)\s+(el\s+)?hero\b/,
+      /\b(mejorá|mejora)\s+los\s+botones?\b/,
       /\b(mejorá|mejora)\s+el\s+copy\b/,
-      /\bhacelo\s+m[aá]s\s+premium\b/,
-      /\bmake\s+it\s+more\s+premium\b/,
+      /\bhacelo\s+m[aá]s\s+(lindo|linda|premium|profesional|moderno|clean|pro)\b/,
+      /\bhacela\s+m[aá]s\s+(linda|premium|profesional)\b/,
+      /\bmake\s+it\s+more\s+(premium|professional|modern|clean)\b/,
       /\bdise[nñ]o\s+premium\b/,
+      /\bse\s+ve\s+(muy\s+)?(b[aá]sic[oa]|feo|fea|horrible|mal)\b/,
+      /\bparece\s+hecho\s+por\s+un\s+ni[nñ]o\b/,
+      /\bdale\s+m[aá]s\s+vida\b/,
+      /\bm[aá]s\s+(premium|moderno|clean|startup|profesional|pro)\b/,
+      /\b(acomod[aá]|arregl[aá])\s+(la\s+)?pantalla\b/,
+      /\blook(s)?\s+(bad|terrible|basic|awful)\b/,
     ],
   },
   {
@@ -319,11 +386,18 @@ export function normalizeStudioIntent(command: string): NormalizedIntent {
           : undefined
       const backgroundColor =
         rule.intent === 'change_background_color' ? extractAccentColor(c) ?? '#34C759' : undefined
+      const screen = rule.intent === 'improve_screen_design' ? extractScreen(c) ?? 'home' : undefined
       return {
         intent: rule.intent,
         language,
         raw,
-        params: backgroundColor ? { backgroundColor } : accentColor ? { accentColor } : undefined,
+        params: backgroundColor
+          ? { backgroundColor }
+          : screen
+            ? { screen }
+            : accentColor
+              ? { accentColor }
+              : undefined,
       }
     }
   }
