@@ -42,6 +42,7 @@ export interface AppConfigModel {
   }
   theme: {
     accentColor: string
+    backgroundColor?: string
     style: 'default' | 'premium' | 'minimal'
     mode: 'dark' | 'light'
   }

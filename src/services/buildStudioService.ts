@@ -674,6 +674,9 @@ export function migrateStudioState(
       deviceMode: partial.deviceMode ?? 'desktop',
       drawerTab: partial.drawerTab ?? 'changes',
       lastChanges: partial.lastChanges ?? [],
+      chatThreads: partial.chatThreads,
+      activeChatId: partial.activeChatId,
+      pendingProposal: partial.pendingProposal,
     }
     return finalizeStudioState(build, migrated)
   }

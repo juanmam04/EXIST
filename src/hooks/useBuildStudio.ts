@@ -126,7 +126,10 @@ export function useBuildStudio(build: Build) {
         proposal.command,
         ctx,
         proposal.language,
-        proposal.accentColor ? { accentColor: proposal.accentColor } : undefined,
+        {
+          ...(proposal.accentColor ? { accentColor: proposal.accentColor } : {}),
+          ...(proposal.backgroundColor ? { backgroundColor: proposal.backgroundColor } : {}),
+        },
       )
     },
     [build.id, ctx],

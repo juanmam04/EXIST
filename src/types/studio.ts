@@ -39,6 +39,7 @@ export interface StudioTheme {
   style: 'default' | 'premium' | 'minimal'
   mode: 'dark' | 'light'
   accentColor: string
+  backgroundColor?: string
 }
 
 export interface StudioPage {
@@ -179,6 +180,7 @@ export type StudioIntent =
   | 'generate_phase_two'
   | 'change_primary_button_color'
   | 'change_accent_color'
+  | 'change_background_color'
   | 'improve_design'
   | 'add_auth'
   | 'add_dashboard'
@@ -219,6 +221,7 @@ export interface StudioProposal {
   language: 'es' | 'en'
   readOnly?: boolean
   accentColor?: string
+  backgroundColor?: string
   contactEmail?: string
   enginePlanId?: string
 }

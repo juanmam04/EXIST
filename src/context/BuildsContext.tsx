@@ -195,16 +195,19 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
 
   const updateBuild = useCallback(
     (id: string, updater: (build: Build) => Build) => {
-      let updated: Build | undefined
-      const next = allBuilds.map((b) => {
-        if (b.id !== id) return b
-        updated = normalizeBuild({ ...updater(b), updatedAt: new Date().toISOString() })
-        return updated
+      setAllBuilds((prev) => {
+        let updated: Build | undefined
+        const next = prev.map((b) => {
+          if (b.id !== id) return b
+          updated = normalizeBuild({ ...updater(b), updatedAt: new Date().toISOString() })
+          return updated
+        })
+        saveBuilds(next)
+        if (updated) void syncBuild(updated, 'update').catch(() => {})
+        return next
       })
-      persistLocal(next)
-      if (updated) void syncBuild(updated, 'update').catch(() => {})
     },
-    [allBuilds, persistLocal, syncBuild],
+    [syncBuild],
   )
 
   const saveBuild = useCallback(

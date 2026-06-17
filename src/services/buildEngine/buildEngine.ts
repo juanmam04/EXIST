@@ -50,7 +50,12 @@ export function planToProposal(plan: BuildPlan, ctx: BuildContext): StudioPropos
     plan.command,
     ctx,
     plan.language,
-    plan.accentColor ? { accentColor: plan.accentColor } : undefined,
+    plan.accentColor || plan.backgroundColor
+      ? {
+          ...(plan.accentColor ? { accentColor: plan.accentColor } : {}),
+          ...(plan.backgroundColor ? { backgroundColor: plan.backgroundColor } : {}),
+        }
+      : undefined,
   )
   const base = proposal ?? {
     understanding: plan.summary,
@@ -80,6 +85,7 @@ export function planToProposal(plan: BuildPlan, ctx: BuildContext): StudioPropos
     canAutoApply: plan.canAutoApply,
     readOnly: plan.readOnly,
     accentColor: plan.accentColor,
+    backgroundColor: plan.backgroundColor,
     enginePlanId: plan.id,
   }
 }

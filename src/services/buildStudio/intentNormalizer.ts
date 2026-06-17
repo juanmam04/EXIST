@@ -9,6 +9,7 @@ export interface NormalizedIntent {
   raw: string
   params?: {
     accentColor?: string
+    backgroundColor?: string
     email?: string
     url?: string
   }
@@ -136,6 +137,15 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
       /\b(cambia|cambiá|cambiar|change|set|make)\b.*\b(bot[oó]n|cta)\b.*\b(rojo|red|verde|green|negro|black|blanco|white)\b/,
       /\b(bot[oó]n|cta)\b.*\b(principal|primario|primary)\b.*\b(rojo|red|verde|green)\b/,
       /\b(rojo|red|verde|green)\b.*\b(bot[oó]n|boton|cta)\b/,
+    ],
+  },
+  {
+    intent: 'change_background_color',
+    patterns: [
+      /\b(cambia|cambiá|cambiar|pon|poné|poner|hacé|hacer|make|set|change)\b.*\b(fondo|background|bg)\b.*\b(rojo|red|verde|green|azul|blue|negro|black|blanco|white)\b/,
+      /\b(fondo|background|bg)\b.*\b(rojo|red|verde|green|azul|blue|negro|black|blanco|white)\b/,
+      /\b(rojo|red|verde|green|azul|blue|negro|black|blanco|white)\b.*\b(fondo|background|bg)\b/,
+      /\b(fondo|background)\s+(verde|green|rojo|red|azul|blue|negro|black|blanco|white)\b/,
     ],
   },
   {
@@ -307,11 +317,13 @@ export function normalizeStudioIntent(command: string): NormalizedIntent {
         rule.intent === 'change_accent_color' || rule.intent === 'change_primary_button_color'
           ? extractAccentColor(c) ?? '#0A84FF'
           : undefined
+      const backgroundColor =
+        rule.intent === 'change_background_color' ? extractAccentColor(c) ?? '#34C759' : undefined
       return {
         intent: rule.intent,
         language,
         raw,
-        params: accentColor ? { accentColor } : undefined,
+        params: backgroundColor ? { backgroundColor } : accentColor ? { accentColor } : undefined,
       }
     }
   }

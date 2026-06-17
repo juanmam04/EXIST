@@ -62,6 +62,7 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     blocking_launch: 'Reviso qué falta para lanzar según el estado actual.',
     prepare_launch: 'Preparo checklist de lanzamiento y deploy.',
     change_accent_color: 'Cambio el color del botón principal.',
+    change_background_color: 'Cambio el color de fondo de la app.',
     seed_waitlist_email: 'Agrego el email a la waitlist del preview.',
     seed_test_user_email: 'Registro el email como usuario de prueba.',
     set_admin_email: 'Guardo el email como contacto de admin.',
@@ -94,6 +95,7 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     blocking_launch: 'Review launch blockers from current app state.',
     prepare_launch: 'Prepare launch and deploy checklist.',
     change_accent_color: 'Change the primary CTA color.',
+    change_background_color: 'Change the app background color.',
     seed_waitlist_email: 'Add the email to the waitlist preview.',
     seed_test_user_email: 'Register the email as a test user.',
     set_admin_email: 'Save the email as admin contact.',
@@ -146,6 +148,20 @@ export function proposeFromIntent(
       )
       changes.push(change(
         language === 'es' ? `Color de acento → ${color}` : `Accent color → ${color}`,
+        'UI',
+        'applied',
+        { relatedPage: 'home' },
+      ))
+      canAutoApply = true
+      break
+    }
+    case 'change_background_color': {
+      const color = params?.backgroundColor ?? '#34C759'
+      proposedChanges.push(
+        language === 'es' ? `Fondo de la app en ${color}` : `App background in ${color}`,
+      )
+      changes.push(change(
+        language === 'es' ? `Color de fondo → ${color}` : `Background color → ${color}`,
         'UI',
         'applied',
         { relatedPage: 'home' },
@@ -439,6 +455,8 @@ export function applyIntent(
     case 'change_primary_button_color':
     case 'change_accent_color':
       return { ...next, theme: { ...next.theme, accentColor: params?.accentColor ?? EXIST_BLUE } }
+    case 'change_background_color':
+      return { ...next, theme: { ...next.theme, backgroundColor: params?.backgroundColor ?? '#34C759' } }
     case 'improve_design':
       return { ...next, theme: { ...next.theme, style: 'premium' } }
     case 'add_auth':

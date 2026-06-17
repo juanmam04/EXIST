@@ -97,7 +97,7 @@ function BuildStudioContent({ build }: { build: Build }) {
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row lg:gap-4 lg:p-4">
         {/* Chat column */}
-        <div className="flex h-[42vh] min-h-[280px] w-full shrink-0 flex-col lg:h-auto lg:w-[min(560px,44vw)]">
+        <div className="flex h-[42vh] min-h-[280px] w-full shrink-0 flex-col lg:h-auto lg:w-[min(440px,34vw)] xl:w-[min(480px,32vw)]">
           <div className="exist-studio-panel flex h-full min-h-0 overflow-hidden">
             <StudioChatSidebar
               threads={studio.chatThreads}
@@ -108,7 +108,7 @@ function BuildStudioContent({ build }: { build: Build }) {
               onSelectChat={switchChat}
               onDeleteChat={deleteChat}
             />
-            <div className="flex min-w-0 flex-1 flex-col">
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
               <StudioChatPanel
                 messages={studio.messages}
                 input={input}

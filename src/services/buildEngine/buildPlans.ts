@@ -62,6 +62,7 @@ function finalizePlan(
     command,
     language,
     accentColor: partial.accentColor,
+    backgroundColor: partial.backgroundColor,
   }
 }
 
@@ -71,7 +72,7 @@ export function createBuildPlan(
   command: string,
   ctx: BuildContext,
   language: 'es' | 'en',
-  params?: { accentColor?: string },
+  params?: { accentColor?: string; backgroundColor?: string },
 ): BuildPlan | null {
   const configContent = readOrEmpty(buildId, 'src/config/appConfig.ts')
   const config = parseAppConfig(configContent) ?? defaultAppConfig(ctx)
@@ -119,6 +120,21 @@ export function createBuildPlan(
         summary: `Accent → ${color}`,
         canAutoApply: true,
         accentColor: color,
+      })
+    }
+    case 'change_background_color': {
+      const color = params?.backgroundColor ?? '#0a0a0a'
+      const beforeConfig = configContent || serializeAppConfig(config)
+      const afterConfig = updateAppConfigField(beforeConfig, { theme: { ...config.theme, backgroundColor: color } })
+      ops.push(op('update', 'src/config/appConfig.ts', 'Updated background color', afterConfig, beforeConfig))
+      const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
+      const afterStyles = beforeStyles.replace(/--bg:\s*[^;]+;/, `--bg: ${color};`)
+      if (beforeStyles) ops.push(op('update', 'src/styles.css', 'Updated CSS background variable', afterStyles, beforeStyles))
+      return finalizePlan(intent, command, language, ops, {
+        title: language === 'es' ? 'Cambiar color de fondo' : 'Change background color',
+        summary: language === 'es' ? `Fondo → ${color}` : `Background → ${color}`,
+        canAutoApply: true,
+        backgroundColor: color,
       })
     }
     case 'improve_design': {

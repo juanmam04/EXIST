@@ -1,5 +1,4 @@
 import type { StudioChatThread } from '../../types/studio'
-import { chatThreadPreview } from '../../lib/studioChatThreads'
 import { useTranslation } from 'react-i18next'
 
 function formatWhen(iso: string, locale: string): string {
@@ -35,16 +34,15 @@ export function StudioChatSidebar({
   onDeleteChat,
 }: StudioChatSidebarProps) {
   const { t, i18n } = useTranslation()
-  const lang = i18n.language.startsWith('es') ? 'es' : 'en'
 
   const sorted = [...threads].sort(
     (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
   )
 
   const panel = (
-    <div className="flex h-full w-[min(280px,88vw)] shrink-0 flex-col border-r border-white/[0.06] bg-[#0a0a0c]/95">
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-3 py-3">
-        <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+    <div className="flex h-full w-full flex-col border-r border-white/[0.06] bg-[#0a0a0c]/95">
+      <div className="flex items-center justify-between gap-1 border-b border-white/[0.06] px-2 py-2.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
           {t('studio.chatHistory.title')}
         </p>
         <button
@@ -57,18 +55,18 @@ export function StudioChatSidebar({
         </button>
       </div>
 
-      <div className="p-3">
+      <div className="p-2">
         <button
           type="button"
           onClick={onNewChat}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-exist-accent/30 bg-exist-accent/10 px-3 py-2.5 text-sm font-medium text-exist-accent transition-colors hover:bg-exist-accent/20 hover:text-white"
+          className="flex w-full items-center justify-center gap-1 rounded-lg border border-exist-accent/30 bg-exist-accent/10 px-2 py-2 text-[11px] font-medium leading-tight text-exist-accent transition-colors hover:bg-exist-accent/20 hover:text-white"
         >
-          <span className="text-base leading-none">+</span>
-          {t('studio.chatHistory.newChat')}
+          <span className="text-sm leading-none">+</span>
+          <span className="text-center">{t('studio.chatHistory.newChat')}</span>
         </button>
       </div>
 
-      <div className="exist-studio-chat-scroll flex-1 overflow-y-auto px-2 pb-3">
+      <div className="exist-studio-chat-scroll flex-1 overflow-y-auto px-1.5 pb-2">
         {sorted.length === 0 ? (
           <p className="px-2 py-4 text-center text-xs text-zinc-600">{t('studio.chatHistory.empty')}</p>
         ) : (
@@ -90,21 +88,13 @@ export function StudioChatSidebar({
                         onSelectChat(thread.id)
                         onClose()
                       }}
-                      className="min-w-0 flex-1 px-3 py-2.5 text-left"
+                      className="min-w-0 flex-1 px-2 py-2 text-left"
                     >
-                      <p className={`truncate text-sm font-medium ${active ? 'text-white' : 'text-zinc-300'}`}>
+                      <p className={`line-clamp-2 text-[11px] font-medium leading-snug ${active ? 'text-white' : 'text-zinc-300'}`}>
                         {thread.title}
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-zinc-500">
-                        {chatThreadPreview(thread, lang)}
-                      </p>
-                      <p className="mt-1 text-[10px] text-zinc-600">
+                      <p className="mt-0.5 text-[10px] text-zinc-600">
                         {formatWhen(thread.updatedAt, i18n.language)}
-                        {thread.messages.length > 0 && (
-                          <span className="ml-1.5">
-                            · {t('studio.chatHistory.messageCount', { count: thread.messages.length })}
-                          </span>
-                        )}
                       </p>
                     </button>
                     <button
@@ -128,10 +118,10 @@ export function StudioChatSidebar({
 
   return (
     <>
-      {/* Desktop: always visible */}
-      <div className="hidden h-full shrink-0 lg:flex">{panel}</div>
+      {/* Desktop: barra fija angosta */}
+      <div className="hidden h-full w-[148px] shrink-0 lg:block">{panel}</div>
 
-      {/* Mobile: overlay */}
+      {/* Mobile: overlay más ancho */}
       {open && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <button
@@ -140,7 +130,7 @@ export function StudioChatSidebar({
             onClick={onClose}
             aria-label={t('studio.chatHistory.close')}
           />
-          <div className="relative z-10 h-full shadow-2xl">{panel}</div>
+          <div className="relative z-10 h-full w-[min(260px,82vw)] shadow-2xl">{panel}</div>
         </div>
       )}
     </>

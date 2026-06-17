@@ -2,10 +2,18 @@ import type { GeneratedApp, StudioConstructionPhase, StudioPage } from '../../ty
 import { useTranslation } from 'react-i18next'
 import { StudioConstructionProgress } from './StudioConstructionProgress'
 
+function pageBackground(app: GeneratedApp): { className: string; style?: React.CSSProperties } {
+  const isLight = app.theme.mode === 'light'
+  if (app.theme.backgroundColor) {
+    return { className: '', style: { backgroundColor: app.theme.backgroundColor } }
+  }
+  return { className: isLight ? 'bg-zinc-50' : 'bg-zinc-950' }
+}
+
 function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
   const accent = app.theme.accentColor
   const isLight = app.theme.mode === 'light'
-  const bg = isLight ? 'bg-zinc-50' : 'bg-zinc-950'
+  const { className: bg, style: bgStyle } = pageBackground(app)
   const text = isLight ? 'text-zinc-900' : 'text-white'
   const muted = isLight ? 'text-zinc-500' : 'text-zinc-400'
   const card = isLight ? 'border-zinc-200 bg-white' : 'border-white/10 bg-white/[0.03]'
@@ -15,7 +23,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
   switch (page.type) {
     case 'landing':
       return (
-        <div className={`${bg} min-h-[360px]`}>
+        <div className={`${bg} min-h-[360px]`} style={bgStyle}>
           <div className="mx-auto max-w-2xl px-6 py-10 text-center sm:py-14">
             <p className={`text-[10px] uppercase tracking-wide ${muted}`}>{copy?.market ?? page.title}</p>
             <h1 className={`mt-3 text-2xl font-semibold leading-tight sm:text-3xl ${text}`}>
@@ -56,7 +64,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
       )
     case 'booking':
       return (
-        <div className={`${bg} p-6`}>
+        <div className={`${bg} p-6`} style={bgStyle}>
           <h2 className={`text-lg font-medium ${text}`}>{page.title}</h2>
           <p className={`mt-1 text-xs ${muted}`}>
             {locale === 'es' ? 'Flujo de reserva para clientes' : 'Client booking flow'}
@@ -83,7 +91,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
       )
     case 'login':
       return (
-        <div className={`${bg} flex min-h-[320px] items-center justify-center p-6`}>
+        <div className={`${bg} flex min-h-[320px] items-center justify-center p-6`} style={bgStyle}>
           <div className={`w-full max-w-sm rounded-xl border ${card} p-6`}>
             <h2 className={`text-lg font-medium ${text}`}>{locale === 'es' ? 'Ingresar' : 'Sign in'}</h2>
             <p className={`mt-1 text-xs ${muted}`}>
@@ -101,7 +109,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
       )
     case 'dashboard':
       return (
-        <div className={`${bg} p-6 space-y-4`}>
+        <div className={`${bg} p-6 space-y-4`} style={bgStyle}>
           <h2 className={`text-lg font-medium ${text}`}>{page.title}</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             {(page.sections.length ? page.sections : ['Overview', 'Activity', 'Actions']).map((m) => (
@@ -115,7 +123,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
       )
     case 'admin':
       return (
-        <div className={`${bg} p-6`}>
+        <div className={`${bg} p-6`} style={bgStyle}>
           <h2 className={`text-lg font-medium ${text}`}>Admin</h2>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
             {['Users', 'Content', 'Settings', 'Moderation'].map((item) => (
@@ -128,7 +136,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
       )
     case 'pricing':
       return (
-        <div className={`${bg} p-6`}>
+        <div className={`${bg} p-6`} style={bgStyle}>
           <h2 className={`text-lg font-medium ${text}`}>Pricing</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             {['Free', 'Pro', 'Team'].map((tier) => (
@@ -145,7 +153,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
     case 'listings':
     case 'products':
       return (
-        <div className={`${bg} p-6`}>
+        <div className={`${bg} p-6`} style={bgStyle}>
           {app.modules.search.enabled && (
             <div className={`mb-4 h-9 rounded-lg border ${card} px-3 flex items-center text-xs ${muted}`}>
               Search & filters…
@@ -166,7 +174,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
       )
     case 'checkout':
       return (
-        <div className={`${bg} p-6 max-w-md mx-auto`}>
+        <div className={`${bg} p-6 max-w-md mx-auto`} style={bgStyle}>
           <h2 className={`text-lg font-medium ${text}`}>Checkout</h2>
           <div className={`mt-4 rounded-xl border ${card} p-4 space-y-2`}>
             <p className={`text-sm ${muted}`}>Cart · 2 items</p>
@@ -181,7 +189,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
       )
     case 'waitlist':
       return (
-        <div className={`${bg} flex min-h-[280px] items-center justify-center p-6`}>
+        <div className={`${bg} flex min-h-[280px] items-center justify-center p-6`} style={bgStyle}>
           <div className="text-center">
             <h2 className={`text-xl font-medium ${text}`}>Join the waitlist</h2>
             <div className={`mx-auto mt-4 h-9 w-64 rounded-lg border ${card}`} />
@@ -194,14 +202,14 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
     default:
       if (page.type === 'custom') {
         return (
-          <div className={`${bg} p-6 sm:p-10 text-center`}>
+          <div className={`${bg} p-6 sm:p-10 text-center`} style={bgStyle}>
             <h1 className={`text-2xl sm:text-3xl font-semibold ${text}`}>{page.title}</h1>
             <p className={`mt-3 text-sm ${muted}`}>{page.sections.join(' · ')}</p>
           </div>
         )
       }
       return (
-        <div className={`${bg} p-6 sm:p-10 text-center`}>
+        <div className={`${bg} p-6 sm:p-10 text-center`} style={bgStyle}>
           <h1 className={`text-2xl sm:text-3xl font-semibold ${text}`}>
             {page.title}
           </h1>

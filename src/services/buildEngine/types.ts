@@ -29,6 +29,7 @@ export interface BuildPlan {
   command: string
   language: 'es' | 'en'
   accentColor?: string
+  backgroundColor?: string
 }
 
 export interface EngineApplyResult {

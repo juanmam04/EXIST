@@ -136,6 +136,8 @@ function intentToCategory(intent: StudioIntent): MessageCategory {
     case 'generate_phase_two':
       return 'build_command'
     case 'change_primary_button_color':
+    case 'change_accent_color':
+    case 'change_background_color':
     case 'improve_design':
       return 'small_ui_change'
     case 'add_mercado_pago':

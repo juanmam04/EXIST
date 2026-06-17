@@ -33,6 +33,7 @@ function configToGeneratedApp(config: AppConfigModel, ctx: BuildContext): Genera
       style: config.theme.style,
       mode: config.theme.mode,
       accentColor: config.theme.accentColor,
+      backgroundColor: config.theme.backgroundColor,
     },
     copy: {
       locale: config.locale,
