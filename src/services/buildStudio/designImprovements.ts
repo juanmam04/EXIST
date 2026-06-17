@@ -263,3 +263,95 @@ export function appendProfessionalStyles(css: string): string {
 .section-cta-final p { color: var(--muted); margin: 0 0 1.25rem; }
 `
 }
+
+export function wrapPageWithInteractiveBackground(
+  existingContent: string,
+  screen: string,
+  config: AppConfigModel,
+): string {
+  if (existingContent.includes('interactive-bg-shell')) {
+    return existingContent.includes('interactive-bg-shell')
+      ? existingContent
+      : existingContent
+  }
+
+  if (existingContent.trim()) {
+    const withShell = existingContent.replace(
+      /return\s*\(\s*\n?\s*<(\w+)([^>]*)>/,
+      'return (\n    <div className="interactive-bg-shell">\n      <$1$2>',
+    )
+    if (withShell !== existingContent) {
+      return withShell.replace(/\)\s*\n\}\s*$/, '    </div>\n  )\n}\n')
+    }
+    return existingContent.replace(
+      'className="home-premium home-professional"',
+      'className="home-premium home-professional interactive-bg-shell"',
+    ).replace(
+      'className="home-premium"',
+      'className="home-premium interactive-bg-shell"',
+    )
+  }
+
+  if (screen === 'home' || !existingContent.trim()) {
+    return `import { appConfig } from '../config/appConfig'
+import { Button } from '../components/Button'
+
+export function Home() {
+  return (
+    <div className="interactive-bg-shell home-premium">
+      <section className="hero hero-premium">
+        <p className="eyebrow">${config.appName}</p>
+        <h1 className="hero-title">{appConfig.copy.headline}</h1>
+        <p className="hero-sub">{appConfig.copy.subheadline}</p>
+        <Button className="btn-primary btn-lg">{appConfig.copy.primaryCta}</Button>
+      </section>
+    </div>
+  )
+}
+`
+  }
+
+  return existingContent
+}
+
+export function appendInteractiveBackgroundStyles(css: string): string {
+  if (css.includes('.interactive-bg-shell')) return css
+  return `${css}
+.interactive-bg-shell {
+  position: relative;
+  min-height: 100%;
+  background: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(10, 132, 255, 0.18), transparent 60%),
+    linear-gradient(180deg, #06080f 0%, #0a0c14 100%);
+  overflow: hidden;
+}
+.interactive-bg-shell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, black 20%, transparent 75%);
+  pointer-events: none;
+}
+.interactive-bg-shell::after {
+  content: '';
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  left: 50%;
+  top: 20%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(10, 132, 255, 0.22) 0%, transparent 65%);
+  filter: blur(40px);
+  pointer-events: none;
+  animation: exist-glow-pulse 6s ease-in-out infinite;
+}
+.interactive-bg-shell > * { position: relative; z-index: 1; }
+@keyframes exist-glow-pulse {
+  0%, 100% { opacity: 0.65; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+}
+`
+}

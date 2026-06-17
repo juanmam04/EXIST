@@ -33,6 +33,7 @@ function BuildStudioContent({ build }: { build: Build }) {
     launchBlockers,
     sendCommand,
     applyProposal,
+    modifyProposal,
     cancelProposal,
     restoreVersionById,
     setDrawerTab,
@@ -49,12 +50,13 @@ function BuildStudioContent({ build }: { build: Build }) {
     commitVersionToMainHandler,
     openGitHubSetup,
     disconnectRepo,
+    disconnectGitHubAccount,
+    githubBusy,
     githubSetupOpen,
     setGithubSetupOpen,
     saveChangesOpen,
     setSaveChangesOpen,
     pendingSaveVersionId,
-    githubBusy,
     saveManualVersion,
     feedback,
     projectStats,
@@ -163,6 +165,10 @@ function BuildStudioContent({ build }: { build: Build }) {
                 construction={construction}
                 pendingProposal={studio.pendingProposal}
                 onApply={() => void applyProposal()}
+                onModify={() => {
+                  const cmd = modifyProposal()
+                  if (cmd) setInput(cmd)
+                }}
                 onCancel={cancelProposal}
                 onQuickCommand={(cmd) => void handleQuickCommand(cmd)}
                 onRollback={rollbackMessage}
@@ -175,7 +181,7 @@ function BuildStudioContent({ build }: { build: Build }) {
         <div className="flex min-h-0 flex-1 flex-col">
           <StudioPreviewSplit
             preview={
-              <div className="exist-studio-preview-shell relative h-full min-h-0 overflow-hidden">
+              <div className="exist-studio-preview-shell relative flex h-full min-h-0 flex-col overflow-hidden">
                 <StudioPreviewFrame
                   key={refreshKey}
                   app={studio.appState}
@@ -211,10 +217,12 @@ function BuildStudioContent({ build }: { build: Build }) {
                 onUpdateEnvVar={updateEnvVar}
                 onCreatePr={() => void createGitHubPr()}
                 onConnectGitHub={() => void handleConnectGitHub()}
+                onDisconnectGitHub={() => void disconnectGitHubAccount()}
                 onCreateRepo={() => openGitHubSetup()}
                 onUseExistingRepo={() => openGitHubSetup()}
                 onCommitMain={() => void commitVersionToMainHandler()}
                 onDisconnectRepo={disconnectRepo}
+                githubBusy={githubBusy}
               />
             }
           />

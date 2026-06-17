@@ -146,9 +146,32 @@ function ProfessionalLanding({
   )
 }
 
+function InteractiveBgShell({ active, children }: { active: boolean; children: React.ReactNode }) {
+  if (!active) return <>{children}</>
+  return (
+    <div className="relative min-h-full overflow-hidden bg-[#06080f]">
+      <div
+        className="pointer-events-none absolute inset-0 opacity-40"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px)',
+          backgroundSize: '48px 48px',
+          maskImage: 'radial-gradient(ellipse 70% 60% at 50% 30%, black 20%, transparent 75%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute left-1/2 top-[18%] h-72 w-72 -translate-x-1/2 rounded-full opacity-60 blur-3xl"
+        style={{ background: 'radial-gradient(circle, rgba(10,132,255,0.35) 0%, transparent 65%)' }}
+      />
+      <div className="relative z-[1]">{children}</div>
+    </div>
+  )
+}
+
 function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
   const accent = app.theme.accentColor
   const isLight = app.theme.mode === 'light'
+  const interactiveBg = Boolean(app.theme.interactiveBackground)
   const { className: bg, style: bgStyle } = pageBackground(app)
   const text = isLight ? 'text-zinc-900' : 'text-white'
   const muted = isLight ? 'text-zinc-500' : 'text-zinc-400'
@@ -160,20 +183,23 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
     case 'landing':
       if (page.layout === 'professional') {
         return (
-          <ProfessionalLanding
-            page={page}
-            app={app}
-            accent={accent}
-            isLight={isLight}
-            bg={bg}
-            bgStyle={bgStyle}
-            text={text}
-            muted={muted}
-            card={card}
-          />
+          <InteractiveBgShell active={interactiveBg}>
+            <ProfessionalLanding
+              page={page}
+              app={app}
+              accent={accent}
+              isLight={isLight}
+              bg={bg}
+              bgStyle={bgStyle}
+              text={text}
+              muted={muted}
+              card={card}
+            />
+          </InteractiveBgShell>
         )
       }
       return (
+        <InteractiveBgShell active={interactiveBg}>
         <div className={`${bg} min-h-[360px]`} style={bgStyle}>
           <div className="mx-auto max-w-2xl px-6 py-10 text-center sm:py-14">
             <p className={`text-[10px] uppercase tracking-wide ${muted}`}>{copy?.market ?? page.title}</p>
@@ -212,6 +238,7 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
             <p className={`pb-6 text-center text-[10px] ${muted}`}>{copy.stackNote}</p>
           )}
         </div>
+        </InteractiveBgShell>
       )
     case 'booking':
       return (
@@ -471,7 +498,11 @@ export function StudioPreviewFrame({
         </nav>
       )}
 
-      <div className={`relative flex-1 overflow-auto ${deviceMode === 'mobile' ? 'flex justify-center bg-[#08080a] p-5' : 'bg-[#08080a]'}`}>
+      <div
+        className={`exist-studio-chat-scroll relative min-h-0 flex-1 overflow-y-auto ${
+          deviceMode === 'mobile' ? 'flex justify-center bg-[#08080a] p-5' : 'bg-[#08080a]'
+        }`}
+      >
         {constructing && constructionPhase && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
             <div className="w-full max-w-sm">
@@ -485,11 +516,11 @@ export function StudioPreviewFrame({
           </div>
         )}
         <div
-          className={`overflow-hidden ${
+          className={
             deviceMode === 'mobile'
-              ? 'w-[375px] rounded-[2rem] border-[3px] border-zinc-800 bg-black shadow-[0_25px_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10'
-              : 'h-full min-h-[320px]'
-          }`}
+              ? 'exist-studio-chat-scroll h-full max-h-full w-[375px] shrink-0 overflow-y-auto rounded-[2rem] border-[3px] border-zinc-800 bg-black shadow-[0_25px_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10'
+              : 'w-full'
+          }
         >
           {page ? (
             <PageContent page={page} app={app} />

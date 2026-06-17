@@ -26,6 +26,11 @@ import {
   createEngineVersionMeta,
   handleBuildPrompt,
 } from '../src/services/buildEngine/buildEngine'
+import {
+  captureTransactionSnapshot,
+  completeApplyTransaction,
+  createBuildTransaction,
+} from '../src/services/buildEngine/buildTransaction'
 import { refreshPreviewFromFiles } from '../src/services/preview/previewRuntime'
 import * as projectFiles from '../src/services/projectFiles/projectFileService'
 import { needsGitHubGate, requiresGitHubForDeploy, suggestRepoName } from '../src/lib/githubRequirements'
@@ -134,6 +139,8 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
   const engineResult = handleBuildPrompt(build.id, command, ctx, [], {
     previewRoute: state.previewRoute,
     pageIds: state.appState.pages.map((p) => p.id),
+    build,
+    studio: state,
   })
 
   if (engineResult.outcome === 'read_only') return state
@@ -145,17 +152,45 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
   const before = state.appState
   const versionNumber = (state.versions[0]?.number ?? 0) + 1
   const versionId = crypto.randomUUID()
+
+  const beforeSnapshot = captureTransactionSnapshot({
+    buildId: build.id,
+    appState: state.appState,
+    previewRoute: state.previewRoute,
+    envVars: state.envVars,
+    externalSetup: state.externalSetup,
+    launchReadiness: state.launchReadiness,
+    versionCount: state.versions.length,
+  })
+  const transaction = createBuildTransaction({
+    buildId: build.id,
+    userCommand: command,
+    intent: plan.intent,
+    target: plan.screen,
+    beforeSnapshot,
+  })
+
   const applied = applyBuildPlan(build.id, plan, ctx, versionId)
+  const afterSnapshot = captureTransactionSnapshot({
+    buildId: build.id,
+    appState: applied.appState,
+    previewRoute: state.previewRoute,
+    envVars: applied.envVars,
+    externalSetup: applied.externalSetup,
+    launchReadiness: calculateLaunchReadiness(applied.appState, applied.envVars, applied.externalSetup),
+    versionCount: state.versions.length,
+  })
+  const txOutcome = completeApplyTransaction({
+    transaction,
+    plan,
+    applyResult: applied,
+    afterSnapshot,
+    versionId,
+  })
 
-  if (!applied.applied || applied.changedFiles.length === 0) return state
+  if (!txOutcome.transaction.verification?.hasRealEffect) return state
 
-  const after = applied.appState
-  if (applied.changedFiles.length === 0) return state
-  const designIntent =
-    plan.intent === 'improve_design' ||
-    plan.intent === 'improve_screen_design' ||
-    plan.intent === 'improve_current_page_professionally'
-  if (appStateEquals(before, after) && !designIntent) return state
+  const after = txOutcome.appState
 
   const meta = createEngineVersionMeta(plan, applied, versionNumber)
   const changes = meta.changes.map((c) => ({
@@ -457,9 +492,14 @@ function testAcceptanceImproveDesign(): void {
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   const versionsBefore = state.versions.length
   const ctx = buildContextFromBuild(build)
-  const engine = handleBuildPrompt(build.id, 'mejora el diseño', ctx, [])
+  const engine = handleBuildPrompt(build.id, 'mejora el diseño', ctx, [], {
+    previewRoute: state.previewRoute,
+    pageIds: state.appState.pages.map((p) => p.id),
+    build,
+    studio: state,
+  })
   assert(engine.outcome === 'proposed', 'design improvement proposed')
-  assert(engine.plan?.intent === 'improve_design', 'improve_design intent')
+  assert(engine.plan?.intent === 'improve_current_page_professionally', 'improve_current_page_professionally via builder core')
   const next = applyCommand(state, build, 'mejora el diseño')
   assert(next !== null, 'design command applied')
   if (!next) return
@@ -509,6 +549,8 @@ function testAcceptanceImprovePageProfessionally(): void {
   const engine = handleBuildPrompt(build.id, prompt, ctx, [], {
     previewRoute: state.previewRoute,
     pageIds: state.appState.pages.map((p) => p.id),
+    build,
+    studio: state,
   })
   assert(engine.outcome === 'proposed', 'proposed not clarification')
   assert(engine.outcome !== 'clarification', 'no clarification')
@@ -538,6 +580,47 @@ function testAcceptanceImprovePageProfessionally(): void {
   const homePage = previewApp.pages.find((p) => p.id === 'home')
   assert(homePage?.layout === 'professional', 'preview uses professional layout')
   assert(previewApp.copy.headline.includes('Reservá turnos'), 'preview headline updated')
+}
+
+function testAcceptanceInteractiveBackground(): void {
+  console.log('\n── Acceptance: "ponele un fondo interactivo" ──')
+  const prompt = 'ponele un fondo interactivo'
+  const classified = classifyMessage(prompt, [])
+  assert(classified.category !== 'unclear_request', 'not unclear')
+  assert(classified.intent === 'add_interactive_background', 'interactive background intent')
+
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  const versionsBefore = state.versions.length
+  const next = applyCommand(state, build, prompt)
+  assert(next !== null, 'interactive background applied')
+  if (!next) return
+  assert(next.versions.length === versionsBefore + 1, 'version created')
+  assert(Boolean(next.appState.theme.interactiveBackground), 'interactive flag in preview')
+  const styles = projectFiles.readFile(build.id, 'src/styles.css')
+  assert(Boolean(styles?.content.includes('interactive-bg-shell')), 'interactive styles written')
+}
+
+function testTransactionNoOpOnDuplicate(): void {
+  console.log('\n── Transaction: no-op on identical apply ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  state = applyCommand(state, build, 'cambiá el botón principal a azul') ?? state
+  const versionsBefore = state.versions.length
+  const after = applyCommand(state, build, 'cambiá el botón principal a azul')
+  assert(after === null || after.versions.length === versionsBefore, 'duplicate apply does not create version')
+}
+
+function testTransactionNonsense(): void {
+  console.log('\n── Transaction: nonsense input ──')
+  const build = salonBuild()
+  const state = migrateStudioState(undefined, build)
+  const versionsBefore = state.versions.length
+  const after = applyCommand(state, build, 'asdf random nonsense')
+  assert(after === null || after.versions.length === versionsBefore, 'no version for nonsense')
+  assert(!after || after.lastChanges.length === 0, 'no changes tab entries')
 }
 
 function testAcceptanceSummarize(): void {
@@ -617,6 +700,9 @@ testAcceptanceImproveDesign()
 testAcceptanceNoMeGusta()
 testAcceptanceMasPremium()
 testAcceptanceImprovePageProfessionally()
+testAcceptanceInteractiveBackground()
+testTransactionNoOpOnDuplicate()
+testTransactionNonsense()
 testAcceptanceSummarize()
 void testGitHubConnectAndRepo().then(() => {
   testGitHubGateNoConnection()

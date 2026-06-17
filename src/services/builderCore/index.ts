@@ -1,0 +1,5 @@
+export { handleBuilderMessage, applyBuilderPlan, verifyPreviewChanged, buildAppliedAssistantMessage, planToProposal, inspectProject } from './builderCore'
+export { getOrCreateProductBrief, enrichedBuildContext, briefContextLine } from './productBrain'
+export { assembleBuilderContext } from './buildContext'
+export type { BuilderResult, BuilderMessageInput, BuilderContext, BuilderApplyResult } from './types'
+export type { ProductBrief } from './productBrain'

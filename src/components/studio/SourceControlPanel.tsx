@@ -50,7 +50,9 @@ function StatusBadge({ studio }: { studio: StudioState }) {
 interface SourceControlPanelProps {
   studio: StudioState
   activeVersion?: StudioVersion
+  busy?: boolean
   onConnectGitHub: () => void
+  onDisconnectGitHub: () => void
   onCreateRepo: () => void
   onUseExistingRepo: () => void
   onCreatePr: () => void
@@ -61,7 +63,9 @@ interface SourceControlPanelProps {
 export function SourceControlPanel({
   studio,
   activeVersion,
+  busy = false,
   onConnectGitHub,
+  onDisconnectGitHub,
   onCreateRepo,
   onUseExistingRepo,
   onCreatePr,
@@ -96,6 +100,42 @@ export function SourceControlPanel({
         </div>
       )}
 
+      <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3">
+        <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('studio.github.accountTitle')}</p>
+        {connected ? (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-white">
+                {githubConnection.githubUser
+                  ? t('studio.github.accountConnected', { user: githubConnection.githubUser })
+                  : t('studio.github.accountConnectedGeneric')}
+              </p>
+              {githubConnection.installedAt && (
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  {new Date(githubConnection.installedAt).toLocaleDateString()}
+                </p>
+              )}
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={onDisconnectGitHub}
+              className="text-red-300 hover:text-red-200"
+            >
+              {t('studio.github.disconnectGitHub')}
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-2 space-y-2">
+            <p className="text-sm text-zinc-400">{t('studio.github.accountDisconnected')}</p>
+            <Button size="sm" disabled={busy} onClick={onConnectGitHub}>
+              {t('studio.github.linkGitHub')}
+            </Button>
+          </div>
+        )}
+      </div>
+
       <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-3">
         <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('studio.drawer.gitStatus')}</p>
         <p className="mt-1 text-sm text-white">{t(`studio.github.status.${gitSync.status}`, { defaultValue: gitSync.status.replace(/_/g, ' ') })}</p>
@@ -116,7 +156,6 @@ export function SourceControlPanel({
       {!connected && (
         <div className="space-y-2">
           <p className="text-sm text-zinc-300">{t('studio.github.requireCopy')}</p>
-          <Button size="sm" onClick={onConnectGitHub}>{t('studio.github.connectGitHub')}</Button>
           <p className="text-xs text-zinc-500">{t('studio.github.permissionsCopy')}</p>
         </div>
       )}

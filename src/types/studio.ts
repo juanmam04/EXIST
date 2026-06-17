@@ -42,6 +42,7 @@ export interface StudioTheme {
   mode: 'dark' | 'light'
   accentColor: string
   backgroundColor?: string
+  interactiveBackground?: boolean
 }
 
 export interface StudioPage {
@@ -155,6 +156,28 @@ export interface StudioBlock {
   accentColor?: string
 }
 
+export type AgentMessageType =
+  | 'user_message'
+  | 'assistant_understanding'
+  | 'assistant_plan'
+  | 'assistant_working'
+  | 'assistant_result'
+  | 'assistant_clarification'
+  | 'assistant_error'
+
+export interface AgentWorkingStep {
+  id: string
+  label: string
+  description: string
+  status: 'waiting' | 'running' | 'done' | 'failed'
+}
+
+export interface StudioChatSuggestion {
+  id: string
+  label: string
+  command: string
+}
+
 export interface StudioMessage {
   id: string
   role: 'user' | 'exist'
@@ -163,6 +186,9 @@ export interface StudioMessage {
   outcome?: StudioChatOutcome
   suggestions?: StudioChatSuggestion[]
   createdAt: string
+  messageType?: AgentMessageType
+  workingSteps?: AgentWorkingStep[]
+  nextActions?: StudioChatSuggestion[]
   /** Cursor-style turn state */
   status?: 'running' | 'completed' | 'cancelled' | 'rolled_back'
   /** Version created when this turn was applied */
@@ -183,6 +209,7 @@ export interface StudioMessageResult {
   statusLine?: string
   nextHint?: string
   advancedDetails?: string[]
+  transaction?: BuildTransactionSummary
 }
 
 export type StudioChatOutcome =
@@ -192,11 +219,17 @@ export type StudioChatOutcome =
   | 'data_detected'
   | 'unsupported'
   | 'info'
+  | 'failed_to_apply'
 
-export interface StudioChatSuggestion {
-  id: string
-  label: string
-  command: string
+export interface BuildTransactionSummary {
+  status: 'applied' | 'no_op' | 'failed'
+  filesChanged: number
+  previewChanged: boolean
+  versionCreated: boolean
+  gitStatus?: string
+  reasonIfNoEffect?: string
+  suggestedCommands?: StudioChatSuggestion[]
+  nextActions?: StudioChatSuggestion[]
 }
 
 export type StudioIntent =
@@ -208,6 +241,7 @@ export type StudioIntent =
   | 'improve_screen_design'
   | 'improve_design'
   | 'improve_current_page_professionally'
+  | 'add_interactive_background'
   | 'add_auth'
   | 'add_dashboard'
   | 'add_admin'
@@ -252,6 +286,8 @@ export interface StudioProposal {
   screen?: string
   contactEmail?: string
   enginePlanId?: string
+  /** Human labels for agent plan card (current page, theme, etc.) */
+  agentAffectedAreas?: string[]
 }
 
 export interface ExternalSetupItem {

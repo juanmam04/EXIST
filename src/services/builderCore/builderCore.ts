@@ -1,0 +1,201 @@
+import type { GeneratedApp, StudioState } from '../../types/studio'
+import { appStateEquals } from '../buildStudio/appStateUtils'
+import {
+  applyBuildPlan,
+  ensureProjectFiles,
+  getEngineLaunchBlockers,
+  inspectProject,
+  planToProposal,
+} from '../buildEngine/buildEngine'
+import { createBuildPlan } from '../buildEngine/buildPlans'
+import { classifyPrompt, normalizeIntent } from '../buildEngine/intentNormalizer'
+import { buildAgentResponse, buildCommandSuggestions, ignoreAckResponse } from '../buildStudio/chatResponses'
+import { resolvePromptWithContext } from '../../lib/studioConversationContext'
+import { enrichedBuildContext } from './productBrain'
+import { assembleBuilderContext } from './buildContext'
+import { resolveBuilderIntent, resolveBuilderTarget } from './intentResolver'
+import { buildActivitySteps, planSummaryFromContext } from './activity'
+import { buildAppliedAssistantMessage, buildProposedAssistantMessage } from './responses'
+import type { BuilderApplyInput, BuilderApplyResult, BuilderMessageInput, BuilderResult } from './types'
+
+export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult {
+  const { buildId, message, build, studio } = input
+  const recentMessages = input.recentMessages ?? studio.messages
+  const ctx = enrichedBuildContext(build)
+  const context = assembleBuilderContext(buildId, build, studio, recentMessages)
+
+  ensureProjectFiles(buildId, ctx)
+
+  const resolved = resolvePromptWithContext(message, recentMessages)
+  const effectivePrompt = resolved.text
+  const classified = classifyPrompt(effectivePrompt, recentMessages)
+  const normalized = normalizeIntent(effectivePrompt)
+  const lang = classified.language === 'es' ? 'es' : 'en'
+
+  const contextPrefix =
+    resolved.fromContext && resolved.ack
+      ? lang === 'es'
+        ? `Entendí — ${resolved.ack}. `
+        : `Got it — ${resolved.ack}. `
+      : ''
+
+  if (/\b(ignorar|ignore)\b/i.test(message)) {
+    const res = ignoreAckResponse(lang)
+    return {
+      type: 'informational_answer',
+      language: lang,
+      summary: res.content,
+      assistantMessage: res.content,
+      suggestions: res.suggestions,
+    }
+  }
+
+  if (normalized.intent === 'summarize_changes') {
+    return {
+      type: 'informational_answer',
+      language: lang,
+      intent: 'summarize_changes',
+      summary: lang === 'es' ? 'Resumen del último cambio' : 'Last change summary',
+      assistantMessage: '',
+    }
+  }
+
+  const agentResponse = buildAgentResponse(classified)
+  if (agentResponse) {
+    const type =
+      agentResponse.outcome === 'data_detected'
+        ? 'data_detected'
+        : agentResponse.outcome === 'clarification'
+          ? 'clarification_needed'
+          : 'informational_answer'
+    return {
+      type,
+      language: lang,
+      summary: agentResponse.content,
+      assistantMessage: agentResponse.content,
+      suggestions: agentResponse.suggestions,
+      actions: agentResponse.suggestions?.map((s) => ({ id: s.id, label: s.label, command: s.command })),
+    }
+  }
+
+  const { intent, params } = resolveBuilderIntent(classified, normalized, context)
+
+  if (intent === 'unknown' || intent === 'unclear') {
+    const fallback = buildAgentResponse({ ...classified, category: 'unsupported' })!
+    return {
+      type: 'clarification_needed',
+      language: lang,
+      summary: fallback.content,
+      assistantMessage: fallback.content,
+      suggestions: fallback.suggestions,
+      actions: fallback.suggestions?.map((s) => ({ id: s.id, label: s.label, command: s.command })),
+    }
+  }
+
+  if (intent === 'blocking_launch') {
+    const blockers = getEngineLaunchBlockers(
+      buildId,
+      studio as StudioState,
+      ctx,
+      lang,
+    )
+    return {
+      type: 'informational_answer',
+      language: lang,
+      intent,
+      summary: blockers,
+      assistantMessage: blockers,
+      readOnly: true,
+    }
+  }
+
+  const target = resolveBuilderTarget(context, intent, params)
+  const plan = createBuildPlan(buildId, intent, effectivePrompt, ctx, lang, params)
+
+  if (!plan) {
+    const msg =
+      lang === 'es'
+        ? 'No pude convertir eso en cambios todavía. Probá una de estas acciones:'
+        : "I couldn't turn that into changes yet. Try one of these:"
+    const suggestions = buildCommandSuggestions(lang)
+    return {
+      type: 'clarification_needed',
+      language: lang,
+      intent,
+      summary: msg,
+      assistantMessage: msg,
+      suggestions,
+      actions: suggestions.map((s) => ({ id: s.id, label: s.label, command: s.command })),
+    }
+  }
+
+  const activity = buildActivitySteps(context, intent, lang, target.screen)
+  const assistantMessage = contextPrefix + buildProposedAssistantMessage(plan, context)
+  const summary = planSummaryFromContext(plan, context)
+
+  if (plan.readOnly) {
+    return {
+      type: 'informational_answer',
+      language: lang,
+      intent,
+      target,
+      summary,
+      assistantMessage,
+      plan,
+      readOnly: true,
+      activity,
+    }
+  }
+
+  return {
+    type: 'proposed_change',
+    language: lang,
+    intent,
+    target,
+    summary,
+    assistantMessage,
+    plan,
+    activity,
+    previewUpdated: plan.fileOperations.length > 0,
+  }
+}
+
+export function applyBuilderPlan(input: BuilderApplyInput, versionId: string): BuilderApplyResult | null {
+  const ctx = enrichedBuildContext(input.build)
+  const before = input.beforeAppState
+
+  const result = applyBuildPlan(input.buildId, input.plan, ctx, versionId)
+  if (!result.changedFiles.length) return null
+
+  const previewUpdated = !appStateEquals(before, result.appState)
+  const designIntent =
+    input.plan.intent === 'improve_design' ||
+    input.plan.intent === 'improve_screen_design' ||
+    input.plan.intent === 'improve_current_page_professionally' ||
+    input.plan.intent === 'add_interactive_background'
+
+  if (!previewUpdated && !designIntent) return null
+
+  return {
+    applied: true,
+    previewUpdated: previewUpdated || designIntent,
+    changedFiles: result.changedFiles,
+    appState: result.appState,
+    changes: result.changes,
+    snapshotId: result.snapshotId,
+    humanSummary: result.humanSummary,
+  }
+}
+
+export function verifyPreviewChanged(before: GeneratedApp, after: GeneratedApp, intent: string): boolean {
+  if (!appStateEquals(before, after)) return true
+  if (intent === 'improve_current_page_professionally') {
+    return after.theme.style === 'premium' || after.pages.some((p) => p.layout === 'professional')
+  }
+  if (intent === 'add_interactive_background') {
+    return Boolean(after.theme.interactiveBackground)
+  }
+  return false
+}
+
+export { buildAppliedAssistantMessage, planToProposal, inspectProject }

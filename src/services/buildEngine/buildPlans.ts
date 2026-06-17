@@ -1,5 +1,6 @@
 import type { BuildContext } from '../buildStudio/types'
 import type { BuildPlan, EngineIntent, FileOperation } from './types'
+import { resolveCanAutoApply } from '../buildStudio/agentApplyPolicy'
 import {
   defaultAppConfig,
   generateMvpFiles,
@@ -14,9 +15,11 @@ import {
 import * as files from '../projectFiles/projectFileService'
 import {
   appendProfessionalStyles,
+  appendInteractiveBackgroundStyles,
   enhanceCopyForPremium,
   enhanceCopyForProfessionalPage,
   professionalHomePage,
+  wrapPageWithInteractiveBackground,
 } from '../buildStudio/designImprovements'
 import { resolvePreviewTargetScreen, screenToPagePath } from '../../lib/resolvePreviewTargetScreen'
 import {
@@ -65,7 +68,7 @@ function finalizePlan(
     affectedAreas: partial.affectedAreas ?? ['UI'],
     fileOperations: ops,
     requiresConfirmation: partial.requiresConfirmation ?? false,
-    canAutoApply: partial.canAutoApply ?? false,
+    canAutoApply: resolveCanAutoApply(intent, partial.requiresConfirmation),
     readOnly: partial.readOnly ?? false,
     riskLevel: partial.riskLevel ?? 'low',
     command,
@@ -266,6 +269,68 @@ export function createBuildPlan(
           language === 'es'
             ? 'Entendido. Voy a mejorar la página actual para que se vea más profesional: hero, copy, CTA, cards, espaciado y jerarquía visual.'
             : "Got it. I'll improve the current page to look more professional: hero, copy, CTA, cards, spacing, and visual hierarchy.",
+        canAutoApply: true,
+        screen,
+        affectedAreas: ['UI'],
+      })
+    }
+    case 'add_interactive_background': {
+      const screen = resolvePreviewTargetScreen(params?.previewRoute, params?.pageIds, params?.screen)
+      const pagePath = screenToPagePath(screen)
+      const darkBg = '#06080f'
+
+      const beforeConfig = configContent || serializeAppConfig(config)
+      const afterConfig = updateAppConfigField(beforeConfig, {
+        theme: {
+          ...config.theme,
+          style: 'premium',
+          mode: 'dark',
+          backgroundColor: darkBg,
+          interactiveBackground: true,
+        },
+      })
+      ops.push(
+        op(
+          'update',
+          'src/config/appConfig.ts',
+          language === 'es' ? 'Activé fondo interactivo premium' : 'Enabled premium interactive background',
+          afterConfig,
+          beforeConfig,
+        ),
+      )
+
+      const beforePage = readOrEmpty(buildId, pagePath)
+      const afterPage = wrapPageWithInteractiveBackground(beforePage, screen, config)
+      ops.push(
+        op(
+          beforePage ? 'update' : 'create',
+          pagePath,
+          language === 'es' ? 'Apliqué fondo interactivo en la página' : 'Applied interactive background on page',
+          afterPage,
+          beforePage || undefined,
+        ),
+      )
+
+      const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
+      const afterStyles = appendInteractiveBackgroundStyles(beforeStyles)
+      if (afterStyles !== beforeStyles) {
+        ops.push(
+          op(
+            'update',
+            'src/styles.css',
+            language === 'es' ? 'Estilos de grid, glow y spotlight' : 'Grid, glow, and spotlight styles',
+            afterStyles,
+            beforeStyles,
+          ),
+        )
+      }
+
+      return finalizePlan(intent, command, language, ops, {
+        title: language === 'es' ? 'Fondo interactivo' : 'Interactive background',
+        summary:
+          language === 'es'
+            ? 'Listo. Voy a agregar un fondo interactivo premium con grid sutil, glow azul y mejor contraste.'
+            : "I'll add a premium interactive background with subtle grid, blue glow, and better contrast.",
         canAutoApply: true,
         screen,
         affectedAreas: ['UI'],

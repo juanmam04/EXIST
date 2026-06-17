@@ -16,6 +16,7 @@ import { createBuildPlan, professionalImprovementChanges } from './buildPlans'
 import { classifyPrompt, normalizeIntent, toEngineIntent } from './intentNormalizer'
 import { resolvePreviewTargetScreen } from '../../lib/resolvePreviewTargetScreen'
 import { resolvePromptWithContext } from '../../lib/studioConversationContext'
+import { handleBuilderMessage } from '../builderCore/builderCore'
 import type {
   BuildPlan,
   EngineApplyResult,
@@ -97,6 +98,8 @@ export function planToProposal(plan: BuildPlan, ctx: BuildContext): StudioPropos
 export interface StudioPromptContext {
   previewRoute?: string
   pageIds?: string[]
+  build?: Build
+  studio?: Pick<StudioState, 'previewRoute' | 'appState' | 'versions' | 'messages' | 'githubConnection' | 'buildMode' | 'gitSync'>
 }
 
 export function handleBuildPrompt(
@@ -106,6 +109,39 @@ export function handleBuildPrompt(
   recentMessages: StudioMessage[] = [],
   studioContext?: StudioPromptContext,
 ): EnginePromptResult {
+  const build = studioContext?.build
+  const studio = studioContext?.studio
+
+  if (build && studio) {
+    const result = handleBuilderMessage({
+      buildId,
+      message: prompt,
+      build,
+      studio: {
+        ...studio,
+        previewRoute: studioContext?.previewRoute ?? studio.previewRoute,
+      },
+      recentMessages,
+    })
+
+    if (result.type === 'proposed_change' && result.plan) {
+      return { outcome: 'proposed', message: result.assistantMessage, plan: result.plan }
+    }
+    if (result.type === 'clarification_needed') {
+      return { outcome: 'clarification', message: result.assistantMessage, suggestions: result.suggestions }
+    }
+    if (result.type === 'data_detected') {
+      return { outcome: 'data_detected', message: result.assistantMessage, suggestions: result.suggestions }
+    }
+    if (result.readOnly || (result.type === 'informational_answer' && result.plan)) {
+      return { outcome: 'read_only', message: result.assistantMessage, plan: result.plan }
+    }
+    if (result.type === 'informational_answer' && result.intent === 'blocking_launch') {
+      return { outcome: 'read_only', message: result.assistantMessage }
+    }
+    return { outcome: 'info', message: result.assistantMessage, suggestions: result.suggestions }
+  }
+
   ensureProjectFiles(buildId, ctx)
 
   const resolved = resolvePromptWithContext(prompt, recentMessages)
@@ -223,6 +259,19 @@ export function applyBuildPlan(
   const changes =
     plan.intent === 'improve_current_page_professionally'
       ? professionalImprovementChanges(plan, changedFiles)
+      : plan.intent === 'add_interactive_background'
+        ? [
+            {
+              label: plan.language === 'es' ? 'Fondo interactivo premium' : 'Premium interactive background',
+              area: 'UI' as const,
+              filePath: changedFiles.find((p) => p.includes('/pages/')) ?? 'src/styles.css',
+            },
+            {
+              label: plan.language === 'es' ? 'Grid sutil y glow azul' : 'Subtle grid and blue glow',
+              area: 'UI' as const,
+              filePath: 'src/styles.css',
+            },
+          ]
       : plan.fileOperations.map((f) => ({
           label: f.description,
           area: plan.affectedAreas[0] ?? ('UI' as const),

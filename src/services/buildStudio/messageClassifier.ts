@@ -80,6 +80,9 @@ function isUnclearRequest(c: string): boolean {
     /\bparece\s+hech[ao]\s+por\s+un\s+ni[nñ]o\b/.test(c) ||
     /\bdale\s+m[aá]s\s+nivel\b/.test(c) ||
     /\bno\s+mejoraste\s+nada\b/.test(c) ||
+    /\b(fondo|background)\b.*\b(interactivo|interactive|animado)\b/.test(c) ||
+    /\bdale\s+m[aá]s\s+vida\b/.test(c) ||
+    /\bagregale?\s+movimiento\b/.test(c) ||
     /\b(sigue|est[aá])\s+igual\b/.test(c) ||
     /\bnada\s+cambi[oó]\b/.test(c)
   ) {

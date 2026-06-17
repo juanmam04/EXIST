@@ -27,7 +27,6 @@ import {
   getLaunchBlockers,
   getLaunchScore,
   migrateStudioState,
-  noMutationMessage,
   restoreVersion,
 } from '../services/buildStudioService'
 import {
@@ -40,6 +39,14 @@ import {
   understandActivityDescription,
 } from '../services/buildStudio/buildActivity'
 import { buildAppliedResult, formatSimpleAppliedMessage, summarizeLastChange } from '../services/buildStudio/appliedResponse'
+import {
+  activityStepsToWorkingSteps,
+  buildNextActions,
+  buildUnderstandingLine,
+  defaultWorkingSteps,
+  enrichProposalForAgent,
+  outcomeToMessageType,
+} from '../services/buildStudio/agentFlow'
 import { technicalDetailLines } from '../lib/studioSurfaceCopy'
 import { normalizeStudioIntent } from '../services/buildStudio/intentNormalizer'
 import {
@@ -50,6 +57,13 @@ import {
   planToProposal,
   prepareGitChangeSet,
 } from '../services/buildEngine/buildEngine'
+import {
+  buildTransactionMessageResult,
+  captureTransactionSnapshot,
+  completeApplyTransaction,
+  createBuildTransaction,
+  honestNoOpMessage,
+} from '../services/buildEngine/buildTransaction'
 import { createBuildPlan } from '../services/buildEngine/buildPlans'
 import type { BuildPlan } from '../services/buildEngine/types'
 import * as projectFiles from '../services/projectFiles/projectFileService'
@@ -61,6 +75,7 @@ import {
 } from '../services/gitSyncService'
 import {
   connectGitHub,
+  disconnectGitHub,
   connectExistingRepo,
   createAndConnectRepo,
   createPrFromVersion,
@@ -73,6 +88,7 @@ import {
   gitSyncAfterApply,
   isRealBuild,
   studioAfterGitHubConnect,
+  studioAfterGitHubDisconnect,
   studioAfterPreviewOnly,
   studioAfterRepoConnect,
   versionAfterCommit,
@@ -308,14 +324,38 @@ export function useBuildStudio(build: Build) {
       const pause = runControlRef.current.pause.bind(runControlRef.current)
       const lang = p.language
 
+      const syncWorkingMessage = (activity: BuildActivity | null | undefined) => {
+        if (!activity) return
+        const workingSteps = activityStepsToWorkingSteps(activity.steps)
+        persist((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === existMessageId
+              ? {
+                  ...m,
+                  messageType: 'assistant_working' as const,
+                  workingSteps,
+                  status: 'running' as const,
+                  content:
+                    lang === 'es'
+                      ? 'Trabajando en tu pedido…'
+                      : 'Working on your request…',
+                }
+              : m,
+          ),
+        }))
+      }
+
       try {
         setThinking(true)
         let activity = startActivity ?? liveActivity
         if (activity) {
+          syncWorkingMessage(activity)
           const { plan: planDesc } = planActivityDescriptions(plan, ctx, lang)
           activity = completeBuildActivityStep(activity, 'context', lang === 'es' ? 'Contexto del producto leído.' : 'Product context loaded.')
           activity = completeBuildActivityStep(activity, 'plan', planDesc)
           setLiveActivity(activity)
+          syncWorkingMessage(activity)
           persistActivity(activity)
         }
 
@@ -327,39 +367,119 @@ export function useBuildStudio(build: Build) {
           const { apply: applyDesc } = planActivityDescriptions(plan, ctx, lang)
           activity = advanceBuildActivity(activity, 'apply', applyDesc)
           setLiveActivity(activity)
+          syncWorkingMessage(activity)
         }
 
         let versionNumber = 1
+        let snapshotStudio = studio
         persist((prev) => {
           versionNumber = (prev.versions[0]?.number ?? 0) + 1
+          snapshotStudio = prev
           return prev
         })
 
         const versionId = crypto.randomUUID()
+        const beforeSnapshot = captureTransactionSnapshot({
+          buildId: build.id,
+          appState: snapshotStudio.appState,
+          previewRoute: snapshotStudio.previewRoute,
+          envVars: snapshotStudio.envVars,
+          externalSetup: snapshotStudio.externalSetup,
+          launchReadiness: snapshotStudio.launchReadiness,
+          versionCount: snapshotStudio.versions.length,
+        })
+        const transaction = createBuildTransaction({
+          buildId: build.id,
+          userCommand: p.command,
+          intent: plan.intent,
+          target: plan.screen,
+          beforeSnapshot,
+        })
 
         setConstructionPhase('write', { fileCount: plan.fileOperations.length })
         const result = applyBuildPlan(build.id, plan, ctx, versionId)
 
-        if (!result.applied || result.changedFiles.length === 0) {
+        const afterSnapshot = captureTransactionSnapshot({
+          buildId: build.id,
+          appState: result.appState,
+          previewRoute: snapshotStudio.previewRoute,
+          envVars: result.envVars,
+          externalSetup: result.externalSetup,
+          launchReadiness: calculateLaunchReadiness(result.appState, result.envVars, result.externalSetup),
+          versionCount: snapshotStudio.versions.length,
+        })
+
+        const txOutcome = completeApplyTransaction({
+          transaction,
+          plan,
+          applyResult: result,
+          afterSnapshot,
+          versionId,
+        })
+
+        if (!txOutcome.transaction.verification?.hasRealEffect) {
           clearConstruction()
           setThinking(false)
+          const noOpResult = buildTransactionMessageResult({
+            tx: txOutcome.transaction,
+            plan,
+            lang,
+            gitConnected: snapshotStudio.githubConnection.connected,
+          })
           if (activity) {
-            persistActivity(finishBuildActivity(activity, { failed: true }))
+            activity = completeBuildActivityStep(
+              activity,
+              'apply',
+              lang === 'es' ? 'Intenté aplicar los cambios.' : 'Tried to apply changes.',
+            )
+            activity = completeBuildActivityStep(
+              activity,
+              'preview',
+              lang === 'es'
+                ? 'Verificación falló: no hubo cambio real en archivos o preview.'
+                : 'Verification failed: no real file or preview change.',
+            )
+            activity = completeBuildActivityStep(
+              activity,
+              'version',
+              lang === 'es' ? 'No se creó versión.' : 'No version created.',
+            )
+            persistActivity(
+              finishBuildActivity(activity, {
+                failed: true,
+                advancedDetails: txOutcome.transaction.errors,
+              }),
+            )
           }
           persist((prev) => ({
             ...prev,
             status: 'ready',
+            appState: txOutcome.appState,
             messages: prev.messages.map((m) =>
               m.id === existMessageId
                 ? {
                     ...m,
-                    content: noMutationMessage(p.language),
+                    content: honestNoOpMessage(lang, txOutcome.transaction.verification?.reasonIfNoEffect),
+                    result: noOpResult,
                     status: 'completed' as const,
-                    outcome: 'info' as const,
+                    outcome: 'failed_to_apply' as const,
+                    messageType: 'assistant_error' as const,
+                    workingSteps: activity ? activityStepsToWorkingSteps(activity.steps) : m.workingSteps,
+                    suggestions: noOpResult.transaction?.suggestedCommands,
                   }
                 : m,
             ),
             pendingProposal: undefined,
+            activityLog: [
+              logActivity({
+                userPrompt: p.command,
+                proposedChanges: p.proposedChanges,
+                appliedChanges: [],
+                externalRequirementsAdded: [],
+                status: 'cancelled',
+              }),
+              ...prev.activityLog,
+            ].slice(0, 50),
           }))
           return false
         }
@@ -368,21 +488,23 @@ export function useBuildStudio(build: Build) {
           activity = completeBuildActivityStep(
             activity,
             'apply',
-            lang === 'es' ? 'Apliqué los cambios en tu producto.' : 'Applied changes to your product.',
-            technicalDetailLines(result.changedFiles, lang).join('\n'),
+            lang === 'es' ? 'Cambios aplicados en archivos y estado.' : 'Applied file and state updates.',
+            technicalDetailLines(txOutcome.transaction.changedFiles, lang).join('\n'),
           )
+          syncWorkingMessage(activity)
         }
 
-        setConstructionPhase('preview', { fileCount: result.changedFiles.length })
+        setConstructionPhase('preview', { fileCount: txOutcome.transaction.changedFiles.length })
         await constructionPause(pause, runId)
 
         if (activity) {
           activity = completeBuildActivityStep(
             activity,
             'preview',
-            lang === 'es' ? 'Preview actualizada.' : 'Preview refreshed.',
+            lang === 'es' ? 'Preview verificada: cambió.' : 'Preview verified: changed.',
           )
           setLiveActivity(activity)
+          syncWorkingMessage(activity)
         }
 
         const meta = createEngineVersionMeta(plan, result, versionNumber)
@@ -407,27 +529,38 @@ export function useBuildStudio(build: Build) {
         await constructionPause(pause, runId)
 
         pendingPlansRef.current.delete(plan.id)
-        const appliedResult = buildAppliedResult(plan, ctx, versionNumber, result.changedFiles, lang)
+        const appliedResult = buildAppliedResult(plan, ctx, versionNumber, txOutcome.transaction.changedFiles, lang)
         const summaryText = formatSimpleAppliedMessage(appliedResult)
+        const messageResult = buildTransactionMessageResult({
+          tx: txOutcome.transaction,
+          plan,
+          lang,
+          gitConnected: snapshotStudio.githubConnection.connected,
+          appliedSummary: appliedResult.summary,
+          changeBullets: appliedResult.changeBullets,
+          versionNumber,
+        })
         let shouldOpenSaveModal = false
+
+        const nextActions = buildNextActions(plan, lang, snapshotStudio.githubConnection.connected)
 
         if (activity) {
           activity = completeBuildActivityStep(
             activity,
             'version',
-            lang === 'es' ? `Guardé la versión v${versionNumber}.` : `Saved version v${versionNumber}.`,
+            lang === 'es' ? `Versión v${versionNumber} creada.` : `Version v${versionNumber} created.`,
           )
           activity = completeBuildActivityStep(
             activity,
             'launch',
             lang === 'es'
-              ? 'Marcamos que GitHub todavía no tiene estos cambios.'
-              : 'Marked that GitHub does not have these changes yet.',
+              ? 'GitHub marcado como sin sincronizar.'
+              : 'GitHub marked as unsynced.',
           )
           activity = finishBuildActivity(activity, {
             versionId,
             relatedChanges: changes,
-            advancedDetails: technicalDetailLines(result.changedFiles, lang),
+            advancedDetails: technicalDetailLines(txOutcome.transaction.changedFiles, lang),
           })
           setLiveActivity(activity)
           persistActivity(activity)
@@ -445,17 +578,17 @@ export function useBuildStudio(build: Build) {
           const old = prev.externalSetup.find((x) => x.id === e.id)
           return old?.status === 'done' ? { ...e, status: 'done' as const } : e
         })
-        const launchReadiness = calculateLaunchReadiness(result.appState, envVars, externalSetup)
+        const launchReadiness = calculateLaunchReadiness(txOutcome.appState, envVars, externalSetup)
         const drawerTab: StudioDrawerTab =
           plan.intent === 'add_auth' || plan.intent === 'add_mercado_pago' || plan.intent === 'add_stripe' || plan.intent === 'add_payments'
             ? 'environment'
-            : result.changedFiles.length > 0
+            : txOutcome.transaction.changedFiles.length > 0
               ? 'files'
               : 'changes'
 
         return {
           ...prev,
-          appState: result.appState,
+          appState: txOutcome.appState,
           versions: [version, ...prev.versions].slice(0, 30),
           activeVersionId: versionId,
           pendingProposal: undefined,
@@ -469,9 +602,12 @@ export function useBuildStudio(build: Build) {
                 ? {
                     ...m,
                     content: summaryText,
-                    result: appliedResult,
+                    result: messageResult,
                     outcome: 'applied' as const,
+                    messageType: 'assistant_result' as const,
                     status: 'completed' as const,
+                    workingSteps: activity ? activityStepsToWorkingSteps(activity.steps) : m.workingSteps,
+                    nextActions,
                     versionId,
                     rollbackVersionId,
                     command: p.command,
@@ -498,7 +634,7 @@ export function useBuildStudio(build: Build) {
                 ? plan.screen === 'home'
                   ? 'home'
                   : plan.screen
-                : result.appState.pages[0]?.id ?? prev.previewRoute,
+                : txOutcome.appState.pages[0]?.id ?? prev.previewRoute,
         }
       })
 
@@ -516,7 +652,7 @@ export function useBuildStudio(build: Build) {
         throw e
       }
     },
-    [build.id, build.name, build.originalIdea, clearConstruction, ctx, liveActivity, persist, persistActivity, setConstructionPhase],
+    [build.id, build.name, build.originalIdea, clearConstruction, ctx, liveActivity, persist, persistActivity, setConstructionPhase, studio],
   )
 
   const sendCommand = useCallback(
@@ -536,6 +672,8 @@ export function useBuildStudio(build: Build) {
           id: uid(),
           role: 'user',
           content: trimmed,
+          command: trimmed,
+          messageType: 'user_message',
           createdAt: new Date().toISOString(),
         }
         persist((prev) => ({
@@ -549,6 +687,7 @@ export function useBuildStudio(build: Build) {
               role: 'exist' as const,
               content,
               outcome: 'info' as const,
+              messageType: 'assistant_clarification' as const,
               status: 'completed' as const,
               createdAt: new Date().toISOString(),
             },
@@ -562,6 +701,7 @@ export function useBuildStudio(build: Build) {
         role: 'user',
         content: trimmed,
         command: trimmed,
+        messageType: 'user_message',
         createdAt: new Date().toISOString(),
       }
       const existMsgId = uid()
@@ -569,6 +709,7 @@ export function useBuildStudio(build: Build) {
         id: existMsgId,
         role: 'exist',
         content: lang === 'es' ? 'Entendiendo lo que pediste…' : 'Understanding what you asked…',
+        messageType: 'assistant_understanding',
         status: 'running',
         linkedUserMessageId: userMsg.id,
         command: trimmed,
@@ -632,6 +773,8 @@ export function useBuildStudio(build: Build) {
         const engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
           previewRoute: studio.previewRoute,
           pageIds: studio.appState.pages.map((p) => p.id),
+          build,
+          studio,
         })
 
         if (engineResult.outcome !== 'proposed') {
@@ -639,6 +782,9 @@ export function useBuildStudio(build: Build) {
             engineResult.outcome === 'read_only'
               ? getEngineLaunchBlockers(build.id, studio, ctx, lang)
               : engineResult.message
+          const msgType = outcomeToMessageType(
+            engineResult.outcome === 'read_only' ? 'info' : engineResult.outcome,
+          )
 
           persist((prev) => ({
             ...prev,
@@ -649,6 +795,7 @@ export function useBuildStudio(build: Build) {
                     ...m,
                     content,
                     outcome: engineResult.outcome === 'read_only' ? 'info' : engineResult.outcome,
+                    messageType: msgType,
                     suggestions: engineResult.suggestions,
                     status: 'completed' as const,
                   }
@@ -682,7 +829,7 @@ export function useBuildStudio(build: Build) {
 
         const plan = engineResult.plan!
         pendingPlansRef.current.set(plan.id, plan)
-        const proposal = planToProposal(plan, ctx)
+        const proposal = enrichProposalForAgent(plan, planToProposal(plan, ctx), ctx, lang)
 
         const shouldAutoApply =
           Boolean(options?.autoApply) &&
@@ -709,7 +856,13 @@ export function useBuildStudio(build: Build) {
               status: 'ready',
               messages: prev.messages.map((m) =>
                 m.id === existMsgId
-                  ? { ...m, content: gateMsg, outcome: 'info' as const, status: 'completed' as const }
+                  ? {
+                      ...m,
+                      content: gateMsg,
+                      outcome: 'info' as const,
+                      messageType: 'assistant_clarification' as const,
+                      status: 'completed' as const,
+                    }
                   : m,
               ),
               pendingProposal: proposal,
@@ -721,11 +874,7 @@ export function useBuildStudio(build: Build) {
             return null
           }
 
-          const interpretContent =
-            engineResult.message ||
-            (lang === 'es'
-              ? `Entiendo. ${proposal.understanding}`
-              : `Got it. ${proposal.understanding}`)
+          const understandingContent = buildUnderstandingLine(plan, proposal, ctx, lang, plan.screen)
 
           persist((prev) => ({
             ...prev,
@@ -733,8 +882,11 @@ export function useBuildStudio(build: Build) {
               m.id === existMsgId
                 ? {
                     ...m,
-                    content: interpretContent,
-                    outcome: 'proposed',
+                    content: understandingContent,
+                    messageType: 'assistant_working' as const,
+                    workingSteps: defaultWorkingSteps(lang),
+                    status: 'running' as const,
+                    outcome: 'proposed' as const,
                   }
                 : m,
             ),
@@ -752,20 +904,40 @@ export function useBuildStudio(build: Build) {
         clearConstruction()
         setThinking(false)
 
+        const understandingContent = buildUnderstandingLine(plan, proposal, ctx, lang, plan.screen)
+        const planMsgId = uid()
+        const understandingMsg: StudioMessage = {
+          id: existMsgId,
+          role: 'exist',
+          content: understandingContent,
+          messageType: 'assistant_understanding',
+          status: 'completed',
+          linkedUserMessageId: userMsg.id,
+          command: trimmed,
+          createdAt: new Date().toISOString(),
+        }
+        const planMsg: StudioMessage = {
+          id: planMsgId,
+          role: 'exist',
+          content:
+            lang === 'es'
+              ? 'Revisá el plan y tocá Aplicar cuando estés listo.'
+              : 'Review the plan and tap Apply when ready.',
+          messageType: 'assistant_plan',
+          proposal,
+          outcome: 'proposed',
+          status: 'completed',
+          linkedUserMessageId: userMsg.id,
+          command: trimmed,
+          createdAt: new Date().toISOString(),
+        }
+
         persist((prev) => ({
           ...prev,
           status: 'ready',
-          messages: prev.messages.map((m) =>
-            m.id === existMsgId
-              ? {
-                  ...m,
-                  content: engineResult.message || proposal.understanding,
-                  proposal,
-                  outcome: 'proposed',
-                  status: 'completed' as const,
-                }
-              : m,
-          ),
+          messages: prev.messages
+            .filter((m) => m.id !== existMsgId)
+            .concat(understandingMsg, planMsg),
           pendingProposal: proposal,
           activityLog: [
             logActivity({
@@ -778,13 +950,14 @@ export function useBuildStudio(build: Build) {
             ...prev.activityLog,
           ].slice(0, 50),
         }))
+        persistActivity(commandActivity)
         return proposal
       } catch (e) {
         if (e instanceof StudioRunCancelled) return null
         throw e
       }
     },
-    [applyPlanWithProgress, build.id, build.name, build.originalIdea, busy, clearConstruction, ctx, liveActivity, persist, setConstructionPhase, studio.messages, studio.versions, studio.previewRoute, studio.appState.pages, studio.buildMode, studio.githubConnection, studio.repoConnection],
+    [applyPlanWithProgress, build.id, build.name, build.originalIdea, busy, clearConstruction, ctx, liveActivity, persist, persistActivity, setConstructionPhase, studio.messages, studio.versions, studio.previewRoute, studio.appState.pages, studio.buildMode, studio.githubConnection, studio.repoConnection],
   )
 
   const applyProposal = useCallback(
@@ -799,30 +972,56 @@ export function useBuildStudio(build: Build) {
       }
 
       const existMessageId =
+        [...studio.messages].reverse().find((m) => m.messageType === 'assistant_plan' && m.proposal)?.id ??
         [...studio.messages].reverse().find((m) => m.proposal)?.id ??
         [...studio.messages].reverse().find((m) => m.role === 'exist')?.id
       if (!existMessageId) return
 
       const runId = runControlRef.current.start()
       const rollbackVersionId = studio.activeVersionId
+      const lang = p.language
+
+      const activity = createBuildActivity(existMessageId, p.command, lang)
+      setLiveActivity(activity)
+      setActivityOpen(true)
 
       persist((prev) => ({
         ...prev,
+        status: 'applying',
         messages: prev.messages.map((m) =>
           m.id === existMessageId
             ? {
                 ...m,
                 status: 'running' as const,
-                content: p.language === 'es' ? 'Haciendo los cambios…' : 'Making the changes…',
+                messageType: 'assistant_working' as const,
+                workingSteps: defaultWorkingSteps(lang),
+                content: lang === 'es' ? 'Aplicando los cambios…' : 'Applying changes…',
+                proposal: undefined,
+                outcome: undefined,
               }
             : m,
         ),
       }))
 
-      await applyPlanWithProgress(p, plan, { existMessageId, runId, rollbackVersionId })
+      await applyPlanWithProgress(p, plan, {
+        existMessageId,
+        runId,
+        rollbackVersionId,
+        activity,
+      })
     },
     [applyPlanWithProgress, busy, resolvePlan, studio.activeVersionId, studio.messages, studio.pendingProposal],
   )
+
+  const modifyProposal = useCallback(() => {
+    const cmd = studio.pendingProposal?.command ?? ''
+    persist({
+      ...studio,
+      pendingProposal: undefined,
+      status: 'ready',
+    })
+    return cmd
+  }, [persist, studio])
 
   const saveManualVersion = useCallback(() => {
     const snapshot = projectFiles.snapshotFiles(build.id, 'Manual save', 'Manual save')
@@ -1223,6 +1422,25 @@ export function useBuildStudio(build: Build) {
     })
   }, [persist, studio])
 
+  const disconnectGitHubAccount = useCallback(async () => {
+    setGithubBusy(true)
+    try {
+      const connection = await disconnectGitHub()
+      persist({ ...studio, ...studioAfterGitHubDisconnect(connection) })
+      setFeedback(
+        locale === 'es' ? 'Cuenta de GitHub desvinculada.' : 'GitHub account disconnected.',
+      )
+    } catch {
+      setFeedback(
+        locale === 'es'
+          ? 'No pude desvincular GitHub. Probá de nuevo.'
+          : 'Could not disconnect GitHub. Try again.',
+      )
+    } finally {
+      setGithubBusy(false)
+    }
+  }, [locale, persist, studio])
+
   const connectRepoMock = useCallback(
     (repoName: string) => {
       void handleCreateRepo({
@@ -1299,6 +1517,7 @@ export function useBuildStudio(build: Build) {
     switchChat,
     deleteChat,
     applyProposal,
+    modifyProposal,
     cancelProposal,
     saveManualVersion,
     restoreVersionById,
@@ -1317,6 +1536,7 @@ export function useBuildStudio(build: Build) {
     commitVersionToMainHandler,
     openGitHubSetup,
     disconnectRepo,
+    disconnectGitHubAccount,
     githubSetupOpen,
     setGithubSetupOpen,
     saveChangesOpen,

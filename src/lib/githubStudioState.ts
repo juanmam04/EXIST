@@ -27,6 +27,21 @@ export function studioAfterGitHubConnect(connection: GitHubConnection): Partial<
   }
 }
 
+export function studioAfterGitHubDisconnect(connection: GitHubConnection): Partial<StudioState> {
+  return {
+    githubConnection: connection,
+    buildMode: 'unset',
+    repoConnection: undefined,
+    gitSync: {
+      status: 'no_github_connected',
+      openPrs: [],
+      unsyncedVersionIds: [],
+      isMock: connection.isMock,
+    },
+    drawerTab: 'source',
+  }
+}
+
 export function studioAfterPreviewOnly(): Partial<StudioState> {
   return {
     buildMode: 'preview_only',

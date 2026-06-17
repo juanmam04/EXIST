@@ -45,6 +45,7 @@ export interface AppConfigModel {
     backgroundColor?: string
     style: 'default' | 'premium' | 'minimal'
     mode: 'dark' | 'light'
+    interactiveBackground?: boolean
   }
   navItems: { id: string; label: string; path: string }[]
   copy: {

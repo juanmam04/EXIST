@@ -161,7 +161,19 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
                   {t('studio.buildActivity.empty')}
                 </p>
               ) : (
-                <ol className="space-y-1">
+                <>
+                  <div className="mb-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                    <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                      {t('studio.agent.understandingLabel')}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-300">{activity.userPrompt}</p>
+                    {activity.steps.find((s) => s.id === 'plan' && s.status === 'done') && (
+                      <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                        {activity.steps.find((s) => s.id === 'plan')?.description}
+                      </p>
+                    )}
+                  </div>
+                  <ol className="space-y-1">
                   {activity.steps.map((step) => (
                     <StepRow
                       key={step.id}
@@ -171,6 +183,7 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
                     />
                   ))}
                 </ol>
+                </>
               )}
             </div>
 

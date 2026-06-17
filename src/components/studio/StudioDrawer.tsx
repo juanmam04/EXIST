@@ -330,12 +330,14 @@ interface StudioDrawerProps {
   launchScore: number
   launchBlockers: string[]
   activeVersion?: StudioVersion
+  githubBusy?: boolean
   onTabChange: (tab: StudioDrawerTab) => void
   onRestoreVersion: (id: string) => void
   onMarkExternalDone: (id: string) => void
   onUpdateEnvVar: (id: string, value: string) => void
   onCreatePr: () => void
   onConnectGitHub: () => void
+  onDisconnectGitHub: () => void
   onCreateRepo: () => void
   onUseExistingRepo: () => void
   onCommitMain: () => void
@@ -348,12 +350,14 @@ export function StudioDrawer({
   launchScore,
   launchBlockers,
   activeVersion,
+  githubBusy = false,
   onTabChange,
   onRestoreVersion,
   onMarkExternalDone,
   onUpdateEnvVar,
   onCreatePr,
   onConnectGitHub,
+  onDisconnectGitHub,
   onCreateRepo,
   onUseExistingRepo,
   onCommitMain,
@@ -403,7 +407,9 @@ export function StudioDrawer({
           <SourceControlPanel
             studio={studio}
             activeVersion={activeVersion}
+            busy={githubBusy}
             onConnectGitHub={onConnectGitHub}
+            onDisconnectGitHub={onDisconnectGitHub}
             onCreateRepo={onCreateRepo}
             onUseExistingRepo={onUseExistingRepo}
             onCreatePr={onCreatePr}

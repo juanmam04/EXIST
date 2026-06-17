@@ -98,6 +98,9 @@ const EXACT_ALIASES: Record<string, StudioIntent> = {
   'mejorar diseño': 'improve_design',
   'mejora el diseño': 'improve_design',
   'mejorá el diseño': 'improve_design',
+  'ponele un fondo interactivo': 'add_interactive_background',
+  'pon un fondo interactivo': 'add_interactive_background',
+  'add interactive background': 'add_interactive_background',
   'mejorame toda la pagina': 'improve_current_page_professionally',
   'mejorá toda la página': 'improve_current_page_professionally',
   'mejorame la pagina': 'improve_current_page_professionally',
@@ -317,6 +320,17 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
     ],
   },
   {
+    intent: 'add_interactive_background',
+    patterns: [
+      /\b(fondo|background|bg)\b.*\b(interactivo|interactive|animado|animated|movimiento)\b/,
+      /\b(interactivo|interactive|animado|animated)\b.*\b(fondo|background|bg)\b/,
+      /\b(pon|poné|poner|agrega|agregá|agregar|add)\b.*\b(fondo|background)\b.*\b(interactivo|interactive)\b/,
+      /\badd\b.*\b(interactive|animated)\b.*\b(background|bg)\b/,
+      /\bagregale?\s+movimiento\b/,
+      /\bdale\s+m[aá]s\s+vida\b/,
+    ],
+  },
+  {
     intent: 'improve_current_page_professionally',
     patterns: [
       /\b(mejorame|mejorá|mejora|improve)\b.*\b(toda?\s+la?\s+)?(pagina|página|page|landing)\b/,
@@ -374,7 +388,6 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
       /\bdise[nñ]o\s+premium\b/,
       /\bse\s+ve\s+(muy\s+)?(b[aá]sic[oa]|feo|fea|horrible|mal)\b/,
       /\bparece\s+hecho\s+por\s+un\s+ni[nñ]o\b/,
-      /\bdale\s+m[aá]s\s+vida\b/,
       /\bm[aá]s\s+(premium|moderno|clean|startup|profesional|pro)\b/,
       /\b(acomod[aá]|arregl[aá])\s+(la\s+)?pantalla\b/,
       /\blook(s)?\s+(bad|terrible|basic|awful)\b/,

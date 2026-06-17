@@ -1,23 +1,13 @@
 import { useRef, useEffect, useMemo, useState } from 'react'
 import type { StudioConstructionState, StudioMessage, StudioMessageResult, StudioProposal } from '../../types/studio'
-import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
 import { StudioConstructionProgress } from './StudioConstructionProgress'
+import { AgentPlanCard } from './AgentPlanCard'
+import { AgentWorkingSteps } from './AgentWorkingSteps'
 import { onEnterSubmit } from '../../lib/onEnterSubmit'
 
 type QuickCommandItem = { label: string; command: string }
 type QuickCommandGroups = Record<string, QuickCommandItem[]>
-
-const AREA_LABELS = {
-  UI: 'UI',
-  Data: 'Data',
-  Auth: 'Auth',
-  Payments: 'Payments',
-  Admin: 'Admin',
-  Environment: 'Environment',
-  Launch: 'Launch',
-  External: 'External',
-} as const
 
 function ExistAvatar() {
   return (
@@ -56,72 +46,49 @@ function SuggestionButtons({
   )
 }
 
-function ProposalCard({
-  proposal,
-  onApply,
-  onCancel,
-}: {
-  proposal: StudioProposal
-  onApply: () => void
-  onCancel: () => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <div className="mt-3 space-y-3 rounded-xl border border-exist-accent/25 bg-gradient-to-br from-exist-accent/[0.08] to-transparent p-4">
-      <div>
-        <p className="text-[10px] font-medium uppercase tracking-wider text-exist-accent">
-          {t('studio.quickActions.understanding')}
-        </p>
-        <p className="mt-1.5 text-sm leading-relaxed text-zinc-100">{proposal.understanding}</p>
-      </div>
-      <div>
-        <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-          {t('studio.quickActions.proposedChanges')}
-        </p>
-        <ul className="mt-2 space-y-1">
-          {proposal.proposedChanges.map((c) => (
-            <li key={c} className="flex gap-2 text-sm text-zinc-300">
-              <span className="text-exist-accent">·</span>
-              <span>{c}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {Object.keys(proposal.impact).length > 0 && (
-        <div>
-          <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-            {t('studio.quickActions.impact')}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {(Object.entries(proposal.impact) as [keyof typeof AREA_LABELS, string[]][]).map(([area]) => (
-              <span
-                key={area}
-                className="rounded-full border border-white/10 bg-black/30 px-2 py-0.5 text-[10px] text-zinc-400"
-              >
-                {t(`studio.areas.${area}`, { defaultValue: area })}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2 pt-1">
-        <Button size="sm" onClick={onApply}>
-          {t('studio.quickActions.apply')}
-        </Button>
-        <Button size="sm" variant="secondary" onClick={onCancel}>
-          {t('studio.quickActions.cancel')}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 function UserBubble({ content }: { content: string }) {
   return (
     <div className="flex justify-end pl-8">
       <div className="max-w-[92%] rounded-2xl rounded-br-sm border border-exist-accent/20 bg-gradient-to-br from-exist-accent/20 to-exist-accent/5 px-4 py-3 text-sm leading-relaxed text-white shadow-[0_4px_20px_rgba(10,132,255,0.12)]">
         <p className="whitespace-pre-wrap">{content}</p>
       </div>
+    </div>
+  )
+}
+
+function TransactionResultBlock({ transaction }: { transaction: NonNullable<StudioMessageResult['transaction']> }) {
+  const { t } = useTranslation()
+  if (transaction.status === 'applied') {
+    return (
+      <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2.5 text-[11px] text-emerald-100">
+        <p className="font-medium text-emerald-300">{t('studio.transaction.applied')}</p>
+        <ul className="mt-1.5 space-y-0.5 text-emerald-100/80">
+          {transaction.previewChanged && <li>· {t('studio.transaction.previewChanged')}</li>}
+          {transaction.versionCreated && <li>· {t('studio.transaction.versionCreated')}</li>}
+          {transaction.filesChanged > 0 && (
+            <li>· {t('studio.transaction.filesChanged', { count: transaction.filesChanged })}</li>
+          )}
+          {transaction.gitStatus && <li>· {transaction.gitStatus}</li>}
+        </ul>
+      </div>
+    )
+  }
+  if (transaction.status === 'no_op') {
+    return (
+      <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3 py-2.5 text-[11px] text-amber-100">
+        <p className="font-medium text-amber-300">{t('studio.transaction.noOp')}</p>
+        <ul className="mt-1.5 space-y-0.5 text-amber-100/80">
+          <li>· {t('studio.transaction.noFiles')}</li>
+          <li>· {t('studio.transaction.noPreview')}</li>
+          <li>· {t('studio.transaction.noVersion')}</li>
+        </ul>
+      </div>
+    )
+  }
+  return (
+    <div className="mt-3 rounded-xl border border-red-500/25 bg-red-500/5 px-3 py-2.5 text-[11px] text-red-100">
+      <p className="font-medium text-red-300">{t('studio.transaction.failed')}</p>
+      {transaction.reasonIfNoEffect && <p className="mt-1 text-red-100/80">{transaction.reasonIfNoEffect}</p>}
     </div>
   )
 }
@@ -160,6 +127,7 @@ function ExistAppliedResult({
         </div>
       )}
       {result.nextHint && <p className="text-[11px] leading-relaxed text-zinc-500">{result.nextHint}</p>}
+      {result.transaction && <TransactionResultBlock transaction={result.transaction} />}
       {result.advancedDetails && result.advancedDetails.length > 0 && (
         <div className="pt-1">
           <button
@@ -188,6 +156,7 @@ function ExistBubble({
   pendingProposal,
   construction,
   onApply,
+  onModify,
   onCancel,
   onQuickCommand,
   onRollback,
@@ -198,6 +167,7 @@ function ExistBubble({
   pendingProposal?: StudioProposal
   construction?: StudioConstructionState | null
   onApply: () => void
+  onModify: () => void
   onCancel: () => void
   onQuickCommand: (cmd: string) => void
   onRollback: (messageId: string) => void
@@ -207,10 +177,19 @@ function ExistBubble({
   const isRunning = message.status === 'running'
   const isCancelled = message.status === 'cancelled'
   const isRolledBack = message.status === 'rolled_back'
+  const messageType = message.messageType
   const canRollback =
     Boolean(message.versionId && message.rollbackVersionId) &&
     message.status === 'completed' &&
     message.outcome === 'applied'
+
+  const showPlanCard =
+    showProposal &&
+    message.proposal &&
+    pendingProposal &&
+    (messageType === 'assistant_plan' || message.outcome === 'proposed')
+
+  const nextActions = message.nextActions ?? message.result?.transaction?.nextActions
 
   return (
     <div className="flex gap-2.5 pr-2">
@@ -220,14 +199,26 @@ function ExistBubble({
           className={`rounded-2xl rounded-tl-sm border px-4 py-3 text-sm leading-relaxed ${
             isCancelled
               ? 'border-zinc-700/80 bg-zinc-900/40 text-zinc-500'
-              : 'border-white/[0.08] bg-white/[0.03] text-zinc-200'
+              : messageType === 'assistant_error'
+                ? 'border-amber-500/20 bg-amber-500/5 text-zinc-200'
+                : 'border-white/[0.08] bg-white/[0.03] text-zinc-200'
           }`}
         >
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-medium text-zinc-400">EXIST</span>
+            {messageType === 'assistant_understanding' && (
+              <span className="rounded-full bg-exist-accent/15 px-2 py-0.5 text-[9px] font-medium text-exist-accent">
+                {t('studio.agent.understandingLabel')}
+              </span>
+            )}
             {message.versionId && message.status === 'completed' && message.outcome === 'applied' && (
               <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-medium text-emerald-400">
                 {t('studio.chat.applied')}
+              </span>
+            )}
+            {message.outcome === 'failed_to_apply' && (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-medium text-amber-400">
+                {t('studio.transaction.noOp')}
               </span>
             )}
             {isRolledBack && (
@@ -242,12 +233,19 @@ function ExistBubble({
             )}
           </div>
 
-          {isRunning && construction?.active ? (
+          {messageType === 'assistant_working' && message.workingSteps?.length ? (
+            <>
+              {message.content && <p className="mb-1 text-zinc-300">{message.content}</p>}
+              <AgentWorkingSteps steps={message.workingSteps} />
+            </>
+          ) : isRunning && construction?.active && messageType !== 'assistant_plan' ? (
             <StudioConstructionProgress
               phase={construction.phase}
               fileCount={construction.fileCount}
               versionNumber={construction.versionNumber}
             />
+          ) : messageType === 'assistant_understanding' ? (
+            <p className="whitespace-pre-wrap text-zinc-100">{message.content}</p>
           ) : (
             <ExistAppliedResult result={message.result} fallbackContent={message.content} />
           )}
@@ -260,8 +258,27 @@ function ExistBubble({
             />
           )}
 
-          {showProposal && message.proposal && pendingProposal && (
-            <ProposalCard proposal={message.proposal} onApply={onApply} onCancel={onCancel} />
+          {showPlanCard && message.proposal && (
+            <AgentPlanCard
+              proposal={message.proposal}
+              onApply={onApply}
+              onModify={onModify}
+              onCancel={onCancel}
+              disabled={inputDisabled}
+            />
+          )}
+
+          {messageType === 'assistant_result' && nextActions && nextActions.length > 0 && (
+            <div className="mt-3 border-t border-white/[0.06] pt-3">
+              <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+                {t('studio.agent.nextTitle')}
+              </p>
+              <SuggestionButtons
+                suggestions={nextActions}
+                onPick={onQuickCommand}
+                disabled={inputDisabled}
+              />
+            </div>
           )}
         </div>
 
@@ -293,6 +310,7 @@ interface StudioChatPanelProps {
   construction?: StudioConstructionState | null
   pendingProposal?: StudioProposal
   onApply: () => void
+  onModify: () => void
   onCancel: () => void
   onQuickCommand: (cmd: string) => void
   onRollback: (messageId: string) => void
@@ -312,6 +330,7 @@ export function StudioChatPanel({
   construction,
   pendingProposal,
   onApply,
+  onModify,
   onCancel,
   onQuickCommand,
   onRollback,
@@ -413,14 +432,20 @@ export function StudioChatPanel({
             return <UserBubble key={m.id} content={m.content} />
           }
           const isLast = idx === messages.length - 1
+          const showProposal =
+            m.outcome === 'proposed' &&
+            Boolean(m.proposal) &&
+            Boolean(pendingProposal) &&
+            (isLast || m.messageType === 'assistant_plan')
           return (
             <ExistBubble
               key={m.id}
               message={m}
-              showProposal={isLast && Boolean(pendingProposal)}
+              showProposal={showProposal}
               pendingProposal={pendingProposal}
               construction={m.status === 'running' ? construction : null}
               onApply={onApply}
+              onModify={onModify}
               onCancel={onCancel}
               onQuickCommand={onQuickCommand}
               onRollback={onRollback}

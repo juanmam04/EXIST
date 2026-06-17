@@ -35,6 +35,7 @@ function configToGeneratedApp(config: AppConfigModel, ctx: BuildContext): Genera
       mode: config.theme.mode,
       accentColor: config.theme.accentColor,
       backgroundColor: config.theme.backgroundColor,
+      interactiveBackground: config.theme.interactiveBackground,
     },
     copy: {
       locale: config.locale,
@@ -86,6 +87,10 @@ export function getPreviewModel(buildId: string, ctx: BuildContext): GeneratedAp
     const component = f.path.replace('src/pages/', '').replace('.tsx', '')
     const nav = config.navItems.find((n) => n.id === pageIdFromPath(f.path) || n.label === component)
     const homeContent = component === 'Home' ? f.content : ''
+    const hasInteractiveBg =
+      config.theme.interactiveBackground ||
+      homeContent.includes('interactive-bg-shell') ||
+      f.content.includes('interactive-bg-shell')
     const isProfessionalLanding =
       component === 'Home' &&
       config.theme.style === 'premium' &&
@@ -105,6 +110,15 @@ export function getPreviewModel(buildId: string, ctx: BuildContext): GeneratedAp
         audienceBlocks: [meta.forClients, meta.forOwners],
         benefits: meta.benefits,
         secondaryCta: meta.secondaryCta,
+      }
+    }
+
+    if (hasInteractiveBg && component === 'Home') {
+      return {
+        id: pageIdFromPath(f.path),
+        type: 'landing' as const,
+        title: nav?.label ?? (config.locale === 'es' ? 'Inicio' : 'Home'),
+        sections: config.locale === 'es' ? ['Propuesta', 'Cómo funciona', 'CTA'] : ['Value', 'How it works', 'CTA'],
       }
     }
 
