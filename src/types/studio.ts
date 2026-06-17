@@ -27,6 +27,7 @@ export type ChangeStatus = 'applied' | 'needs_setup' | 'external_required' | 'pl
 
 export type StudioDrawerTab =
   | 'changes'
+  | 'files'
   | 'versions'
   | 'external'
   | 'environment'

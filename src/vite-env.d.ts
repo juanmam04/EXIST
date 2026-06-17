@@ -6,6 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_APP_URL?: string
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_ANON_KEY?: string
+  readonly VITE_STUDIO_CONSTRUCTION_STEP_MS?: string
 }
 
 interface ImportMeta {

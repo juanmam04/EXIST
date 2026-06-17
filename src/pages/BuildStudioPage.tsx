@@ -1,10 +1,11 @@
 import { Link, useParams } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Build } from '../types/build'
 import { Logo } from '../components/brand/Logo'
 import { StudioChatPanel } from '../components/studio/StudioChatPanel'
 import { StudioPreviewFrame } from '../components/studio/StudioPreviewFrame'
 import { StudioDrawer } from '../components/studio/StudioDrawer'
+import { StudioHonestyBar } from '../components/studio/StudioHonestyBar'
 import { StudioStatusBadge } from '../components/studio/StudioStatusBadge'
 import { Button } from '../components/ui/Button'
 import { Modal } from '../components/ui/Modal'
@@ -38,11 +39,22 @@ function BuildStudioContent({ build }: { build: Build }) {
     connectRepoMock,
     saveManualVersion,
     feedback,
+    projectStats,
+    projectFiles,
+    exportProject,
   } = useBuildStudio(build)
 
   const [input, setInput] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [publishMock, setPublishMock] = useState(false)
+  const prevVersionCount = useRef(studio.versions.length)
+
+  useEffect(() => {
+    if (studio.versions.length > prevVersionCount.current) {
+      setRefreshKey((k) => k + 1)
+    }
+    prevVersionCount.current = studio.versions.length
+  }, [studio.versions.length])
 
   const previewSlug = getPreviewSlug(build.name)
   const repoConnected = studio.gitSync.status !== 'no_repo'
@@ -74,6 +86,15 @@ function BuildStudioContent({ build }: { build: Build }) {
               <span className="font-mono text-[10px] text-zinc-600">
                 preview.exist.local/{previewSlug}
               </span>
+              {projectStats.versionNumber > 0 && (
+                <span className="text-[10px] text-zinc-500">
+                  {t('studio.headerStats', {
+                    version: projectStats.versionNumber,
+                    files: projectStats.fileCount,
+                    pages: projectStats.pageCount,
+                  })}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -93,12 +114,16 @@ function BuildStudioContent({ build }: { build: Build }) {
           <Button variant="secondary" size="sm" onClick={() => setPublishMock(true)}>
             {t('studio.publishPreview')}
           </Button>
-          <Button variant="ghost" size="sm">{t('studio.export')}</Button>
+          <Button variant="ghost" size="sm" onClick={() => exportProject()}>
+            {t('studio.export')}
+          </Button>
           <Button variant="ghost" size="sm" disabled title="Deploy coming soon">
             {t('studio.deployLater')}
           </Button>
         </div>
       </header>
+
+      <StudioHonestyBar />
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="flex h-[45vh] w-full flex-col border-b border-exist-border lg:h-auto lg:w-[420px] lg:shrink-0 lg:border-b-0 lg:border-r">
@@ -137,6 +162,7 @@ function BuildStudioContent({ build }: { build: Build }) {
           </div>
           <StudioDrawer
             studio={studio}
+            projectFiles={projectFiles}
             launchScore={launchScore}
             launchBlockers={launchBlockers}
             activeVersion={activeVersion}

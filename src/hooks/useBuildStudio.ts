@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { STUDIO_CONSTRUCTION_STEP_MS } from '../lib/studioConfig'
+import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import type { Build } from '../types/build'
 import { useBuilds } from '../context/BuildsContext'
 import type {
@@ -56,9 +58,7 @@ function logActivity(
   return { id: uid(), timestamp: new Date().toISOString(), ...partial }
 }
 
-const CONSTRUCTION_STEP_MS = 520
-
-async function constructionPause(ms = CONSTRUCTION_STEP_MS): Promise<void> {
+async function constructionPause(ms = STUDIO_CONSTRUCTION_STEP_MS): Promise<void> {
   await new Promise((r) => setTimeout(r, ms))
 }
 
@@ -121,6 +121,26 @@ export function useBuildStudio(build: Build) {
   const launchScore = getLaunchScore(studio.launchReadiness)
   const launchBlockers = getLaunchBlockers(studio.launchReadiness)
   const busy = thinking || studio.status === 'applying' || Boolean(construction?.active)
+
+  const projectFilesList = useMemo(
+    () => projectFiles.listFiles(build.id),
+    [build.id, studio.versions.length, studio.activeVersionId],
+  )
+
+  const projectStats = useMemo(
+    () => ({
+      fileCount: projectFilesList.length,
+      pageCount: studio.appState.pages?.length ?? 0,
+      versionNumber: activeVersion?.number ?? 0,
+    }),
+    [activeVersion?.number, projectFilesList.length, studio.appState.pages?.length],
+  )
+
+  useEffect(() => {
+    if (!feedback) return
+    const timer = setTimeout(() => setFeedback(null), 8000)
+    return () => clearTimeout(timer)
+  }, [feedback])
 
   const setConstructionPhase = useCallback(
     (phase: StudioConstructionPhase, extra?: Pick<StudioConstructionState, 'fileCount' | 'versionNumber'>) => {
@@ -201,7 +221,9 @@ export function useBuildStudio(build: Build) {
         const drawerTab: StudioDrawerTab =
           plan.intent === 'add_auth' || plan.intent === 'add_mercado_pago' || plan.intent === 'add_stripe' || plan.intent === 'add_payments'
             ? 'environment'
-            : 'changes'
+            : result.changedFiles.length > 0
+              ? 'files'
+              : 'changes'
 
         return {
           ...prev,
@@ -608,6 +630,17 @@ export function useBuildStudio(build: Build) {
     [persist, studio],
   )
 
+  const exportProject = useCallback(() => {
+    const count = downloadProjectExport(build.id, build.name)
+    const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+    setFeedback(
+      lang === 'es'
+        ? `Proyecto exportado — ${count} archivo${count !== 1 ? 's' : ''}`
+        : `Project exported — ${count} file${count !== 1 ? 's' : ''}`,
+    )
+    return count
+  }, [build.id, build.name, ctx.language])
+
   return {
     studio,
     activeVersion,
@@ -617,6 +650,9 @@ export function useBuildStudio(build: Build) {
     launchScore,
     launchBlockers,
     feedback,
+    projectFiles: projectFilesList,
+    projectStats,
+    exportProject,
     sendCommand,
     applyProposal,
     cancelProposal,

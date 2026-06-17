@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type {
   LaunchReadinessItem,
   StudioActivity,
@@ -8,11 +9,14 @@ import type {
   StudioState,
   StudioVersion,
 } from '../../types/studio'
+import type { ProjectFile } from '../../types/projectFiles'
+import { copyEnvTemplateFromStudio } from '../../services/projectFiles/exportProject'
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
 
 const TABS: { id: StudioDrawerTab; key: string }[] = [
   { id: 'changes', key: 'studio.drawerTabs.changes' },
+  { id: 'files', key: 'studio.drawerTabs.files' },
   { id: 'versions', key: 'studio.drawerTabs.versions' },
   { id: 'external', key: 'studio.drawerTabs.external' },
   { id: 'environment', key: 'studio.drawerTabs.environment' },
@@ -33,8 +37,9 @@ const AREA_COLORS: Record<string, string> = {
 }
 
 function ChangesTab({ changes }: { changes: StudioChange[] }) {
+  const { t } = useTranslation()
   if (!changes.length) {
-    return <p className="text-sm text-zinc-500">No changes yet. Send a command to get started.</p>
+    return <p className="text-sm text-zinc-500">{t('studio.drawer.changesEmpty')}</p>
   }
   return (
     <ul className="space-y-2">
@@ -47,14 +52,16 @@ function ChangesTab({ changes }: { changes: StudioChange[] }) {
               c.status === 'external_required' ? 'border-amber-500/30 text-amber-300' :
               'border-zinc-600 text-zinc-500'
             }`}>
-              {c.status.replace('_', ' ')}
+              {t(`studio.drawer.changeStatus.${c.status}`)}
             </span>
             {c.versionId && (
-              <span className="text-[9px] text-zinc-600">version linked</span>
+              <span className="text-[9px] text-zinc-600">{t('studio.drawer.versionLinked')}</span>
             )}
           </div>
           <p className="mt-1 text-sm text-zinc-200">{c.label}</p>
-          {c.relatedPage && <p className="text-[10px] text-zinc-600">Page: {c.relatedPage}</p>}
+          {c.relatedPage && (
+            <p className="text-[10px] text-zinc-600">{t('studio.drawer.page', { page: c.relatedPage })}</p>
+          )}
           {c.filePath && <p className="font-mono text-[10px] text-zinc-500">{c.filePath}</p>}
           {c.createdAt && (
             <p className="text-[10px] text-zinc-600">{new Date(c.createdAt).toLocaleString()}</p>
@@ -62,6 +69,45 @@ function ChangesTab({ changes }: { changes: StudioChange[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+function FilesTab({ files }: { files: ProjectFile[] }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = useState<string | null>(null)
+
+  if (!files.length) {
+    return (
+      <div className="space-y-2">
+        <p className="text-sm text-zinc-500">{t('studio.drawer.filesEmpty')}</p>
+        <p className="text-xs text-zinc-600">{t('studio.drawer.filesEmptyHint')}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-zinc-500">{t('studio.drawer.filesHint', { count: files.length })}</p>
+      <ul className="max-h-56 space-y-1 overflow-y-auto">
+        {files.map((f) => (
+          <li key={f.path} className="rounded-lg border border-exist-border bg-black/20">
+            <button
+              type="button"
+              onClick={() => setExpanded(expanded === f.path ? null : f.path)}
+              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-white/5"
+            >
+              <span className="truncate font-mono text-zinc-200">{f.path}</span>
+              <span className="shrink-0 text-[10px] text-zinc-600">{f.language}</span>
+            </button>
+            {expanded === f.path && (
+              <pre className="max-h-36 overflow-auto border-t border-exist-border px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-400">
+                {f.content.length > 3000 ? `${f.content.slice(0, 3000)}\n…` : f.content}
+              </pre>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -74,8 +120,9 @@ function VersionsTab({
   activeId: string
   onRestore: (id: string) => void
 }) {
+  const { t } = useTranslation()
   return (
-    <ul className="space-y-2 max-h-48 overflow-y-auto">
+    <ul className="max-h-48 space-y-2 overflow-y-auto">
       {versions.map((v) => (
         <li key={v.id}>
           <button
@@ -88,10 +135,20 @@ function VersionsTab({
             }`}
           >
             <span className="font-medium">v{v.number} — {v.title.slice(0, 40)}</span>
-            <span className="mt-0.5 block text-zinc-600 truncate">{v.command.slice(0, 80)}</span>
-            <span className="mt-0.5 block text-zinc-600">{v.changes.length} change{v.changes.length !== 1 ? 's' : ''} · {v.changedFiles?.length ?? 0} file(s)</span>
+            <span className="mt-0.5 block truncate text-zinc-600">{v.command.slice(0, 80)}</span>
+            <span className="mt-0.5 block text-zinc-600">
+              {t('studio.drawer.versionMeta', {
+                changes: v.changes.length,
+                files: v.changedFiles?.length ?? 0,
+              })}
+            </span>
             <span className="mt-1 block text-[10px] text-zinc-600">
-              Launch {v.launchReadinessScore}% · {v.syncedToGitHub ? 'Synced (mock)' : 'Saved in EXIST only'}
+              {t('studio.drawer.versionLaunch', {
+                score: v.launchReadinessScore,
+                sync: v.syncedToGitHub
+                  ? t('studio.drawer.syncedMock')
+                  : t('studio.drawer.savedInExist'),
+              })}
             </span>
           </button>
         </li>
@@ -107,14 +164,13 @@ function ExternalTab({
   items: StudioState['externalSetup']
   onMarkDone: (id: string) => void
 }) {
+  const { t } = useTranslation()
   if (!items.length) {
-    return <p className="text-sm text-zinc-500">No external setup required yet.</p>
+    return <p className="text-sm text-zinc-500">{t('studio.drawer.externalEmpty')}</p>
   }
   return (
     <div className="space-y-3">
-      <p className="text-xs text-zinc-500">
-        Some steps happen outside EXIST. We&apos;ll tell you exactly what to do.
-      </p>
+      <p className="text-xs text-zinc-500">{t('studio.drawer.externalIntro')}</p>
       {items.map((item) => (
         <div key={item.id} className="rounded-lg border border-exist-border bg-black/20 p-3">
           <div className="flex items-start justify-between gap-2">
@@ -128,11 +184,11 @@ function ExternalTab({
           <p className="mt-1 text-xs text-zinc-400">{item.whyNeeded}</p>
           <p className="mt-2 text-xs text-zinc-500">{item.instructions}</p>
           <p className="mt-1 text-[10px] text-zinc-600">
-            EXIST can do this: {item.canExistDoIt}
+            {t('studio.drawer.existCanDo', { answer: item.canExistDoIt })}
           </p>
           {item.status !== 'done' && (
             <Button size="sm" variant="ghost" className="mt-2 text-xs" onClick={() => onMarkDone(item.id)}>
-              Mark done
+              {t('studio.drawer.markDone')}
             </Button>
           )}
         </div>
@@ -148,22 +204,41 @@ function EnvironmentTab({
   vars: StudioEnvVar[]
   onUpdate: (id: string, value: string) => void
 }) {
+  const { t } = useTranslation()
+  const [copied, setCopied] = useState(false)
+
   if (!vars.length) {
-    return <p className="text-sm text-zinc-500">No environment variables needed yet.</p>
+    return <p className="text-sm text-zinc-500">{t('studio.drawer.envEmpty')}</p>
   }
+
+  const handleCopyTemplate = async () => {
+    const template = copyEnvTemplateFromStudio(vars.map((v) => ({ name: v.name, required: v.required })))
+    await navigator.clipboard.writeText(template)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
+
   return (
     <div className="space-y-3 max-h-48 overflow-y-auto">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-zinc-500">{t('studio.drawer.envHint')}</p>
+        <Button size="sm" variant="ghost" className="text-[10px]" onClick={() => void handleCopyTemplate()}>
+          {copied ? t('studio.drawer.envCopied') : t('studio.drawer.copyEnvTemplate')}
+        </Button>
+      </div>
       {vars.map((v) => (
         <div key={v.id} className="rounded-lg border border-exist-border p-3">
           <div className="flex items-center justify-between gap-2">
             <code className="text-xs text-exist-accent">{v.name}</code>
-            <span className="text-[10px] text-zinc-500">{v.required ? 'Required' : 'Optional'}</span>
+            <span className="text-[10px] text-zinc-500">
+              {v.required ? t('studio.drawer.required') : t('studio.drawer.optional')}
+            </span>
           </div>
           <p className="mt-1 text-xs text-zinc-400">{v.explanation}</p>
           <p className="mt-1 text-[10px] text-zinc-600">{v.whereToGet}</p>
           <input
             type="password"
-            placeholder="Paste value…"
+            placeholder={t('studio.drawer.pasteValue')}
             defaultValue={v.value ?? ''}
             onBlur={(e) => onUpdate(v.id, e.target.value)}
             className="mt-2 w-full rounded border border-exist-border bg-black/30 px-2 py-1.5 font-mono text-xs text-white"
@@ -175,9 +250,10 @@ function EnvironmentTab({
 }
 
 function LogsTab({ logs }: { logs: StudioActivity[] }) {
-  if (!logs.length) return <p className="text-sm text-zinc-500">No activity yet.</p>
+  const { t } = useTranslation()
+  if (!logs.length) return <p className="text-sm text-zinc-500">{t('studio.drawer.logsEmpty')}</p>
   return (
-    <ul className="space-y-2 max-h-48 overflow-y-auto">
+    <ul className="max-h-48 space-y-2 overflow-y-auto">
       {logs.map((log) => (
         <li key={log.id} className="rounded-lg border border-exist-border px-3 py-2 text-xs">
           <span className="text-zinc-600">{new Date(log.timestamp).toLocaleTimeString()}</span>
@@ -201,17 +277,18 @@ function LaunchTab({
   score: number
   blockers: string[]
 }) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
         <div className="text-2xl font-semibold text-white">{score}%</div>
-        <div className="flex-1 h-2 rounded-full bg-zinc-800 overflow-hidden">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-800">
           <div className="h-full bg-exist-accent transition-all" style={{ width: `${score}%` }} />
         </div>
       </div>
       {blockers.length > 0 && (
         <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3">
-          <p className="text-[10px] uppercase text-amber-300">Blockers</p>
+          <p className="text-[10px] uppercase text-amber-300">{t('studio.drawer.blockers')}</p>
           <ul className="mt-1 space-y-0.5">
             {blockers.map((b) => (
               <li key={b} className="text-xs text-amber-100/80">· {b}</li>
@@ -244,25 +321,28 @@ function SourceControlTab({
   onConnectRepo: (name: string) => void
   repoConnected: boolean
 }) {
+  const { t } = useTranslation()
   return (
     <div className="space-y-3">
       <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
-        GitHub sync is not connected yet. This is a simulated PR flow. Versions are saved in EXIST only.
+        {t('studio.drawer.gitHonestBanner')}
       </div>
       <p className="text-xs text-zinc-400">
-        Status: <span className="text-white">{gitSync.status.replace(/_/g, ' ')}</span>
-        {gitSync.isMock && <span className="text-zinc-600"> · Preview only</span>}
+        {t('studio.drawer.gitStatus')}: <span className="text-white">{gitSync.status.replace(/_/g, ' ')}</span>
+        {gitSync.isMock && <span className="text-zinc-600"> · {t('studio.drawer.previewOnly')}</span>}
       </p>
       {repoConnected ? (
         <>
-          <p className="text-xs text-zinc-500">Repo: {gitSync.repoUrl}</p>
+          <p className="text-xs text-zinc-500">{t('studio.drawer.repo')}: {gitSync.repoUrl}</p>
           {activeVersion && !activeVersion.syncedToGitHub && (
             <div className="space-y-2 rounded-lg border border-exist-border p-3">
-              <p className="text-sm text-white">Sync v{activeVersion.number} to GitHub</p>
-              <p className="text-xs text-zinc-500">Branch: exist/{activeVersion.command.slice(0, 20).toLowerCase().replace(/\s+/g, '-')}</p>
+              <p className="text-sm text-white">{t('studio.drawer.syncVersion', { version: activeVersion.number })}</p>
+              <p className="text-xs text-zinc-500">
+                {t('studio.drawer.branch')}: exist/{activeVersion.command.slice(0, 20).toLowerCase().replace(/\s+/g, '-')}
+              </p>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={onCreatePr}>Create pull request</Button>
-                <Button size="sm" variant="ghost">Save only in EXIST</Button>
+                <Button size="sm" onClick={onCreatePr}>{t('studio.drawer.createPr')}</Button>
+                <Button size="sm" variant="ghost">{t('studio.drawer.saveExistOnly')}</Button>
               </div>
             </div>
           )}
@@ -274,9 +354,9 @@ function SourceControlTab({
         </>
       ) : (
         <div className="space-y-2">
-          <p className="text-sm text-zinc-300">Preview only — saved in EXIST. GitHub sync coming later.</p>
+          <p className="text-sm text-zinc-300">{t('studio.drawer.gitNotConnected')}</p>
           <Button size="sm" variant="secondary" onClick={() => onConnectRepo('my-app')}>
-            Connect repo (mock)
+            {t('studio.drawer.connectRepoMock')}
           </Button>
         </div>
       )}
@@ -286,6 +366,7 @@ function SourceControlTab({
 
 interface StudioDrawerProps {
   studio: StudioState
+  projectFiles: ProjectFile[]
   launchScore: number
   launchBlockers: string[]
   activeVersion?: StudioVersion
@@ -300,6 +381,7 @@ interface StudioDrawerProps {
 
 export function StudioDrawer({
   studio,
+  projectFiles,
   launchScore,
   launchBlockers,
   activeVersion,
@@ -327,11 +409,15 @@ export function StudioDrawer({
             }`}
           >
             {t(tab.key)}
+            {tab.id === 'files' && projectFiles.length > 0 && (
+              <span className="ml-1 text-[9px] text-exist-accent">{projectFiles.length}</span>
+            )}
           </button>
         ))}
       </div>
-      <div className="max-h-52 overflow-y-auto px-4 py-3">
+      <div className="max-h-64 overflow-y-auto px-4 py-3">
         {studio.drawerTab === 'changes' && <ChangesTab changes={studio.lastChanges} />}
+        {studio.drawerTab === 'files' && <FilesTab files={projectFiles} />}
         {studio.drawerTab === 'versions' && (
           <VersionsTab versions={studio.versions} activeId={studio.activeVersionId} onRestore={onRestoreVersion} />
         )}
