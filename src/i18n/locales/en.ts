@@ -273,6 +273,10 @@ export const en = {
       emptyTitle: 'No recent activity',
       showTechnical: 'View technical details',
       hideTechnical: 'Hide technical details',
+      working: 'EXIST is working on your request…',
+      workingShort: 'Working…',
+      paused: 'Paused — check the chat or connect GitHub to continue.',
+      done: 'Done — changes applied.',
     },
     github: {
       setupTitle: 'Connect GitHub',

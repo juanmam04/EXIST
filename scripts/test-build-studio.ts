@@ -130,7 +130,10 @@ function salonBuild(id?: string): Build {
 
 function applyCommand(state: StudioState, build: Build, command: string): StudioState | null {
   const ctx = buildContextFromBuild(build)
-  const engineResult = handleBuildPrompt(build.id, command, ctx)
+  const engineResult = handleBuildPrompt(build.id, command, ctx, [], {
+    previewRoute: state.previewRoute,
+    pageIds: state.appState.pages.map((p) => p.id),
+  })
 
   if (engineResult.outcome === 'read_only') return state
   if (engineResult.outcome !== 'proposed' || !engineResult.plan) return null
@@ -147,7 +150,10 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
 
   const after = applied.appState
   if (applied.changedFiles.length === 0) return state
-  const designIntent = plan.intent === 'improve_design' || plan.intent === 'improve_screen_design'
+  const designIntent =
+    plan.intent === 'improve_design' ||
+    plan.intent === 'improve_screen_design' ||
+    plan.intent === 'improve_current_page_professionally'
   if (appStateEquals(before, after) && !designIntent) return state
 
   const meta = createEngineVersionMeta(plan, applied, versionNumber)
@@ -476,13 +482,56 @@ function testAcceptanceNoMeGusta(): void {
 function testAcceptanceMasPremium(): void {
   console.log('\n── Acceptance: "más premium" ──')
   const n = normalizeStudioIntent('más premium')
-  assert(n.intent === 'improve_design', 'más premium maps to improve_design')
+  assert(n.intent === 'improve_current_page_professionally', 'más premium maps to improve_current_page_professionally')
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   const next = applyCommand(state, build, 'más premium')
   assert(next !== null, 'premium refinement applied')
   assert(next?.appState.theme.style === 'premium', 'premium style applied')
+}
+
+function testAcceptanceImprovePageProfessionally(): void {
+  console.log('\n── Acceptance: "mejorame toda la pagina, que sea profesional" ──')
+  const prompt = 'mejorame toda la pagina, que sea profesional'
+  const classified = classifyMessage(prompt, [])
+  assert(classified.category !== 'unclear_request', 'not unclear_request')
+  assert(classified.category !== 'unsupported', 'not unsupported')
+  assert(classified.intent === 'improve_current_page_professionally', 'correct intent')
+
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  const versionsBefore = state.versions.length
+  const ctx = buildContextFromBuild(build)
+
+  const engine = handleBuildPrompt(build.id, prompt, ctx, [], {
+    previewRoute: state.previewRoute,
+    pageIds: state.appState.pages.map((p) => p.id),
+  })
+  assert(engine.outcome === 'proposed', 'proposed not clarification')
+  assert(engine.outcome !== 'clarification', 'no clarification')
+  assert(engine.plan?.intent === 'improve_current_page_professionally', 'engine intent')
+  assert(engine.plan?.screen === 'home' || !engine.plan?.screen || engine.plan?.screen === state.previewRoute, 'targets preview/home')
+
+  const next = applyCommand(state, build, prompt)
+  assert(next !== null, 'command applied')
+  if (!next) return
+  assert(next.versions.length === versionsBefore + 1, 'version created')
+  assert(next.appState.theme.style === 'premium', 'premium theme')
+
+  const home = projectFiles.readFile(build.id, 'src/pages/Home.tsx')
+  assert(Boolean(home?.content.includes('home-professional')), 'professional home layout')
+  assert(Boolean(home?.content.includes('Cómo funciona')), 'specific sections')
+  assert(!home?.content.includes('Item 1'), 'no generic Item 1')
+  assert(!home?.content.includes('Card 1'), 'no generic Card 1')
+
+  const config = projectFiles.readFile(build.id, 'src/config/appConfig.ts')
+  assert(Boolean(config?.content.includes('Reservá turnos') || config?.content.includes('Book appointments')), 'booking-specific headline')
+
+  const lastVersion = next.versions[0]
+  assert(lastVersion.changes.length >= 3, 'changes logged')
+  assert(lastVersion.intent === 'improve_current_page_professionally', 'version intent')
 }
 
 function testAcceptanceSummarize(): void {
@@ -561,6 +610,7 @@ testLanguageResponses()
 testAcceptanceImproveDesign()
 testAcceptanceNoMeGusta()
 testAcceptanceMasPremium()
+testAcceptanceImprovePageProfessionally()
 testAcceptanceSummarize()
 void testGitHubConnectAndRepo().then(() => {
   testGitHubGateNoConnection()

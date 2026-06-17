@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { BuildActivity, BuildActivityStepStatus } from '../../types/studio'
 import { useTranslation } from 'react-i18next'
 
@@ -10,30 +10,56 @@ const STATUS_ICON: Record<BuildActivityStepStatus, string> = {
   failed: '×',
 }
 
+function resolveStepStatus(
+  activity: BuildActivity,
+  stepId: string,
+  stepStatus: BuildActivityStepStatus,
+): BuildActivityStepStatus {
+  if (stepStatus !== 'waiting') return stepStatus
+  if (activity.status !== 'running') return 'waiting'
+  const next = activity.steps.find((s) => s.status === 'waiting' || s.status === 'running')
+  return next?.id === stepId ? 'running' : 'waiting'
+}
+
 function StepRow({
   step,
+  displayStatus,
   showAdvanced,
 }: {
   step: BuildActivity['steps'][0]
+  displayStatus: BuildActivityStepStatus
   showAdvanced: boolean
 }) {
-  const icon = STATUS_ICON[step.status]
-  const active = step.status === 'running'
-  const done = step.status === 'done'
+  const active = displayStatus === 'running'
+  const done = displayStatus === 'done'
+  const warning = displayStatus === 'warning'
+  const failed = displayStatus === 'failed'
 
   return (
-    <li className={`flex gap-3 rounded-xl px-3 py-2.5 ${active ? 'bg-exist-accent/10 ring-1 ring-exist-accent/20' : ''}`}>
+    <li
+      className={`flex gap-3 rounded-xl px-3 py-2.5 ${
+        active ? 'bg-exist-accent/10 ring-1 ring-exist-accent/20' : warning ? 'bg-amber-500/5 ring-1 ring-amber-500/15' : ''
+      }`}
+    >
       <span
         className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[11px] font-bold ${
-          done ? 'text-emerald-400' : active ? 'text-exist-accent' : 'text-zinc-600'
+          done ? 'text-emerald-400' : active ? 'text-exist-accent' : warning ? 'text-amber-400' : failed ? 'text-red-400' : 'text-zinc-600'
         }`}
         aria-hidden
       >
-        {icon}
+        {active ? (
+          <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-exist-accent/30 border-t-exist-accent" />
+        ) : (
+          STATUS_ICON[displayStatus]
+        )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`text-xs font-medium ${active || done ? 'text-zinc-200' : 'text-zinc-500'}`}>{step.label}</p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-500">{step.description}</p>
+        <p className={`text-xs font-medium ${active || done ? 'text-zinc-200' : warning ? 'text-amber-200' : 'text-zinc-500'}`}>
+          {step.label}
+        </p>
+        <p className={`mt-0.5 text-[11px] leading-relaxed ${active ? 'text-zinc-400' : 'text-zinc-500'}`}>
+          {step.description}
+        </p>
         {showAdvanced && step.advancedDetails && (
           <p className="mt-1.5 font-mono text-[10px] text-zinc-600">{step.advancedDetails}</p>
         )}
@@ -54,6 +80,16 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
   const [showAdvanced, setShowAdvanced] = useState(false)
 
   const running = activity?.status === 'running'
+  const cancelled = activity?.status === 'cancelled'
+  const done = activity?.status === 'done'
+
+  const statusBanner = useMemo(() => {
+    if (!activity) return null
+    if (running) return { tone: 'accent' as const, text: t('studio.buildActivity.working') }
+    if (cancelled) return { tone: 'amber' as const, text: t('studio.buildActivity.paused') }
+    if (done) return { tone: 'emerald' as const, text: t('studio.buildActivity.done') }
+    return null
+  }, [activity, cancelled, done, running, t])
 
   return (
     <>
@@ -72,7 +108,7 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
             <span className="relative inline-flex h-2 w-2 rounded-full bg-exist-accent" />
           </span>
         )}
-        {t('studio.buildActivity.toggle')}
+        {running ? t('studio.buildActivity.workingShort') : t('studio.buildActivity.toggle')}
       </button>
 
       {open && (
@@ -102,6 +138,23 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
               </button>
             </div>
 
+            {statusBanner && (
+              <div
+                className={`mx-3 mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                  statusBanner.tone === 'accent'
+                    ? 'border-exist-accent/25 bg-exist-accent/10 text-exist-accent'
+                    : statusBanner.tone === 'amber'
+                      ? 'border-amber-500/25 bg-amber-500/10 text-amber-200'
+                      : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                }`}
+              >
+                {running && (
+                  <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current/30 border-t-current" />
+                )}
+                <span>{statusBanner.text}</span>
+              </div>
+            )}
+
             <div className="exist-studio-chat-scroll flex-1 overflow-y-auto p-3">
               {!activity ? (
                 <p className="px-2 py-6 text-center text-xs leading-relaxed text-zinc-600">
@@ -110,7 +163,12 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
               ) : (
                 <ol className="space-y-1">
                   {activity.steps.map((step) => (
-                    <StepRow key={step.id} step={step} showAdvanced={showAdvanced} />
+                    <StepRow
+                      key={step.id}
+                      step={step}
+                      displayStatus={resolveStepStatus(activity, step.id, step.status)}
+                      showAdvanced={showAdvanced}
+                    />
                   ))}
                 </ol>
               )}

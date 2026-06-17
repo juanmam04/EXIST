@@ -201,6 +201,7 @@ export type StudioIntent =
   | 'change_background_color'
   | 'improve_screen_design'
   | 'improve_design'
+  | 'improve_current_page_professionally'
   | 'add_auth'
   | 'add_dashboard'
   | 'add_admin'

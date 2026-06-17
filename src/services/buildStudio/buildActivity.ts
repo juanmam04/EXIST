@@ -139,6 +139,37 @@ export function completeBuildActivityStep(
   return next
 }
 
+export function cancelBuildActivity(
+  activity: BuildActivity,
+  lang: 'es' | 'en',
+  reason?: 'github_gate' | 'user_stop' | 'error',
+): BuildActivity {
+  const message =
+    reason === 'github_gate'
+      ? lang === 'es'
+        ? 'Pausado — elegí cómo conectar GitHub o seguí en preview.'
+        : 'Paused — choose how to connect GitHub or continue in preview.'
+      : reason === 'user_stop'
+        ? lang === 'es'
+          ? 'Frenaste la construcción.'
+          : 'You stopped building.'
+        : lang === 'es'
+          ? 'Se interrumpió este paso.'
+          : 'This step was interrupted.'
+
+  let next = activity
+  for (const s of next.steps) {
+    if (s.status === 'running') {
+      next = patchBuildActivityStep(next, s.id as BuildStepId, { status: 'warning', description: message })
+    }
+  }
+  return {
+    ...next,
+    status: 'cancelled',
+    completedAt: new Date().toISOString(),
+  }
+}
+
 export function finishBuildActivity(
   activity: BuildActivity,
   opts: {
@@ -172,6 +203,16 @@ export function planActivityDescriptions(
 ): { plan: string; apply: string } {
   const name = ctx.buildName
   switch (plan.intent) {
+    case 'improve_current_page_professionally':
+      return lang === 'es'
+        ? {
+            plan: 'Mejorando hero, CTA, espaciado, cards y copy.',
+            apply: 'Actualizando estructura y contenido de la página.',
+          }
+        : {
+            plan: 'Improving hero, CTA, spacing, cards and copy.',
+            apply: 'Updating page structure and content.',
+          }
     case 'improve_design':
       return lang === 'es'
         ? {

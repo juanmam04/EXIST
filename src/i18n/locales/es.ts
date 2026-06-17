@@ -273,6 +273,10 @@ export const es = {
       emptyTitle: 'Sin actividad reciente',
       showTechnical: 'Ver detalle técnico',
       hideTechnical: 'Ocultar detalle técnico',
+      working: 'EXIST está trabajando en tu pedido…',
+      workingShort: 'Trabajando…',
+      paused: 'Pausado — revisá el chat o conectá GitHub para seguir.',
+      done: 'Listo — cambios aplicados.',
     },
     github: {
       setupTitle: 'Conectar GitHub',

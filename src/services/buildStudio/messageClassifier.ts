@@ -72,7 +72,17 @@ function isMostlyUrl(text: string, url: string): boolean {
 }
 
 function isUnclearRequest(c: string): boolean {
-  if (/\b(mejor|dise[nñ]o|premium|lindo|profesional|moderno|hero|landing|boton|botón|layout|visual)\b/.test(c)) {
+  if (
+    /\b(mejorame|mejorá|mejora|improve)\b.*\b(pagina|página|page|landing|dise[nñ]o|design)\b/.test(c) ||
+    /\b(hacel[ao]|make\s+it)\b.*\b(profesional|professional|premium|polished|serio|lindo)\b/.test(c) ||
+    /\bque\s+sea\s+profesional\b/.test(c) ||
+    /\b(se\s+ve|looks?)\s+(muy\s+)?(basic[oa]|básic[oa])\b/.test(c) ||
+    /\bparece\s+hech[ao]\s+por\s+un\s+ni[nñ]o\b/.test(c) ||
+    /\bdale\s+m[aá]s\s+nivel\b/.test(c)
+  ) {
+    return false
+  }
+  if (/\b(mejor|dise[nñ]o|premium|lindo|profesional|moderno|hero|landing|boton|botón|layout|visual|pagina|página)\b/.test(c)) {
     return false
   }
   return (
@@ -137,6 +147,7 @@ function intentToCategory(intent: StudioIntent): MessageCategory {
     case 'change_background_color':
     case 'improve_screen_design':
     case 'improve_design':
+    case 'improve_current_page_professionally':
       return 'small_ui_change'
     case 'add_mercado_pago':
     case 'add_stripe':

@@ -80,6 +80,13 @@ export function appendPremiumStyles(css: string): string {
 }
 
 export function enhanceCopyForPremium(config: AppConfigModel, ctx: BuildContext): AppConfigModel['copy'] {
+  return enhanceCopyForProfessionalPage(config, ctx)
+}
+
+export function enhanceCopyForProfessionalPage(
+  config: AppConfigModel,
+  ctx: BuildContext,
+): AppConfigModel['copy'] {
   const locale = config.locale
   const template = mapProductType(ctx.productType)
   let headline = config.copy.headline
@@ -87,10 +94,144 @@ export function enhanceCopyForPremium(config: AppConfigModel, ctx: BuildContext)
   let primaryCta = config.copy.primaryCta
 
   if (template === 'booking' && locale === 'es') {
-    if (headline.length < 20) headline = `${ctx.buildName} — reservá turnos sin llamar`
-    if (subheadline.length < 30) subheadline = 'Tus clientes eligen servicio y horario online. Vos ves todo en un panel claro.'
-    primaryCta = primaryCta === 'Empezar' || primaryCta === 'Get started' ? 'Reservar turno' : primaryCta
+    headline = 'Reservá turnos sin llamadas ni mensajes eternos'
+    subheadline = `${ctx.buildName} ayuda a peluquerías a mostrar disponibilidad, recibir reservas y ordenar la agenda diaria desde un solo lugar.`
+    primaryCta = 'Reservar un turno'
+  } else if (template === 'booking') {
+    headline = 'Book appointments without endless calls and messages'
+    subheadline = `${ctx.buildName} helps salons show availability, take bookings, and run the daily schedule from one place.`
+    primaryCta = 'Book an appointment'
+  } else if (locale === 'es') {
+    if (headline.length < 24 || /hero|value props|cta/i.test(headline)) {
+      headline = `${ctx.buildName} — ${ctx.originalIdea?.slice(0, 60) || 'tu producto, más claro y profesional'}`
+    }
+    if (subheadline.length < 40) {
+      subheadline = `Una experiencia más clara para tus usuarios, con mejor jerarquía visual y copy específico.`
+    }
+    if (primaryCta === 'Empezar' || primaryCta === 'Get started') primaryCta = 'Empezar ahora'
   }
 
   return { ...config.copy, headline, subheadline, primaryCta }
+}
+
+export function professionalHomePage(config: AppConfigModel, ctx: BuildContext): string {
+  const locale = config.locale
+  const template = mapProductType(ctx.productType)
+  const secondaryCta =
+    template === 'booking' && locale === 'es' ? 'Ver panel para peluquerías' : locale === 'es' ? 'Ver cómo funciona' : 'See how it works'
+
+  const howItWorks =
+    template === 'booking' && locale === 'es'
+      ? [
+          { title: 'Elegí servicio', body: 'Corte, color o tratamiento — sin mensajes de ida y vuelta.' },
+          { title: 'Elegí horario disponible', body: 'Horarios reales según la agenda del salón.' },
+          { title: 'Confirmá tu turno', body: 'Recibís confirmación al instante.' },
+        ]
+      : locale === 'es'
+        ? [
+            { title: 'Descubrí el valor', body: 'Entendé en segundos qué resuelve el producto.' },
+            { title: 'Probá el flujo', body: 'Un recorrido simple, sin fricción.' },
+            { title: 'Empezá hoy', body: 'CTA claro para convertir.' },
+          ]
+        : [
+            { title: 'Pick a service', body: 'Clear options without back-and-forth messages.' },
+            { title: 'Choose an open slot', body: 'Real availability from the schedule.' },
+            { title: 'Confirm booking', body: 'Instant confirmation for your client.' },
+          ]
+
+  const forClients =
+    template === 'booking' && locale === 'es'
+      ? { title: 'Para clientes', body: 'Reservá cuando quieras, desde el celular, sin esperar respuesta por WhatsApp.' }
+      : locale === 'es'
+        ? { title: 'Para tus usuarios', body: 'Una experiencia clara desde el primer scroll.' }
+        : { title: 'For your users', body: 'A clear experience from the first scroll.' }
+
+  const forOwners =
+    template === 'booking' && locale === 'es'
+      ? { title: 'Para dueños de peluquería', body: 'Gestioná tu agenda, reducí mensajes y llamadas, y seguí el día desde un panel.' }
+      : locale === 'es'
+        ? { title: 'Para tu equipo', body: 'Operación más ordenada y menos caótica.' }
+        : { title: 'For your team', body: 'More organized operations with less chaos.' }
+
+  const benefits =
+    template === 'booking' && locale === 'es'
+      ? ['Gestioná tu agenda', 'Reducí mensajes y llamadas', 'Mostrá disponibilidad real', 'Confirmaciones automáticas']
+      : locale === 'es'
+        ? ['Jerarquía visual más clara', 'Copy específico del producto', 'CTA más fuerte', 'Secciones con propósito']
+        : ['Clearer visual hierarchy', 'Product-specific copy', 'Stronger CTA', 'Purposeful sections']
+
+  return `import { appConfig } from '../config/appConfig'
+import { Button } from '../components/Button'
+
+export function Home() {
+  return (
+    <div className="home-premium home-professional">
+      <section className="hero hero-premium">
+        <p className="eyebrow">${config.appName}${config.market ? ` · ${config.market}` : ''}</p>
+        <h1 className="hero-title">{appConfig.copy.headline}</h1>
+        <p className="hero-sub">{appConfig.copy.subheadline}</p>
+        <div className="hero-cta-row">
+          <Button className="btn-primary btn-lg">{appConfig.copy.primaryCta}</Button>
+          <Button className="btn-secondary btn-lg">${secondaryCta}</Button>
+        </div>
+      </section>
+      <section className="section-premium">
+        <h2 className="section-label">${locale === 'es' ? 'Cómo funciona' : 'How it works'}</h2>
+        <div className="features features-premium">
+          ${howItWorks
+            .map(
+              (s, i) => `<div className="card card-premium">
+            <span className="step-num">${i + 1}</span>
+            <h3>${s.title}</h3>
+            <p>${s.body}</p>
+          </div>`,
+            )
+            .join('\n          ')}
+        </div>
+      </section>
+      <section className="section-premium section-split">
+        <div className="card card-premium">
+          <h3>${forClients.title}</h3>
+          <p>${forClients.body}</p>
+        </div>
+        <div className="card card-premium">
+          <h3>${forOwners.title}</h3>
+          <p>${forOwners.body}</p>
+        </div>
+      </section>
+      <section className="section-premium">
+        <h2 className="section-label">${locale === 'es' ? 'Beneficios' : 'Benefits'}</h2>
+        <div className="features features-premium">
+          ${benefits
+            .map(
+              (b) => `<div className="card card-premium card-benefit">
+            <h3>${b}</h3>
+          </div>`,
+            )
+            .join('\n          ')}
+        </div>
+      </section>
+      <section className="section-premium section-cta-final">
+        <h2>${locale === 'es' ? 'Próximo paso' : 'Next step'}</h2>
+        <p>${locale === 'es' ? 'Empezá a usar ' + config.appName + ' con una experiencia más profesional.' : 'Start using ' + config.appName + ' with a more professional experience.'}</p>
+        <Button className="btn-primary btn-lg">{appConfig.copy.primaryCta}</Button>
+      </section>
+    </div>
+  )
+}
+`
+}
+
+export function appendProfessionalStyles(css: string): string {
+  let next = appendPremiumStyles(css)
+  if (next.includes('.home-professional')) return next
+  return `${next}
+.home-professional .hero-cta-row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.btn-secondary { background: transparent; border: 1px solid color-mix(in srgb, var(--accent) 45%, #333); color: var(--text); }
+.section-split { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.card-benefit h3 { font-size: 0.95rem; margin: 0; }
+.section-cta-final { text-align: center; padding-bottom: 4rem; }
+.section-cta-final h2 { margin: 0 0 0.5rem; font-size: 1.5rem; }
+.section-cta-final p { color: var(--muted); margin: 0 0 1.25rem; }
+`
 }

@@ -14,10 +14,14 @@ import {
 import * as files from '../projectFiles/projectFileService'
 import {
   appendPremiumStyles,
+  appendProfessionalStyles,
   enhanceCopyForPremium,
+  enhanceCopyForProfessionalPage,
   premiumHomePage,
   premiumHomeSections,
+  professionalHomePage,
 } from '../buildStudio/designImprovements'
+import { resolvePreviewTargetScreen, screenToPagePath } from '../../lib/resolvePreviewTargetScreen'
 import {
   buildAdminOps,
   buildAuthOps,
@@ -81,7 +85,13 @@ export function createBuildPlan(
   command: string,
   ctx: BuildContext,
   language: 'es' | 'en',
-  params?: { accentColor?: string; backgroundColor?: string; screen?: string },
+  params?: {
+    accentColor?: string
+    backgroundColor?: string
+    screen?: string
+    previewRoute?: string
+    pageIds?: string[]
+  },
 ): BuildPlan | null {
   const configContent = readOrEmpty(buildId, 'src/config/appConfig.ts')
   const config = parseAppConfig(configContent) ?? defaultAppConfig(ctx)
@@ -195,6 +205,73 @@ export function createBuildPlan(
         summary: language === 'es' ? `Diseño premium en ${screenLabel}` : `Premium design on ${screenLabel}`,
         canAutoApply: true,
         screen,
+      })
+    }
+    case 'improve_current_page_professionally': {
+      const screen = resolvePreviewTargetScreen(params?.previewRoute, params?.pageIds, params?.screen)
+      const pagePath = screenToPagePath(screen)
+      const premiumConfig = { ...config, theme: { ...config.theme, style: 'premium' as const } }
+      const enhancedCopy = enhanceCopyForProfessionalPage(premiumConfig, ctx)
+
+      const beforeConfig = configContent || serializeAppConfig(config)
+      const afterConfig = updateAppConfigField(beforeConfig, {
+        theme: { ...config.theme, style: 'premium' },
+        copy: enhancedCopy,
+      })
+      ops.push(
+        op(
+          'update',
+          'src/config/appConfig.ts',
+          language === 'es' ? 'Reescribí headline y CTA' : 'Rewrote primary headline',
+          afterConfig,
+          beforeConfig,
+        ),
+      )
+
+      const beforePage = readOrEmpty(buildId, pagePath)
+      const pageConfig = { ...premiumConfig, copy: enhancedCopy }
+      const afterPage =
+        screen === 'home' || pagePath.endsWith('Home.tsx')
+          ? professionalHomePage(pageConfig, ctx)
+          : beforePage
+            ? beforePage.includes('premium')
+              ? beforePage
+              : beforePage.replace('<Layout', '<Layout className="premium"')
+            : professionalHomePage(pageConfig, ctx)
+
+      ops.push(
+        op(
+          beforePage ? 'update' : 'create',
+          pagePath,
+          language === 'es' ? 'Mejoré hero y secciones del producto' : 'Improved landing hero',
+          afterPage,
+          beforePage || undefined,
+        ),
+      )
+
+      const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
+      const afterStyles = appendProfessionalStyles(beforeStyles)
+      if (afterStyles !== beforeStyles) {
+        ops.push(
+          op(
+            'update',
+            'src/styles.css',
+            language === 'es' ? 'Mejoré espaciado, cards y jerarquía' : 'Improved spacing and layout',
+            afterStyles,
+            beforeStyles,
+          ),
+        )
+      }
+
+      return finalizePlan(intent, command, language, ops, {
+        title: language === 'es' ? 'Mejorar página actual' : 'Improve current page',
+        summary:
+          language === 'es'
+            ? 'Entendido. Voy a mejorar la página actual para que se vea más profesional: hero, copy, CTA, cards, espaciado y jerarquía visual.'
+            : "Got it. I'll improve the current page to look more professional: hero, copy, CTA, cards, spacing, and visual hierarchy.",
+        canAutoApply: true,
+        screen,
+        affectedAreas: ['UI'],
       })
     }
     case 'improve_design': {
@@ -338,3 +415,37 @@ export function createBuildPlan(
 }
 
 export { patchAppRoutes }
+
+export function professionalImprovementChanges(
+  plan: BuildPlan,
+  changedFiles: string[],
+): { label: string; area: 'UI'; filePath?: string }[] {
+  const lang = plan.language
+  const pagePath = changedFiles.find((p) => p.includes('/pages/')) ?? 'src/pages/Home.tsx'
+  const labels =
+    lang === 'es'
+      ? [
+          'Mejoré el hero de la landing',
+          'Reescribí el headline principal',
+          'Actualicé la jerarquía del CTA',
+          'Agregué secciones específicas del producto',
+          'Mejoré el estilo de las cards',
+          'Mejoré espaciado y layout',
+          'Eliminé copy genérico de placeholder',
+        ]
+      : [
+          'Improved landing hero',
+          'Rewrote primary headline',
+          'Updated CTA hierarchy',
+          'Added product-specific sections',
+          'Improved card styling',
+          'Improved spacing and layout',
+          'Removed generic placeholder copy',
+        ]
+
+  return labels.map((label, i) => ({
+    label,
+    area: 'UI' as const,
+    filePath: i === 0 || i === 3 || i === 4 ? pagePath : i === 1 ? 'src/config/appConfig.ts' : i === 5 ? 'src/styles.css' : pagePath,
+  }))
+}

@@ -15,6 +15,22 @@ export function friendlyVersionLine(versionNumber: number, lang: 'es' | 'en'): s
 
 export function humanChangeBullets(plan: BuildPlan, lang: 'es' | 'en'): string[] {
   switch (plan.intent) {
+    case 'improve_current_page_professionally':
+      return lang === 'es'
+        ? [
+            'Reescribí el hero con una propuesta más clara.',
+            'Mejoré el CTA principal.',
+            'Agregué secciones específicas para clientes y dueños.',
+            'Ajusté espaciado, jerarquía y cards.',
+            'Guardé una nueva versión.',
+          ]
+        : [
+            'Rewrote the hero with a clearer value proposition.',
+            'Improved the primary CTA.',
+            'Added product-specific sections.',
+            'Adjusted spacing, hierarchy, and cards.',
+            'Saved a new version.',
+          ]
     case 'improve_design':
       return lang === 'es'
         ? [
@@ -83,9 +99,10 @@ export function appliedSummary(plan: BuildPlan, productName: string, lang: 'es' 
   switch (plan.intent) {
     case 'improve_design':
     case 'improve_screen_design':
+    case 'improve_current_page_professionally':
       return lang === 'es'
-        ? `Listo. Mejoré el diseño de ${productName} para que se sienta más profesional.`
-        : `Done. I improved ${productName}'s design so it feels more professional.`
+        ? `Listo. Mejoré toda la landing para que ${productName} se sienta más profesional y menos genérica.`
+        : `Done. I improved the landing so ${productName} feels more professional and less generic.`
     case 'add_auth':
       return lang === 'es' ? `Listo. Agregué login a ${productName}.` : `Done. I added sign in to ${productName}.`
     case 'generate_mvp':
@@ -98,7 +115,7 @@ export function appliedSummary(plan: BuildPlan, productName: string, lang: 'es' 
 }
 
 export function nextStepHint(plan: BuildPlan, lang: 'es' | 'en'): string {
-  if (plan.intent === 'improve_design' || plan.intent === 'improve_screen_design') {
+  if (plan.intent === 'improve_design' || plan.intent === 'improve_screen_design' || plan.intent === 'improve_current_page_professionally') {
     return lang === 'es'
       ? 'Podés seguir refinando el diseño o preguntarme qué falta para lanzar.'
       : 'You can keep refining the design or ask what is blocking launch.'

@@ -32,6 +32,7 @@ import {
 } from '../services/buildStudioService'
 import {
   advanceBuildActivity,
+  cancelBuildActivity,
   completeBuildActivityStep,
   createBuildActivity,
   finishBuildActivity,
@@ -164,10 +165,12 @@ export function useBuildStudio(build: Build) {
           ...(proposal.accentColor ? { accentColor: proposal.accentColor } : {}),
           ...(proposal.backgroundColor ? { backgroundColor: proposal.backgroundColor } : {}),
           ...(proposal.screen ? { screen: proposal.screen } : {}),
+          previewRoute: studio.previewRoute,
+          pageIds: studio.appState.pages.map((p) => p.id),
         },
       )
     },
-    [build.id, ctx],
+    [build.id, ctx, studio.appState.pages, studio.previewRoute],
   )
 
   const activeVersion = studio.versions.find((v) => v.id === studio.activeVersionId) ?? studio.versions[0]
@@ -206,12 +209,28 @@ export function useBuildStudio(build: Build) {
     setConstruction(null)
   }, [])
 
+  const persistActivity = useCallback(
+    (activity: BuildActivity | null) => {
+      setLiveActivity(activity)
+      if (!activity) return
+      persist((prev) => ({
+        ...prev,
+        buildActivities: [activity, ...prev.buildActivities.filter((a) => a.id !== activity.id)].slice(0, 20),
+        activeBuildActivityId: activity.id,
+      }))
+    },
+    [persist],
+  )
+
   const stopConstruction = useCallback(() => {
     runControlRef.current.cancel()
     clearConstruction()
     setThinking(false)
     const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
     const cancelledText = lang === 'es' ? 'Frené la construcción.' : 'Stopped building.'
+    if (liveActivity?.status === 'running') {
+      persistActivity(cancelBuildActivity(liveActivity, lang, 'user_stop'))
+    }
     persist((prev) => {
       const hadRunning = prev.messages.some((m) => m.status === 'running')
       const updated = prev.messages.map((m) =>
@@ -238,25 +257,12 @@ export function useBuildStudio(build: Build) {
             ],
       }
     })
-  }, [clearConstruction, ctx.language, persist])
+  }, [clearConstruction, ctx.language, liveActivity, persist, persistActivity])
 
   const activeBuildActivity =
     liveActivity ??
     studio.buildActivities.find((a) => a.id === studio.activeBuildActivityId) ??
     studio.buildActivities[0]
-
-  const persistActivity = useCallback(
-    (activity: BuildActivity | null) => {
-      setLiveActivity(activity)
-      if (!activity) return
-      persist((prev) => ({
-        ...prev,
-        buildActivities: [activity, ...prev.buildActivities.filter((a) => a.id !== activity.id)].slice(0, 20),
-        activeBuildActivityId: activity.id,
-      }))
-    },
-    [persist],
-  )
 
   const applyPlanWithProgress = useCallback(
     async (
@@ -452,8 +458,8 @@ export function useBuildStudio(build: Build) {
           gitSync: gitSyncAfterApply(prev.gitSync, versionId, prev.buildMode),
           drawerTab,
           previewRoute:
-            plan.intent === 'improve_design'
-              ? 'home'
+            plan.intent === 'improve_design' || plan.intent === 'improve_current_page_professionally'
+              ? plan.screen ?? 'home'
               : plan.intent === 'improve_screen_design' && plan.screen
                 ? plan.screen === 'home'
                   ? 'home'
@@ -540,9 +546,27 @@ export function useBuildStudio(build: Build) {
       setConstructionPhase('interpret')
       setActivityOpen(true)
 
+      const earlyNormalized = normalizeStudioIntent(trimmed)
+      const isProfessionalPageImprove = earlyNormalized.intent === 'improve_current_page_professionally'
+
       const activity = createBuildActivity(existMsgId, trimmed, lang)
-      const understood = understandActivityDescription(trimmed, lang)
+      const understood = isProfessionalPageImprove
+        ? lang === 'es'
+          ? 'Mejorando la landing actual.'
+          : 'Improving the current landing page.'
+        : understandActivityDescription(trimmed, lang)
       let commandActivity = completeBuildActivityStep(activity, 'understand', understood)
+      commandActivity = advanceBuildActivity(
+        commandActivity,
+        'context',
+        isProfessionalPageImprove
+          ? lang === 'es'
+            ? 'Uso la página de la preview como objetivo.'
+            : 'Using the current preview page as the target.'
+          : lang === 'es'
+            ? 'Revisando pantallas, estilo y estado actual…'
+            : 'Reviewing screens, style, and current state…',
+      )
       setLiveActivity(commandActivity)
 
       let recentForEngine: StudioMessage[] = []
@@ -558,9 +582,23 @@ export function useBuildStudio(build: Build) {
         await constructionPause(pause, runId)
 
         setConstructionPhase('plan')
+        commandActivity = completeBuildActivityStep(
+          commandActivity,
+          'context',
+          lang === 'es' ? 'Contexto del producto leído.' : 'Product context loaded.',
+        )
+        commandActivity = advanceBuildActivity(
+          commandActivity,
+          'plan',
+          lang === 'es' ? 'Definiendo qué partes del producto tocar…' : 'Deciding which product areas to update…',
+        )
+        setLiveActivity(commandActivity)
         await constructionPause(pause, runId)
 
-        const engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine)
+        const engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
+          previewRoute: studio.previewRoute,
+          pageIds: studio.appState.pages.map((p) => p.id),
+        })
 
         if (engineResult.outcome !== 'proposed') {
           const content =
@@ -597,8 +635,16 @@ export function useBuildStudio(build: Build) {
           }))
           clearConstruction()
           setThinking(false)
+          persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
           return null
         }
+
+        commandActivity = completeBuildActivityStep(
+          commandActivity,
+          'plan',
+          lang === 'es' ? 'Plan listo.' : 'Plan ready.',
+        )
+        setLiveActivity(commandActivity)
 
         const plan = engineResult.plan!
         pendingPlansRef.current.set(plan.id, plan)
@@ -637,7 +683,7 @@ export function useBuildStudio(build: Build) {
             }))
             clearConstruction()
             setThinking(false)
-            setLiveActivity(null)
+            persistActivity(cancelBuildActivity(commandActivity, lang, 'github_gate'))
             return null
           }
 
@@ -704,7 +750,7 @@ export function useBuildStudio(build: Build) {
         throw e
       }
     },
-    [applyPlanWithProgress, build.id, build.name, build.originalIdea, busy, clearConstruction, ctx, liveActivity, persist, setConstructionPhase, studio.messages, studio.versions],
+    [applyPlanWithProgress, build.id, build.name, build.originalIdea, busy, clearConstruction, ctx, liveActivity, persist, setConstructionPhase, studio.messages, studio.versions, studio.previewRoute, studio.appState.pages, studio.buildMode, studio.githubConnection, studio.repoConnection],
   )
 
   const applyProposal = useCallback(

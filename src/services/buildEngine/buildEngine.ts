@@ -12,8 +12,9 @@ import { proposeFromIntent } from '../buildStudio/intentEngine'
 import * as projectFiles from '../projectFiles/projectFileService'
 import { generateScaffold } from '../projectFiles/projectTemplates'
 import { refreshPreviewFromFiles, inspectAppConfig } from '../preview/previewRuntime'
-import { createBuildPlan } from './buildPlans'
+import { createBuildPlan, professionalImprovementChanges } from './buildPlans'
 import { classifyPrompt, normalizeIntent, toEngineIntent } from './intentNormalizer'
+import { resolvePreviewTargetScreen } from '../../lib/resolvePreviewTargetScreen'
 import { resolvePromptWithContext } from '../../lib/studioConversationContext'
 import type {
   BuildPlan,
@@ -93,11 +94,17 @@ export function planToProposal(plan: BuildPlan, ctx: BuildContext): StudioPropos
   }
 }
 
+export interface StudioPromptContext {
+  previewRoute?: string
+  pageIds?: string[]
+}
+
 export function handleBuildPrompt(
   buildId: string,
   prompt: string,
   ctx: BuildContext,
   recentMessages: StudioMessage[] = [],
+  studioContext?: StudioPromptContext,
 ): EnginePromptResult {
   ensureProjectFiles(buildId, ctx)
 
@@ -145,7 +152,30 @@ export function handleBuildPrompt(
     }
   }
 
-  const plan = createBuildPlan(buildId, engineIntent, effectivePrompt, ctx, normalized.language, normalized.params)
+  let finalIntent = engineIntent
+  if (engineIntent === 'improve_current_page_professionally') {
+    const inspection = inspectProject(buildId)
+    if (!inspection.hasHome && inspection.fileCount === 0) {
+      finalIntent = 'generate_mvp'
+    }
+  }
+
+  const planParams = {
+    ...normalized.params,
+    ...(finalIntent === 'improve_current_page_professionally'
+      ? {
+          screen: resolvePreviewTargetScreen(
+            studioContext?.previewRoute,
+            studioContext?.pageIds,
+            normalized.params?.screen,
+          ),
+          previewRoute: studioContext?.previewRoute,
+          pageIds: studioContext?.pageIds,
+        }
+      : {}),
+  }
+
+  const plan = createBuildPlan(buildId, finalIntent, effectivePrompt, ctx, normalized.language, planParams)
   if (!plan) {
     return {
       outcome: 'clarification',
@@ -190,11 +220,14 @@ export function applyBuildPlan(
   const envVars = generateEnvVars(appState)
   const externalSetup = generateExternalRequirements(appState)
 
-  const changes = plan.fileOperations.map((f) => ({
-    label: f.description,
-    area: plan.affectedAreas[0] ?? ('UI' as const),
-    filePath: f.path,
-  }))
+  const changes =
+    plan.intent === 'improve_current_page_professionally'
+      ? professionalImprovementChanges(plan, changedFiles)
+      : plan.fileOperations.map((f) => ({
+          label: f.description,
+          area: plan.affectedAreas[0] ?? ('UI' as const),
+          filePath: f.path,
+        }))
 
   const humanSummary = plan.fileOperations.map((f) => {
     const short = f.path.replace('src/', '')

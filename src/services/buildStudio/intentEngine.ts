@@ -39,6 +39,8 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     generate_phase_two: 'Agrego funciones de fase 2: admin, settings y analytics.',
     change_primary_button_color: 'Cambio el color del botón principal a azul EXIST.',
     improve_design: 'Mejoro el diseño con estilo premium.',
+    improve_current_page_professionally:
+      'Voy a mejorar la página actual para que se vea más profesional: hero, copy, CTA, cards, espaciado y jerarquía visual.',
     improve_screen_design: 'Puliré el diseño de esa pantalla con un estilo profesional.',
     add_auth: 'Agrego login y módulo de autenticación.',
     add_dashboard: 'Agrego panel de usuario.',
@@ -73,6 +75,8 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     generate_phase_two: 'Add Phase 2: admin, settings, and analytics.',
     change_primary_button_color: 'Change the primary CTA color to EXIST blue.',
     improve_design: 'Upgrade to premium design styling.',
+    improve_current_page_professionally:
+      "I'll improve the current page to look more professional: hero, copy, CTA, cards, spacing, and visual hierarchy.",
     improve_screen_design: 'Polish that screen with a professional layout.',
     add_auth: 'Add login and authentication.',
     add_dashboard: 'Add user dashboard.',
@@ -198,6 +202,27 @@ export function proposeFromIntent(
       changes.push(change(language === 'es' ? 'Mejorar diseño' : 'Improve design', 'UI'))
       canAutoApply = true
       break
+    case 'improve_current_page_professionally': {
+      const screen = params?.screen ?? 'home'
+      proposedChanges.push(
+        language === 'es' ? 'Hero y copy más específicos' : 'More specific hero and copy',
+        language === 'es' ? 'CTA y secciones del producto' : 'CTA and product sections',
+        language === 'es' ? 'Cards, espaciado y jerarquía visual' : 'Cards, spacing, and visual hierarchy',
+      )
+      changes.push(
+        change(language === 'es' ? 'Mejoré el hero de la landing' : 'Improved landing hero', 'UI', 'applied', {
+          relatedPage: screen === 'home' ? 'home' : screen,
+        }),
+        change(language === 'es' ? 'Reescribí el headline principal' : 'Rewrote primary headline', 'UI', 'applied', {
+          relatedPage: screen === 'home' ? 'home' : screen,
+        }),
+        change(language === 'es' ? 'Actualicé la jerarquía del CTA' : 'Updated CTA hierarchy', 'UI', 'applied', {
+          relatedPage: screen === 'home' ? 'home' : screen,
+        }),
+      )
+      canAutoApply = true
+      break
+    }
     case 'add_auth':
       proposedChanges.push(language === 'es' ? 'Login + auth' : 'Login + auth')
       addImpact('Auth', 'Supabase')
@@ -484,6 +509,8 @@ export function applyIntent(
     case 'improve_screen_design':
       return { ...next, theme: { ...next.theme, style: 'premium' } }
     case 'improve_design':
+      return { ...next, theme: { ...next.theme, style: 'premium' } }
+    case 'improve_current_page_professionally':
       return { ...next, theme: { ...next.theme, style: 'premium' } }
     case 'add_auth':
       next = enableModule(next, 'auth', { provider: 'email' })
