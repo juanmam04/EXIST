@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { STUDIO_CONSTRUCTION_STEP_MS } from '../lib/studioConfig'
 import { createStudioRunControl, StudioRunCancelled } from '../lib/studioRunControl'
-import { downloadProjectExport } from '../services/projectFiles/exportProject'
+import {
+  deleteStudioChat,
+  newStudioChat,
+  normalizeStudioChats,
+  switchStudioChat,
+} from '../lib/studioChatThreads'
 import type { Build } from '../types/build'
 import { useBuilds } from '../context/BuildsContext'
 import type {
@@ -40,6 +45,7 @@ import {
   createPullRequest,
   markVersionSynced,
 } from '../services/gitSyncService'
+import { downloadProjectExport } from '../services/projectFiles/exportProject'
 
 function uid(): string {
   return crypto.randomUUID()
@@ -85,11 +91,18 @@ export function useBuildStudio(build: Build) {
     [build.workspace.studio, build],
   )
 
+  const ctx = useMemo(() => buildContextFromBuild(build), [build])
+  const locale = useMemo(
+    () => (ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en') as 'es' | 'en',
+    [ctx.language],
+  )
+
   const persist = useCallback(
     (updater: StudioState | ((prev: StudioState) => StudioState)) => {
       updateBuild(build.id, (b) => {
         const prev = migrateStudioState(b.workspace.studio, b)
-        const next = typeof updater === 'function' ? updater(prev) : updater
+        const raw = typeof updater === 'function' ? updater(prev) : updater
+        const next = normalizeStudioChats(raw, locale)
         return {
           ...b,
           workspace: { ...b.workspace, studio: next },
@@ -97,10 +110,8 @@ export function useBuildStudio(build: Build) {
         }
       })
     },
-    [build, updateBuild],
+    [build, locale, updateBuild],
   )
-
-  const ctx = useMemo(() => buildContextFromBuild(build), [build])
 
   const resolvePlan = useCallback(
     (proposal: StudioProposal): BuildPlan | null => {
@@ -775,14 +786,38 @@ export function useBuildStudio(build: Build) {
 
   const exportProject = useCallback(() => {
     const count = downloadProjectExport(build.id, build.name)
-    const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
-    setFeedback(
-      lang === 'es'
-        ? 'Copia de seguridad descargada.'
-        : 'Backup downloaded.',
-    )
+    setFeedback(locale === 'es' ? 'Copia de seguridad descargada.' : 'Backup downloaded.')
     return count
-  }, [build.id, build.name, ctx.language])
+  }, [build.id, build.name, locale])
+
+  const newChat = useCallback(() => {
+    if (busy) return
+    runControlRef.current.cancel()
+    clearConstruction()
+    setThinking(false)
+    setFeedback(null)
+    persist((prev) => newStudioChat(prev, locale))
+  }, [busy, clearConstruction, locale, persist])
+
+  const switchChat = useCallback(
+    (chatId: string) => {
+      if (busy || chatId === studio.activeChatId) return
+      runControlRef.current.cancel()
+      clearConstruction()
+      setThinking(false)
+      setFeedback(null)
+      persist((prev) => switchStudioChat(prev, chatId, locale))
+    },
+    [busy, clearConstruction, locale, persist, studio.activeChatId],
+  )
+
+  const deleteChat = useCallback(
+    (chatId: string) => {
+      if (busy) return
+      persist((prev) => deleteStudioChat(prev, chatId, locale))
+    },
+    [busy, locale, persist],
+  )
 
   return {
     studio,
@@ -799,6 +834,9 @@ export function useBuildStudio(build: Build) {
     sendCommand,
     stopConstruction,
     rollbackMessage,
+    newChat,
+    switchChat,
+    deleteChat,
     applyProposal,
     cancelProposal,
     saveManualVersion,

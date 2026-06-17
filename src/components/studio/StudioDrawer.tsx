@@ -51,7 +51,7 @@ function ChangesTab({ changes }: { changes: StudioChange[] }) {
   return (
     <ul className="space-y-2">
       {changes.map((c) => (
-        <li key={c.id} className="rounded-lg border border-exist-border bg-black/20 px-3 py-2">
+        <li key={c.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className={`text-[10px] uppercase ${AREA_COLORS[c.area] ?? 'text-zinc-400'}`}>
               {areaLabel(c.area, t)}
@@ -102,7 +102,7 @@ function FilesTab({ files }: { files: ProjectFile[] }) {
           const label = friendlyPartLabel(f.path, locale)
           const isOpen = expanded === f.path
           return (
-            <li key={f.path} className="rounded-lg border border-exist-border bg-black/20">
+            <li key={f.path} className="rounded-xl border border-white/[0.06] bg-white/[0.02]">
               <button
                 type="button"
                 onClick={() => setExpanded(isOpen ? null : f.path)}
@@ -145,10 +145,10 @@ function VersionsTab({
           <button
             type="button"
             onClick={() => onRestore(v.id)}
-            className={`w-full rounded-lg border px-3 py-2 text-left text-xs transition-colors ${
+            className={`w-full rounded-xl border px-3 py-2.5 text-left text-xs transition-all ${
               v.id === activeId
-                ? 'border-exist-accent/30 bg-exist-accent/10 text-white'
-                : 'border-exist-border text-zinc-400 hover:text-white'
+                ? 'border-exist-accent/30 bg-exist-accent/10 text-white ring-1 ring-exist-accent/20'
+                : 'border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:border-white/10 hover:text-white'
             }`}
           >
             <span className="font-medium">
@@ -412,27 +412,29 @@ export function StudioDrawer({
 }: StudioDrawerProps) {
   const { t } = useTranslation()
   return (
-    <div className="border-t border-exist-border bg-exist-surface/20">
-      <div className="flex gap-0 overflow-x-auto border-b border-exist-border px-2">
+    <div className="flex h-full flex-col">
+      <div className="exist-studio-chat-scroll flex gap-1.5 overflow-x-auto border-b border-white/[0.06] px-3 py-2.5">
         {TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => onTabChange(tab.id)}
-            className={`shrink-0 px-3 py-2 text-[11px] transition-colors ${
+            className={`exist-studio-drawer-tab ${
               studio.drawerTab === tab.id
-                ? 'border-b-2 border-exist-accent text-white'
-                : 'text-zinc-500 hover:text-zinc-300'
+                ? 'exist-studio-drawer-tab-active'
+                : 'exist-studio-drawer-tab-idle'
             }`}
           >
             {t(tab.key)}
             {tab.id === 'files' && projectFiles.length > 0 && (
-              <span className="ml-1 text-[9px] text-exist-accent">{projectFiles.length}</span>
+              <span className="ml-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-exist-accent/20 px-1 text-[9px] text-exist-accent">
+                {projectFiles.length}
+              </span>
             )}
           </button>
         ))}
       </div>
-      <div className="max-h-64 overflow-y-auto px-4 py-3">
+      <div className="exist-studio-chat-scroll max-h-full flex-1 overflow-y-auto px-4 py-4">
         {studio.drawerTab === 'changes' && <ChangesTab changes={studio.lastChanges} />}
         {studio.drawerTab === 'files' && <FilesTab files={projectFiles} />}
         {studio.drawerTab === 'versions' && (

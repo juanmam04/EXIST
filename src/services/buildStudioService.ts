@@ -17,6 +17,7 @@ import { applyIntent, applyWizardModules, proposeFromIntent } from './buildStudi
 import { normalizeStudioIntent, type NormalizedIntent } from './buildStudio/intentNormalizer'
 import { buildContextFromBuild, mapProductType, type BuildContext } from './buildStudio/types'
 import { initBuildEngine, updateStudioFromProject, restoreProjectVersion } from './buildEngine/buildEngine'
+import { createEmptyChatThread, normalizeStudioChats } from '../lib/studioChatThreads'
 
 export type { BuildContext } from './buildStudio/types'
 export { buildContextFromBuild } from './buildStudio/types'
@@ -607,6 +608,17 @@ function syncStudioWithFiles(build: Build, state: StudioState): StudioState {
   }
 }
 
+function studioLocale(build: Build): 'es' | 'en' {
+  const lang = buildContextFromBuild(build).language
+  return lang?.toLowerCase().startsWith('span') ? 'es' : 'en'
+}
+
+function finalizeStudioState(build: Build, state: Partial<StudioState> & Pick<StudioState, 'template' | 'appState' | 'versions' | 'activeVersionId'>): StudioState {
+  const locale = studioLocale(build)
+  const synced = syncStudioWithFiles(build, state as StudioState)
+  return normalizeStudioChats(synced, locale)
+}
+
 export function migrateStudioState(
   partial: Partial<StudioState> | undefined,
   build: Build,
@@ -663,20 +675,24 @@ export function migrateStudioState(
       drawerTab: partial.drawerTab ?? 'changes',
       lastChanges: partial.lastChanges ?? [],
     }
-    return syncStudioWithFiles(build, migrated)
+    return finalizeStudioState(build, migrated)
   }
 
   const ctx = buildContextFromBuild(build)
+  const locale = studioLocale(build)
   let appState = createDefaultApp(template, buildName)
   appState = { ...appState, copy: buildAppCopy(ctx, template) }
   appState = applyWizardModules(appState, ctx)
   const version = createVersion('Initialize studio', appState, [change('Initialized app', 'UI')], buildName, 1)
-  return syncStudioWithFiles(build, {
+  const initialThread = createEmptyChatThread(locale)
+  return finalizeStudioState(build, {
     template,
     appState,
     versions: [version],
     activeVersionId: version.id,
     messages: [],
+    chatThreads: [initialThread],
+    activeChatId: initialThread.id,
     status: 'ready',
     activityLog: [],
     externalSetup: generateExternalRequirements(appState),

@@ -263,4 +263,67 @@
   .admin-table tbody tr:last-child {
     border-bottom: none;
   }
+
+  /* Build Studio */
+  .exist-studio-bg {
+    position: relative;
+    isolation: isolate;
+    background-color: var(--color-exist-bg);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 0% 0%, rgba(10, 132, 255, 0.09) 0%, transparent 50%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, rgba(255, 101, 72, 0.06) 0%, transparent 45%),
+      linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+  }
+
+  .exist-studio-panel {
+    @apply rounded-2xl border border-white/[0.08] bg-[#0c0c0f]/90 shadow-[0_8px_40px_rgba(0,0,0,0.45)] backdrop-blur-xl;
+  }
+
+  .exist-studio-chat-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(113, 113, 122, 0.4) transparent;
+  }
+
+  .exist-studio-chat-scroll::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  .exist-studio-chat-scroll::-webkit-scrollbar-thumb {
+    background: rgba(113, 113, 122, 0.35);
+    border-radius: 999px;
+  }
+
+  .exist-studio-preview-shell {
+    @apply overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0a0a0c] shadow-[0_20px_60px_rgba(0,0,0,0.55)];
+  }
+
+  .exist-studio-segment {
+    @apply flex rounded-lg border border-white/[0.08] bg-black/40 p-0.5;
+  }
+
+  .exist-studio-segment-btn {
+    @apply rounded-md px-2.5 py-1 text-[10px] font-medium transition-all;
+  }
+
+  .exist-studio-segment-btn-active {
+    @apply bg-white/10 text-white shadow-sm;
+  }
+
+  .exist-studio-segment-btn-idle {
+    @apply text-zinc-500 hover:text-zinc-300;
+  }
+
+  .exist-studio-drawer-tab {
+    @apply shrink-0 rounded-full px-3 py-1.5 text-[11px] font-medium transition-all;
+  }
+
+  .exist-studio-drawer-tab-active {
+    @apply bg-exist-accent/15 text-exist-accent ring-1 ring-exist-accent/25;
+  }
+
+  .exist-studio-drawer-tab-idle {
+    @apply text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300;
+  }
 }

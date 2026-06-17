@@ -273,6 +273,17 @@ export type GitSyncStatus =
   | 'deploy_pending'
   | 'deploy_ready'
 
+export interface StudioChatThread {
+  id: string
+  title: string
+  messages: StudioMessage[]
+  pendingProposal?: StudioProposal
+  createdAt: string
+  updatedAt: string
+  /** Title updates from first user message while true */
+  autoTitle?: boolean
+}
+
 export interface StudioGitSync {
   status: GitSyncStatus
   repoName?: string
@@ -293,6 +304,8 @@ export interface StudioState {
   activeVersionId: string
   messages: StudioMessage[]
   pendingProposal?: StudioProposal
+  chatThreads: StudioChatThread[]
+  activeChatId: string
   status: StudioStatus
   activityLog: StudioActivity[]
   externalSetup: ExternalSetupItem[]

@@ -254,6 +254,15 @@ export const en = {
       applying: 'Making the changes…',
       cancelled: 'Stopped building.',
     },
+    chatHistory: {
+      title: 'History',
+      newChat: 'New conversation',
+      open: 'History',
+      close: 'Close',
+      empty: 'No saved conversations yet.',
+      delete: 'Delete',
+      messageCount: '{{count}} message(s)',
+    },
     quickActions: {
       apply: 'Yes, do it',
       cancel: 'No, cancel',
@@ -327,6 +336,11 @@ export const en = {
     },
     previewLabel: 'Preview of your product',
     previewBar: 'Preview',
+    previewRefresh: 'Refresh preview',
+    device: {
+      desktop: 'Desktop',
+      mobile: 'Mobile',
+    },
     previewFooter: '{{name}} · {{count}} screens',
     previewEmpty: 'No screens yet — try "build the app"',
     workspaceCard: {

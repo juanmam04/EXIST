@@ -19,6 +19,17 @@ const AREA_LABELS = {
   External: 'External',
 } as const
 
+function ExistAvatar() {
+  return (
+    <div
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-exist-accent to-blue-600 text-[10px] font-bold text-white shadow-[0_0_12px_rgba(10,132,255,0.35)]"
+      aria-hidden
+    >
+      E
+    </div>
+  )
+}
+
 function SuggestionButtons({
   suggestions,
   onPick,
@@ -36,7 +47,7 @@ function SuggestionButtons({
           type="button"
           disabled={disabled}
           onClick={() => onPick(s.command)}
-          className="rounded-full border border-exist-border px-2.5 py-1 text-[10px] text-zinc-300 hover:border-exist-accent/40 hover:text-white disabled:opacity-40"
+          className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] text-zinc-300 transition-colors hover:border-exist-accent/40 hover:bg-exist-accent/10 hover:text-white disabled:opacity-40"
         >
           {s.label}
         </button>
@@ -56,27 +67,36 @@ function ProposalCard({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="mt-3 space-y-3 rounded-xl border border-exist-accent/20 bg-exist-accent/[0.04] p-4">
+    <div className="mt-3 space-y-3 rounded-xl border border-exist-accent/25 bg-gradient-to-br from-exist-accent/[0.08] to-transparent p-4">
       <div>
-        <p className="text-[10px] uppercase tracking-wider text-exist-accent">{t('studio.quickActions.understanding')}</p>
-        <p className="mt-1 text-sm text-zinc-200">{proposal.understanding}</p>
+        <p className="text-[10px] font-medium uppercase tracking-wider text-exist-accent">
+          {t('studio.quickActions.understanding')}
+        </p>
+        <p className="mt-1.5 text-sm leading-relaxed text-zinc-100">{proposal.understanding}</p>
       </div>
       <div>
-        <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('studio.quickActions.proposedChanges')}</p>
-        <ul className="mt-1 space-y-0.5">
+        <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+          {t('studio.quickActions.proposedChanges')}
+        </p>
+        <ul className="mt-2 space-y-1">
           {proposal.proposedChanges.map((c) => (
-            <li key={c} className="text-sm text-zinc-300">· {c}</li>
+            <li key={c} className="flex gap-2 text-sm text-zinc-300">
+              <span className="text-exist-accent">·</span>
+              <span>{c}</span>
+            </li>
           ))}
         </ul>
       </div>
       {Object.keys(proposal.impact).length > 0 && (
         <div>
-          <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('studio.quickActions.impact')}</p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+            {t('studio.quickActions.impact')}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {(Object.entries(proposal.impact) as [keyof typeof AREA_LABELS, string[]][]).map(([area]) => (
               <span
                 key={area}
-                className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-zinc-400"
+                className="rounded-full border border-white/10 bg-black/30 px-2 py-0.5 text-[10px] text-zinc-400"
               >
                 {t(`studio.areas.${area}`, { defaultValue: area })}
               </span>
@@ -98,8 +118,8 @@ function ProposalCard({
 
 function UserBubble({ content }: { content: string }) {
   return (
-    <div className="flex justify-end">
-      <div className="max-w-[90%] rounded-2xl rounded-br-md bg-exist-accent/15 px-4 py-3 text-sm leading-relaxed text-white">
+    <div className="flex justify-end pl-8">
+      <div className="max-w-[92%] rounded-2xl rounded-br-sm border border-exist-accent/20 bg-gradient-to-br from-exist-accent/20 to-exist-accent/5 px-4 py-3 text-sm leading-relaxed text-white shadow-[0_4px_20px_rgba(10,132,255,0.12)]">
         <p className="whitespace-pre-wrap">{content}</p>
       </div>
     </div>
@@ -137,29 +157,30 @@ function ExistBubble({
     message.outcome === 'applied'
 
   return (
-    <div className="flex justify-start">
-      <div className="max-w-[95%] min-w-0">
+    <div className="flex gap-2.5 pr-2">
+      <ExistAvatar />
+      <div className="min-w-0 max-w-[calc(100%-2.5rem)] flex-1">
         <div
-          className={`rounded-2xl rounded-bl-md border px-4 py-3 text-sm leading-relaxed ${
+          className={`rounded-2xl rounded-tl-sm border px-4 py-3 text-sm leading-relaxed ${
             isCancelled
-              ? 'border-zinc-700 bg-zinc-900/50 text-zinc-500'
-              : 'border-exist-border bg-exist-surface/50 text-zinc-200'
+              ? 'border-zinc-700/80 bg-zinc-900/40 text-zinc-500'
+              : 'border-white/[0.08] bg-white/[0.03] text-zinc-200'
           }`}
         >
-          <div className="mb-1.5 flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">EXIST</span>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-medium text-zinc-400">EXIST</span>
             {message.versionId && message.status === 'completed' && message.outcome === 'applied' && (
-              <span className="rounded-full border border-emerald-500/30 px-1.5 py-0.5 text-[9px] text-emerald-400">
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[9px] font-medium text-emerald-400">
                 {t('studio.chat.applied')}
               </span>
             )}
             {isRolledBack && (
-              <span className="rounded-full border border-zinc-600 px-1.5 py-0.5 text-[9px] text-zinc-500">
+              <span className="rounded-full bg-zinc-700/50 px-2 py-0.5 text-[9px] text-zinc-500">
                 {t('studio.chat.rolledBack')}
               </span>
             )}
             {isCancelled && (
-              <span className="rounded-full border border-zinc-600 px-1.5 py-0.5 text-[9px] text-zinc-500">
+              <span className="rounded-full bg-zinc-700/50 px-2 py-0.5 text-[9px] text-zinc-500">
                 {t('studio.chat.stopped')}
               </span>
             )}
@@ -192,7 +213,7 @@ function ExistBubble({
           <button
             type="button"
             onClick={() => onRollback(message.id)}
-            className="mt-1.5 text-[11px] text-zinc-500 transition-colors hover:text-amber-300"
+            className="mt-2 rounded-full px-2 py-0.5 text-[11px] text-zinc-500 transition-colors hover:bg-amber-500/10 hover:text-amber-300"
           >
             {t('studio.chat.rollback')}
           </button>
@@ -208,6 +229,7 @@ interface StudioChatPanelProps {
   onInputChange: (v: string) => void
   onSend: () => void
   onStop: () => void
+  onOpenHistory?: () => void
   thinking: boolean
   busy?: boolean
   construction?: StudioConstructionState | null
@@ -224,6 +246,7 @@ export function StudioChatPanel({
   onInputChange,
   onSend,
   onStop,
+  onOpenHistory,
   thinking,
   busy = false,
   construction,
@@ -239,6 +262,10 @@ export function StudioChatPanel({
   const quickCommandGroups = useMemo(
     () => t('studio.quickCommandGroups', { returnObjects: true }) as QuickCommandGroups,
     [t],
+  )
+  const starterCommands = useMemo(
+    () => (quickCommandGroups.core ?? []).slice(0, 4),
+    [quickCommandGroups],
   )
 
   useEffect(() => {
@@ -267,16 +294,46 @@ export function StudioChatPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-exist-border px-4 py-4">
-        <h2 className="text-sm font-medium text-white">{t('studio.buildWithExist')}</h2>
-        <p className="mt-0.5 text-xs text-exist-muted">{t('studio.chatSubtitle')}</p>
+      <header className="border-b border-white/[0.06] bg-gradient-to-r from-exist-accent/[0.06] to-transparent px-4 py-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold tracking-tight text-white">{t('studio.buildWithExist')}</h2>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-500">{t('studio.chatSubtitle')}</p>
+          </div>
+          {onOpenHistory && (
+            <div className="flex shrink-0 gap-1">
+              <button
+                type="button"
+                onClick={onOpenHistory}
+                className="rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-zinc-400 transition-colors hover:border-exist-accent/30 hover:text-white lg:hidden"
+              >
+                {t('studio.chatHistory.open')}
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+      <div className="exist-studio-chat-scroll flex-1 space-y-5 overflow-y-auto px-4 py-5">
         {messages.length === 0 && !busy && (
-          <div className="rounded-xl border border-dashed border-exist-border px-4 py-8 text-center">
-            <p className="text-sm text-zinc-400">{t('studio.emptyChat')}</p>
-            <p className="mt-1 text-xs text-zinc-600">{t('studio.emptyChatHint')}</p>
+          <div className="flex flex-col items-center px-2 py-6 text-center">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-exist-accent/20 to-transparent ring-1 ring-exist-accent/20">
+              <span className="text-lg">✦</span>
+            </div>
+            <p className="text-base font-medium text-zinc-200">{t('studio.emptyChat')}</p>
+            <p className="mt-2 max-w-[260px] text-xs leading-relaxed text-zinc-500">{t('studio.emptyChatHint')}</p>
+            <div className="mt-6 flex w-full flex-col gap-2">
+              {starterCommands.map((item) => (
+                <button
+                  key={item.command}
+                  type="button"
+                  onClick={() => onQuickCommand(item.command)}
+                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-left text-sm text-zinc-300 transition-all hover:border-exist-accent/30 hover:bg-exist-accent/5 hover:text-white"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -304,28 +361,30 @@ export function StudioChatPanel({
         <div ref={bottomRef} />
       </div>
 
-      <div className="space-y-3 border-t border-exist-border px-4 py-3">
-        <div className="max-h-24 overflow-y-auto">
-          <div className="flex flex-wrap gap-1.5">
-            {Object.entries(quickCommandGroups).map(([group, cmds]) =>
-              cmds.slice(0, group === 'core' ? 5 : 3).map((item) => (
-                <button
-                  key={`${group}-${item.command}`}
-                  type="button"
-                  disabled={inputDisabled}
-                  onClick={() => onQuickCommand(item.command)}
-                  className="rounded-full border border-exist-border px-2.5 py-0.5 text-[10px] text-zinc-400 hover:border-zinc-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {item.label}
-                </button>
-              )),
-            )}
+      <div className="border-t border-white/[0.06] bg-[#0a0a0c]/50 px-3 py-3">
+        {messages.length > 0 && (
+          <div className="exist-studio-chat-scroll mb-3 max-h-20 overflow-x-auto overflow-y-hidden">
+            <div className="flex flex-wrap gap-1.5 pb-1">
+              {Object.entries(quickCommandGroups).map(([group, cmds]) =>
+                cmds.slice(0, group === 'core' ? 4 : 2).map((item) => (
+                  <button
+                    key={`${group}-${item.command}`}
+                    type="button"
+                    disabled={inputDisabled}
+                    onClick={() => onQuickCommand(item.command)}
+                    className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 text-[10px] text-zinc-400 transition-colors hover:border-exist-accent/30 hover:text-white disabled:opacity-40"
+                  >
+                    {item.label}
+                  </button>
+                )),
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <div
-          className={`relative flex items-end gap-1 rounded-xl border bg-exist-surface transition-colors ${
-            inputDisabled ? 'border-exist-border' : 'border-exist-border focus-within:border-exist-accent/40'
+          className={`flex items-end gap-2 rounded-2xl border bg-[#111113] p-1.5 shadow-inner transition-colors ${
+            inputDisabled ? 'border-white/[0.06]' : 'border-white/[0.1] focus-within:border-exist-accent/40 focus-within:ring-1 focus-within:ring-exist-accent/20'
           }`}
         >
           <textarea
@@ -344,15 +403,15 @@ export function StudioChatPanel({
             onClick={busy ? onStop : handleSend}
             disabled={busy ? false : !canSend}
             aria-label={busy ? t('studio.chat.stop') : t('think.send')}
-            className={`mb-2 mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-30 ${
+            className={`mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all disabled:opacity-30 ${
               busy
-                ? 'border border-zinc-600 bg-zinc-800 text-zinc-300 hover:border-red-500/50 hover:text-red-300'
-                : 'bg-exist-accent text-white hover:bg-exist-accent-hover'
+                ? 'bg-red-500/15 text-red-300 ring-1 ring-red-500/30 hover:bg-red-500/25'
+                : 'bg-exist-accent text-white shadow-[0_4px_14px_rgba(10,132,255,0.35)] hover:bg-exist-accent-hover'
             }`}
           >
             {busy ? (
               <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
-                <rect x="1" y="1" width="10" height="10" rx="1" />
+                <rect x="1" y="1" width="10" height="10" rx="1.5" />
               </svg>
             ) : (
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -367,7 +426,7 @@ export function StudioChatPanel({
             )}
           </button>
         </div>
-        <p className="text-center text-[10px] text-zinc-600">
+        <p className="mt-2 text-center text-[10px] text-zinc-600">
           {busy ? t('studio.chat.stopHint') : t('studio.chat.enterHint')}
         </p>
       </div>

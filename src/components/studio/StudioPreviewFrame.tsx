@@ -256,43 +256,54 @@ export function StudioPreviewFrame({
   const page = app.pages.find((p) => p.id === activeRoute) ?? app.pages[0]
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-exist-border px-3 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-exist-border bg-black/40 px-3 py-1.5">
-          <span className="truncate text-[11px] text-zinc-400">{t('studio.previewBar')}</span>
+    <div className="flex h-full flex-col bg-[#0a0a0c]">
+      {/* Browser chrome */}
+      <div className="flex items-center gap-3 border-b border-white/[0.06] bg-[#111113] px-3 py-2.5">
+        <div className="flex shrink-0 items-center gap-1.5" aria-hidden>
+          <span className="h-2.5 w-2.5 rounded-full bg-zinc-600" />
+          <span className="h-2.5 w-2.5 rounded-full bg-zinc-600" />
+          <span className="h-2.5 w-2.5 rounded-full bg-zinc-600" />
         </div>
-        <div className="flex shrink-0 gap-1">
-          <button type="button" onClick={onRefresh} className="rounded border border-exist-border px-2 py-1 text-[10px] text-zinc-400 hover:text-white" title={t('common.search')}>
-            ↻
-          </button>
+        <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-white/[0.06] bg-black/40 px-3 py-1.5">
+          <span className="truncate text-[11px] text-zinc-400">{t('studio.previewBar')} · {buildName}</span>
+        </div>
+        <div className="exist-studio-segment shrink-0">
           <button
             type="button"
             onClick={() => onDeviceChange('desktop')}
-            className={`rounded border px-2 py-1 text-[10px] ${deviceMode === 'desktop' ? 'border-exist-accent/40 text-exist-accent' : 'border-exist-border text-zinc-500'}`}
+            className={`exist-studio-segment-btn ${deviceMode === 'desktop' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
           >
-            Desktop
+            {t('studio.device.desktop')}
           </button>
           <button
             type="button"
             onClick={() => onDeviceChange('mobile')}
-            className={`rounded border px-2 py-1 text-[10px] ${deviceMode === 'mobile' ? 'border-exist-accent/40 text-exist-accent' : 'border-exist-border text-zinc-500'}`}
+            className={`exist-studio-segment-btn ${deviceMode === 'mobile' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
           >
-            Mobile
+            {t('studio.device.mobile')}
           </button>
         </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-500 transition-colors hover:border-white/20 hover:text-white"
+          title={t('studio.previewRefresh')}
+        >
+          ↻
+        </button>
       </div>
 
       {app.pages.length > 1 && (
-        <nav className="flex gap-1 overflow-x-auto border-b border-exist-border px-3 py-2">
+        <nav className="flex gap-1.5 overflow-x-auto border-b border-white/[0.06] bg-[#0d0d0f] px-3 py-2">
           {app.pages.map((p) => (
             <button
               key={p.id}
               type="button"
               onClick={() => onRouteChange(p.id)}
-              className={`shrink-0 rounded-full px-3 py-0.5 text-[10px] ${
+              className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-medium transition-all ${
                 p.id === (page?.id ?? 'home')
-                  ? 'bg-exist-accent/15 text-exist-accent'
-                  : 'text-zinc-500 hover:text-white'
+                  ? 'bg-exist-accent/15 text-exist-accent ring-1 ring-exist-accent/25'
+                  : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300'
               }`}
             >
               {p.title}
@@ -301,9 +312,9 @@ export function StudioPreviewFrame({
         </nav>
       )}
 
-      <div className={`relative flex-1 overflow-auto ${deviceMode === 'mobile' ? 'flex justify-center bg-zinc-900/50 p-4' : ''}`}>
+      <div className={`relative flex-1 overflow-auto ${deviceMode === 'mobile' ? 'flex justify-center bg-[#08080a] p-5' : 'bg-[#08080a]'}`}>
         {constructing && constructionPhase && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]">
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/60 p-6 backdrop-blur-sm">
             <div className="w-full max-w-sm">
               <StudioConstructionProgress
                 phase={constructionPhase}
@@ -316,20 +327,22 @@ export function StudioPreviewFrame({
         )}
         <div
           className={`overflow-hidden ${
-            deviceMode === 'mobile' ? 'w-[375px] rounded-[1.25rem] border border-zinc-700 shadow-2xl' : 'h-full'
+            deviceMode === 'mobile'
+              ? 'w-[375px] rounded-[2rem] border-[3px] border-zinc-800 bg-black shadow-[0_25px_50px_rgba(0,0,0,0.5)] ring-1 ring-white/10'
+              : 'h-full min-h-[320px]'
           }`}
         >
           {page ? (
             <PageContent page={page} app={app} />
           ) : (
-            <div className="flex h-64 items-center justify-center text-sm text-zinc-500">
+            <div className="flex h-64 items-center justify-center px-6 text-center text-sm text-zinc-500">
               {t('studio.previewEmpty')}
             </div>
           )}
         </div>
       </div>
 
-      <div className="border-t border-exist-border px-3 py-1.5 text-[10px] text-zinc-600">
+      <div className="border-t border-white/[0.06] bg-[#111113] px-4 py-2 text-center text-[10px] text-zinc-600">
         {t('studio.previewFooter', { name: buildName, count: app.pages.length })}
       </div>
     </div>

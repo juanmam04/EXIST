@@ -12,10 +12,12 @@ export function StudioHonestyBar() {
   if (!STUDIO_CAPABILITIES.realDeploy) items.push(t('studio.honesty.deployLater'))
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-exist-border/80 bg-zinc-950/80 px-4 py-1.5 text-[10px] text-zinc-500">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.04] px-4 py-2 lg:px-5">
       {items.map((item) => (
-        <span key={item} className="flex items-center gap-1.5">
-          <span className="h-1 w-1 rounded-full bg-zinc-600" aria-hidden />
+        <span
+          key={item}
+          className="rounded-full border border-white/[0.06] bg-white/[0.02] px-2.5 py-1 text-[10px] text-zinc-500"
+        >
           {item}
         </span>
       ))}
