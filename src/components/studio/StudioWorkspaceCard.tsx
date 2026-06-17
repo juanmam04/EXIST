@@ -23,7 +23,12 @@ export function StudioWorkspaceCard({ build, onOpenStudio, canAccess }: StudioWo
         <div>
           <p className="text-[10px] uppercase tracking-wider text-exist-accent">{t('studio.workspaceCard.title')}</p>
           <p className="mt-1 text-sm text-zinc-300">
-            {activeVersion ? `v${activeVersion.number} — ${activeVersion.title.slice(0, 50)}` : t('studio.workspaceCard.notStarted')}
+            {activeVersion
+              ? t('studio.workspaceCard.step', {
+                  number: activeVersion.number,
+                  title: activeVersion.title.slice(0, 50),
+                })
+              : t('studio.workspaceCard.notStarted')}
           </p>
         </div>
         <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-300">
@@ -32,8 +37,6 @@ export function StudioWorkspaceCard({ build, onOpenStudio, canAccess }: StudioWo
       </div>
       <div className="mt-3 flex flex-wrap gap-2 text-[10px] text-zinc-500">
         <span>{t('studio.workspaceCard.pages', { count: studio.appState.pages.length })}</span>
-        <span>·</span>
-        <span>{studio.gitSync.status.replace(/_/g, ' ')}</span>
         {blockers[0] && (
           <>
             <span>·</span>

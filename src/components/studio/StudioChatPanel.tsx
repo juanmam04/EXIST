@@ -3,6 +3,7 @@ import type { StudioConstructionState, StudioMessage, StudioProposal } from '../
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
 import { StudioConstructionProgress } from './StudioConstructionProgress'
+import { onEnterSubmit } from '../../lib/onEnterSubmit'
 
 type QuickCommandItem = { label: string; command: string }
 type QuickCommandGroups = Record<string, QuickCommandItem[]>
@@ -21,9 +22,11 @@ const AREA_LABELS = {
 function SuggestionButtons({
   suggestions,
   onPick,
+  disabled,
 }: {
   suggestions: { id: string; label: string; command: string }[]
   onPick: (cmd: string) => void
+  disabled?: boolean
 }) {
   return (
     <div className="mt-3 flex flex-wrap gap-1.5">
@@ -31,8 +34,9 @@ function SuggestionButtons({
         <button
           key={s.id}
           type="button"
+          disabled={disabled}
           onClick={() => onPick(s.command)}
-          className="rounded-full border border-exist-border px-2.5 py-1 text-[10px] text-zinc-300 hover:border-exist-accent/40 hover:text-white"
+          className="rounded-full border border-exist-border px-2.5 py-1 text-[10px] text-zinc-300 hover:border-exist-accent/40 hover:text-white disabled:opacity-40"
         >
           {s.label}
         </button>
@@ -69,13 +73,12 @@ function ProposalCard({
         <div>
           <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('studio.quickActions.impact')}</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            {(Object.entries(proposal.impact) as [keyof typeof AREA_LABELS, string[]][]).map(([area, items]) => (
+            {(Object.entries(proposal.impact) as [keyof typeof AREA_LABELS, string[]][]).map(([area]) => (
               <span
                 key={area}
                 className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] text-zinc-400"
-                title={items.join(', ')}
               >
-                {AREA_LABELS[area] ?? area}
+                {t(`studio.areas.${area}`, { defaultValue: area })}
               </span>
             ))}
           </div>
@@ -93,11 +96,118 @@ function ProposalCard({
   )
 }
 
+function UserBubble({ content }: { content: string }) {
+  return (
+    <div className="flex justify-end">
+      <div className="max-w-[90%] rounded-2xl rounded-br-md bg-exist-accent/15 px-4 py-3 text-sm leading-relaxed text-white">
+        <p className="whitespace-pre-wrap">{content}</p>
+      </div>
+    </div>
+  )
+}
+
+function ExistBubble({
+  message,
+  showProposal,
+  pendingProposal,
+  construction,
+  onApply,
+  onCancel,
+  onQuickCommand,
+  onRollback,
+  inputDisabled,
+}: {
+  message: StudioMessage
+  showProposal: boolean
+  pendingProposal?: StudioProposal
+  construction?: StudioConstructionState | null
+  onApply: () => void
+  onCancel: () => void
+  onQuickCommand: (cmd: string) => void
+  onRollback: (messageId: string) => void
+  inputDisabled: boolean
+}) {
+  const { t } = useTranslation()
+  const isRunning = message.status === 'running'
+  const isCancelled = message.status === 'cancelled'
+  const isRolledBack = message.status === 'rolled_back'
+  const canRollback =
+    Boolean(message.versionId && message.rollbackVersionId) &&
+    message.status === 'completed' &&
+    message.outcome === 'applied'
+
+  return (
+    <div className="flex justify-start">
+      <div className="max-w-[95%] min-w-0">
+        <div
+          className={`rounded-2xl rounded-bl-md border px-4 py-3 text-sm leading-relaxed ${
+            isCancelled
+              ? 'border-zinc-700 bg-zinc-900/50 text-zinc-500'
+              : 'border-exist-border bg-exist-surface/50 text-zinc-200'
+          }`}
+        >
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">EXIST</span>
+            {message.versionId && message.status === 'completed' && message.outcome === 'applied' && (
+              <span className="rounded-full border border-emerald-500/30 px-1.5 py-0.5 text-[9px] text-emerald-400">
+                {t('studio.chat.applied')}
+              </span>
+            )}
+            {isRolledBack && (
+              <span className="rounded-full border border-zinc-600 px-1.5 py-0.5 text-[9px] text-zinc-500">
+                {t('studio.chat.rolledBack')}
+              </span>
+            )}
+            {isCancelled && (
+              <span className="rounded-full border border-zinc-600 px-1.5 py-0.5 text-[9px] text-zinc-500">
+                {t('studio.chat.stopped')}
+              </span>
+            )}
+          </div>
+
+          {isRunning && construction?.active ? (
+            <StudioConstructionProgress
+              phase={construction.phase}
+              fileCount={construction.fileCount}
+              versionNumber={construction.versionNumber}
+            />
+          ) : (
+            <p className="whitespace-pre-wrap">{message.content}</p>
+          )}
+
+          {message.suggestions && message.suggestions.length > 0 && (
+            <SuggestionButtons
+              suggestions={message.suggestions}
+              onPick={onQuickCommand}
+              disabled={inputDisabled}
+            />
+          )}
+
+          {showProposal && message.proposal && pendingProposal && (
+            <ProposalCard proposal={message.proposal} onApply={onApply} onCancel={onCancel} />
+          )}
+        </div>
+
+        {canRollback && (
+          <button
+            type="button"
+            onClick={() => onRollback(message.id)}
+            className="mt-1.5 text-[11px] text-zinc-500 transition-colors hover:text-amber-300"
+          >
+            {t('studio.chat.rollback')}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 interface StudioChatPanelProps {
   messages: StudioMessage[]
   input: string
   onInputChange: (v: string) => void
   onSend: () => void
+  onStop: () => void
   thinking: boolean
   busy?: boolean
   construction?: StudioConstructionState | null
@@ -105,6 +215,7 @@ interface StudioChatPanelProps {
   onApply: () => void
   onCancel: () => void
   onQuickCommand: (cmd: string) => void
+  onRollback: (messageId: string) => void
 }
 
 export function StudioChatPanel({
@@ -112,6 +223,7 @@ export function StudioChatPanel({
   input,
   onInputChange,
   onSend,
+  onStop,
   thinking,
   busy = false,
   construction,
@@ -119,9 +231,11 @@ export function StudioChatPanel({
   onApply,
   onCancel,
   onQuickCommand,
+  onRollback,
 }: StudioChatPanelProps) {
   const { t } = useTranslation()
   const bottomRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const quickCommandGroups = useMemo(
     () => t('studio.quickCommandGroups', { returnObjects: true }) as QuickCommandGroups,
     [t],
@@ -129,62 +243,68 @@ export function StudioChatPanel({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, thinking, construction?.phase])
+  }, [messages.length, thinking, construction?.phase, messages[messages.length - 1]?.content])
 
   const inputDisabled = busy || thinking
+  const canSend = !inputDisabled && input.trim().length > 0
+
+  const resizeTextarea = () => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`
+  }
+
+  useEffect(() => {
+    resizeTextarea()
+  }, [input])
+
+  const handleSend = () => {
+    if (!canSend) return
+    onSend()
+    textareaRef.current?.focus()
+  }
 
   return (
     <div className="flex h-full flex-col">
       <header className="border-b border-exist-border px-4 py-4">
         <h2 className="text-sm font-medium text-white">{t('studio.buildWithExist')}</h2>
-        <p className="mt-0.5 text-xs text-exist-muted">
-          {t('studio.chatSubtitle')}
-        </p>
+        <p className="mt-0.5 text-xs text-exist-muted">{t('studio.chatSubtitle')}</p>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-        {messages.length === 0 && (
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {messages.length === 0 && !busy && (
           <div className="rounded-xl border border-dashed border-exist-border px-4 py-8 text-center">
             <p className="text-sm text-zinc-400">{t('studio.emptyChat')}</p>
             <p className="mt-1 text-xs text-zinc-600">{t('studio.emptyChatHint')}</p>
           </div>
         )}
-        {messages.map((m) => (
-          <div key={m.id} className={m.role === 'user' ? 'flex justify-end' : ''}>
-            <div
-              className={`max-w-[95%] rounded-xl px-4 py-3 text-sm ${
-                m.role === 'user'
-                  ? 'bg-exist-accent/15 text-white'
-                  : 'border border-exist-border bg-exist-surface/50 text-zinc-200'
-              }`}
-            >
-              <p className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1">
-                {m.role === 'user' ? t('studio.you') : 'EXIST'}
-              </p>
-              <p className="leading-relaxed">{m.content}</p>
-              {m.suggestions && m.suggestions.length > 0 && (
-                <SuggestionButtons suggestions={m.suggestions} onPick={onQuickCommand} />
-              )}
-              {m.proposal && m.id === messages[messages.length - 1]?.id && pendingProposal && (
-                <ProposalCard proposal={m.proposal} onApply={onApply} onCancel={onCancel} />
-              )}
-            </div>
-          </div>
-        ))}
-        {construction?.active && (
-          <StudioConstructionProgress
-            phase={construction.phase}
-            fileCount={construction.fileCount}
-            versionNumber={construction.versionNumber}
-          />
-        )}
-        {thinking && !construction?.active && (
-          <div className="text-xs text-zinc-500 animate-pulse">{t('studio.thinking')}</div>
-        )}
+
+        {messages.map((m, idx) => {
+          if (m.role === 'user') {
+            return <UserBubble key={m.id} content={m.content} />
+          }
+          const isLast = idx === messages.length - 1
+          return (
+            <ExistBubble
+              key={m.id}
+              message={m}
+              showProposal={isLast && Boolean(pendingProposal)}
+              pendingProposal={pendingProposal}
+              construction={m.status === 'running' ? construction : null}
+              onApply={onApply}
+              onCancel={onCancel}
+              onQuickCommand={onQuickCommand}
+              onRollback={onRollback}
+              inputDisabled={inputDisabled}
+            />
+          )
+        })}
+
         <div ref={bottomRef} />
       </div>
 
-      <div className="border-t border-exist-border px-4 py-3 space-y-3">
+      <div className="space-y-3 border-t border-exist-border px-4 py-3">
         <div className="max-h-24 overflow-y-auto">
           <div className="flex flex-wrap gap-1.5">
             {Object.entries(quickCommandGroups).map(([group, cmds]) =>
@@ -202,24 +322,54 @@ export function StudioChatPanel({
             )}
           </div>
         </div>
-        <div className="flex gap-2">
-          <input
+
+        <div
+          className={`relative flex items-end gap-1 rounded-xl border bg-exist-surface transition-colors ${
+            inputDisabled ? 'border-exist-border' : 'border-exist-border focus-within:border-exist-accent/40'
+          }`}
+        >
+          <textarea
+            ref={textareaRef}
             value={input}
             onChange={(e) => onInputChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                onSend()
-              }
-            }}
-            placeholder={t('studio.askAnything')}
+            placeholder={busy ? t('studio.chat.working') : t('studio.askAnything')}
+            rows={1}
             disabled={inputDisabled}
-            className="flex-1 rounded-lg border border-exist-border bg-exist-bg px-3 py-2.5 text-sm text-white placeholder:text-zinc-600 focus:border-exist-accent/40 focus:outline-none disabled:opacity-50"
+            className="max-h-[120px] min-h-[44px] flex-1 resize-none bg-transparent px-3 py-2.5 text-sm leading-relaxed text-white placeholder:text-zinc-600 focus:outline-none disabled:opacity-50"
+            onKeyDown={(e) => onEnterSubmit(e, handleSend, { disabled: !canSend })}
+            onInput={resizeTextarea}
           />
-          <Button size="sm" onClick={onSend} disabled={!input.trim() || inputDisabled}>
-            {t('think.send')}
-          </Button>
+          <button
+            type="button"
+            onClick={busy ? onStop : handleSend}
+            disabled={busy ? false : !canSend}
+            aria-label={busy ? t('studio.chat.stop') : t('think.send')}
+            className={`mb-2 mr-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-opacity disabled:opacity-30 ${
+              busy
+                ? 'border border-zinc-600 bg-zinc-800 text-zinc-300 hover:border-red-500/50 hover:text-red-300'
+                : 'bg-exist-accent text-white hover:bg-exist-accent-hover'
+            }`}
+          >
+            {busy ? (
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                <rect x="1" y="1" width="10" height="10" rx="1" />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M8 14V3M8 3L4 7M8 3l4 4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+          </button>
         </div>
+        <p className="text-center text-[10px] text-zinc-600">
+          {busy ? t('studio.chat.stopHint') : t('studio.chat.enterHint')}
+        </p>
       </div>
     </div>
   )

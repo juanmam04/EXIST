@@ -42,6 +42,8 @@ function BuildStudioContent({ build }: { build: Build }) {
     projectStats,
     projectFiles,
     exportProject,
+    stopConstruction,
+    rollbackMessage,
   } = useBuildStudio(build)
 
   const [input, setInput] = useState('')
@@ -83,14 +85,10 @@ function BuildStudioContent({ build }: { build: Build }) {
             <div className="mt-0.5 flex flex-wrap items-center gap-2">
               <BuildStageBadge stage={build.workspace.stage} size="sm" />
               <StudioStatusBadge status={studio.status} />
-              <span className="font-mono text-[10px] text-zinc-600">
-                preview.exist.local/{previewSlug}
-              </span>
               {projectStats.versionNumber > 0 && (
                 <span className="text-[10px] text-zinc-500">
                   {t('studio.headerStats', {
                     version: projectStats.versionNumber,
-                    files: projectStats.fileCount,
                     pages: projectStats.pageCount,
                   })}
                 </span>
@@ -117,7 +115,7 @@ function BuildStudioContent({ build }: { build: Build }) {
           <Button variant="ghost" size="sm" onClick={() => exportProject()}>
             {t('studio.export')}
           </Button>
-          <Button variant="ghost" size="sm" disabled title="Deploy coming soon">
+          <Button variant="ghost" size="sm" disabled title={t('studio.deployLater')}>
             {t('studio.deployLater')}
           </Button>
         </div>
@@ -132,6 +130,7 @@ function BuildStudioContent({ build }: { build: Build }) {
             input={input}
             onInputChange={setInput}
             onSend={() => void handleSend()}
+            onStop={stopConstruction}
             thinking={thinking}
             busy={busy}
             construction={construction}
@@ -139,6 +138,7 @@ function BuildStudioContent({ build }: { build: Build }) {
             onApply={() => void applyProposal()}
             onCancel={cancelProposal}
             onQuickCommand={(cmd) => void handleQuickCommand(cmd)}
+            onRollback={rollbackMessage}
           />
         </div>
 

@@ -241,7 +241,7 @@ interface StudioPreviewFrameProps {
 export function StudioPreviewFrame({
   app,
   buildName,
-  previewSlug,
+  previewSlug: _previewSlug,
   activeRoute,
   deviceMode,
   constructing = false,
@@ -254,14 +254,12 @@ export function StudioPreviewFrame({
 }: StudioPreviewFrameProps) {
   const { t } = useTranslation()
   const page = app.pages.find((p) => p.id === activeRoute) ?? app.pages[0]
-  const url = `localhost:exist/${previewSlug}${activeRoute !== 'home' ? `/${activeRoute}` : ''}`
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between gap-2 border-b border-exist-border px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-exist-border bg-black/40 px-3 py-1.5">
-          <span className="text-[10px] text-zinc-600">🔒</span>
-          <span className="truncate font-mono text-[11px] text-zinc-400">{url}</span>
+          <span className="truncate text-[11px] text-zinc-400">{t('studio.previewBar')}</span>
         </div>
         <div className="flex shrink-0 gap-1">
           <button type="button" onClick={onRefresh} className="rounded border border-exist-border px-2 py-1 text-[10px] text-zinc-400 hover:text-white" title={t('common.search')}>
@@ -325,14 +323,14 @@ export function StudioPreviewFrame({
             <PageContent page={page} app={app} />
           ) : (
             <div className="flex h-64 items-center justify-center text-sm text-zinc-500">
-              No pages yet — try &quot;Generate MVP&quot;
+              {t('studio.previewEmpty')}
             </div>
           )}
         </div>
       </div>
 
       <div className="border-t border-exist-border px-3 py-1.5 text-[10px] text-zinc-600">
-        Preview · {buildName} · {app.pages.length} page{app.pages.length !== 1 ? 's' : ''}
+        {t('studio.previewFooter', { name: buildName, count: app.pages.length })}
       </div>
     </div>
   )

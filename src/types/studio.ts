@@ -150,6 +150,14 @@ export interface StudioMessage {
   outcome?: StudioChatOutcome
   suggestions?: StudioChatSuggestion[]
   createdAt: string
+  /** Cursor-style turn state */
+  status?: 'running' | 'completed' | 'cancelled' | 'rolled_back'
+  /** Version created when this turn was applied */
+  versionId?: string
+  /** Version to restore on rollback */
+  rollbackVersionId?: string
+  linkedUserMessageId?: string
+  command?: string
 }
 
 export type StudioChatOutcome =

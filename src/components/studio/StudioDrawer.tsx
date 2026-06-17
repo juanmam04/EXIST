@@ -10,6 +10,7 @@ import type {
   StudioVersion,
 } from '../../types/studio'
 import type { ProjectFile } from '../../types/projectFiles'
+import { friendlyPartLabel } from '../../lib/studioFriendlyLabels'
 import { copyEnvTemplateFromStudio } from '../../services/projectFiles/exportProject'
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
@@ -36,6 +37,12 @@ const AREA_COLORS: Record<string, string> = {
   External: 'text-zinc-300',
 }
 
+function areaLabel(area: string, t: (k: string) => string): string {
+  const key = `studio.areas.${area}`
+  const translated = t(key)
+  return translated === key ? area : translated
+}
+
 function ChangesTab({ changes }: { changes: StudioChange[] }) {
   const { t } = useTranslation()
   if (!changes.length) {
@@ -46,7 +53,9 @@ function ChangesTab({ changes }: { changes: StudioChange[] }) {
       {changes.map((c) => (
         <li key={c.id} className="rounded-lg border border-exist-border bg-black/20 px-3 py-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`text-[10px] uppercase ${AREA_COLORS[c.area] ?? 'text-zinc-400'}`}>{c.area}</span>
+            <span className={`text-[10px] uppercase ${AREA_COLORS[c.area] ?? 'text-zinc-400'}`}>
+              {areaLabel(c.area, t)}
+            </span>
             <span className={`rounded-full border px-1.5 py-0.5 text-[9px] ${
               c.status === 'applied' ? 'border-emerald-500/30 text-emerald-400' :
               c.status === 'external_required' ? 'border-amber-500/30 text-amber-300' :
@@ -62,7 +71,6 @@ function ChangesTab({ changes }: { changes: StudioChange[] }) {
           {c.relatedPage && (
             <p className="text-[10px] text-zinc-600">{t('studio.drawer.page', { page: c.relatedPage })}</p>
           )}
-          {c.filePath && <p className="font-mono text-[10px] text-zinc-500">{c.filePath}</p>}
           {c.createdAt && (
             <p className="text-[10px] text-zinc-600">{new Date(c.createdAt).toLocaleString()}</p>
           )}
@@ -73,8 +81,9 @@ function ChangesTab({ changes }: { changes: StudioChange[] }) {
 }
 
 function FilesTab({ files }: { files: ProjectFile[] }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [expanded, setExpanded] = useState<string | null>(null)
+  const locale = i18n.language.startsWith('es') ? 'es' : 'en'
 
   if (!files.length) {
     return (
@@ -89,23 +98,29 @@ function FilesTab({ files }: { files: ProjectFile[] }) {
     <div className="space-y-2">
       <p className="text-xs text-zinc-500">{t('studio.drawer.filesHint', { count: files.length })}</p>
       <ul className="max-h-56 space-y-1 overflow-y-auto">
-        {files.map((f) => (
-          <li key={f.path} className="rounded-lg border border-exist-border bg-black/20">
-            <button
-              type="button"
-              onClick={() => setExpanded(expanded === f.path ? null : f.path)}
-              className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-white/5"
-            >
-              <span className="truncate font-mono text-zinc-200">{f.path}</span>
-              <span className="shrink-0 text-[10px] text-zinc-600">{f.language}</span>
-            </button>
-            {expanded === f.path && (
-              <pre className="max-h-36 overflow-auto border-t border-exist-border px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-400">
-                {f.content.length > 3000 ? `${f.content.slice(0, 3000)}\n…` : f.content}
-              </pre>
-            )}
-          </li>
-        ))}
+        {files.map((f) => {
+          const label = friendlyPartLabel(f.path, locale)
+          const isOpen = expanded === f.path
+          return (
+            <li key={f.path} className="rounded-lg border border-exist-border bg-black/20">
+              <button
+                type="button"
+                onClick={() => setExpanded(isOpen ? null : f.path)}
+                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-white/5"
+              >
+                <span className="text-zinc-200">{label}</span>
+                <span className="shrink-0 text-[10px] text-zinc-600">
+                  {isOpen ? t('studio.drawer.hideTechnical') : t('studio.drawer.showTechnical')}
+                </span>
+              </button>
+              {isOpen && (
+                <pre className="max-h-36 overflow-auto border-t border-exist-border px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-500">
+                  {f.content.length > 2000 ? `${f.content.slice(0, 2000)}\n…` : f.content}
+                </pre>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </div>
   )
@@ -122,7 +137,9 @@ function VersionsTab({
 }) {
   const { t } = useTranslation()
   return (
-    <ul className="max-h-48 space-y-2 overflow-y-auto">
+    <>
+      <p className="mb-2 text-[10px] text-zinc-600">{t('studio.drawer.restoreHint')}</p>
+      <ul className="max-h-48 space-y-2 overflow-y-auto">
       {versions.map((v) => (
         <li key={v.id}>
           <button
@@ -134,13 +151,12 @@ function VersionsTab({
                 : 'border-exist-border text-zinc-400 hover:text-white'
             }`}
           >
-            <span className="font-medium">v{v.number} — {v.title.slice(0, 40)}</span>
+            <span className="font-medium">
+              {t('studio.workspaceCard.step', { number: v.number, title: v.title.slice(0, 40) })}
+            </span>
             <span className="mt-0.5 block truncate text-zinc-600">{v.command.slice(0, 80)}</span>
             <span className="mt-0.5 block text-zinc-600">
-              {t('studio.drawer.versionMeta', {
-                changes: v.changes.length,
-                files: v.changedFiles?.length ?? 0,
-              })}
+              {t('studio.drawer.versionMeta', { changes: v.changes.length })}
             </span>
             <span className="mt-1 block text-[10px] text-zinc-600">
               {t('studio.drawer.versionLaunch', {
@@ -154,6 +170,7 @@ function VersionsTab({
         </li>
       ))}
     </ul>
+    </>
   )
 }
 
@@ -348,7 +365,7 @@ function SourceControlTab({
           )}
           {gitSync.openPrs.map((pr) => (
             <a key={pr.url} href={pr.url} className="block text-xs text-exist-accent hover:underline">
-              PR: {pr.title}
+              {pr.title}
             </a>
           ))}
         </>

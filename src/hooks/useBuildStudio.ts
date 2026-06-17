@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { STUDIO_CONSTRUCTION_STEP_MS } from '../lib/studioConfig'
+import { createStudioRunControl, StudioRunCancelled } from '../lib/studioRunControl'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import type { Build } from '../types/build'
 import { useBuilds } from '../context/BuildsContext'
@@ -58,15 +59,17 @@ function logActivity(
   return { id: uid(), timestamp: new Date().toISOString(), ...partial }
 }
 
-async function constructionPause(ms = STUDIO_CONSTRUCTION_STEP_MS): Promise<void> {
-  await new Promise((r) => setTimeout(r, ms))
+async function constructionPause(
+  pause: (ms: number, id: number) => Promise<void>,
+  runId: number,
+  ms = STUDIO_CONSTRUCTION_STEP_MS,
+): Promise<void> {
+  await pause(ms, runId)
 }
 
-function doneSummary(language: 'es' | 'en', version: number, fileCount: number, summary: string): string {
-  if (language === 'es') {
-    return `Listo — v${version} · ${fileCount} archivo${fileCount !== 1 ? 's' : ''} · ${summary}`
-  }
-  return `Done — v${version} · ${fileCount} file${fileCount !== 1 ? 's' : ''} · ${summary}`
+function doneSummary(language: 'es' | 'en', _version: number, _fileCount: number, summary: string): string {
+  if (language === 'es') return `Listo — ${summary}`
+  return `Done — ${summary}`
 }
 
 export function useBuildStudio(build: Build) {
@@ -75,6 +78,7 @@ export function useBuildStudio(build: Build) {
   const [feedback, setFeedback] = useState<string | null>(null)
   const [construction, setConstruction] = useState<StudioConstructionState | null>(null)
   const pendingPlansRef = useRef<Map<string, BuildPlan>>(new Map())
+  const runControlRef = useRef(createStudioRunControl())
 
   const studio = useMemo(
     () => migrateStudioState(build.workspace.studio, build),
@@ -153,41 +157,89 @@ export function useBuildStudio(build: Build) {
     setConstruction(null)
   }, [])
 
-  const applyPlanWithProgress = useCallback(
-    async (p: StudioProposal, plan: BuildPlan): Promise<boolean> => {
-      setThinking(true)
-      setConstructionPhase('write', { fileCount: plan.fileOperations.length })
-      persist((prev) => ({ ...prev, status: 'applying' }))
-      await constructionPause()
+  const stopConstruction = useCallback(() => {
+    runControlRef.current.cancel()
+    clearConstruction()
+    setThinking(false)
+    const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+    const cancelledText = lang === 'es' ? 'Frené la construcción.' : 'Stopped building.'
+    persist((prev) => {
+      const hadRunning = prev.messages.some((m) => m.status === 'running')
+      const updated = prev.messages.map((m) =>
+        m.status === 'running'
+          ? { ...m, status: 'cancelled' as const, content: cancelledText }
+          : m,
+      )
+      return {
+        ...prev,
+        status: 'ready',
+        pendingProposal: undefined,
+        messages: hadRunning
+          ? updated
+          : [
+              ...updated,
+              {
+                id: uid(),
+                role: 'exist' as const,
+                content: cancelledText,
+                outcome: 'info' as const,
+                status: 'cancelled' as const,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+      }
+    })
+  }, [clearConstruction, ctx.language, persist])
 
-      const versionNumber = (studio.versions[0]?.number ?? 0) + 1
-      const versionId = crypto.randomUUID()
+  const applyPlanWithProgress = useCallback(
+    async (
+      p: StudioProposal,
+      plan: BuildPlan,
+      opts: { existMessageId: string; runId: number; rollbackVersionId: string },
+    ): Promise<boolean> => {
+      const { existMessageId, runId, rollbackVersionId } = opts
+      const pause = runControlRef.current.pause.bind(runControlRef.current)
+
+      try {
+        setThinking(true)
+        setConstructionPhase('write', { fileCount: plan.fileOperations.length })
+        persist((prev) => ({ ...prev, status: 'applying' }))
+        await constructionPause(pause, runId)
+
+        let versionNumber = 1
+        persist((prev) => {
+          versionNumber = (prev.versions[0]?.number ?? 0) + 1
+          return prev
+        })
+
+        const versionId = crypto.randomUUID()
 
       setConstructionPhase('write', { fileCount: plan.fileOperations.length })
       const result = applyBuildPlan(build.id, plan, ctx, versionId)
 
-      if (!result.applied || result.changedFiles.length === 0) {
-        clearConstruction()
-        setThinking(false)
-        persist((prev) => ({
-          ...prev,
-          status: 'ready',
-          messages: [
-            ...prev.messages,
-            {
-              id: uid(),
-              role: 'exist',
-              content: noMutationMessage(p.language),
-              createdAt: new Date().toISOString(),
-            },
-          ],
-          pendingProposal: undefined,
-        }))
-        return false
-      }
+        if (!result.applied || result.changedFiles.length === 0) {
+          clearConstruction()
+          setThinking(false)
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMessageId
+                ? {
+                    ...m,
+                    content: noMutationMessage(p.language),
+                    status: 'completed' as const,
+                    outcome: 'info' as const,
+                  }
+                : m,
+            ),
+            pendingProposal: undefined,
+          }))
+          return false
+        }
 
-      setConstructionPhase('preview', { fileCount: result.changedFiles.length })
-      await constructionPause()
+        setConstructionPhase('preview', { fileCount: result.changedFiles.length })
+        await constructionPause(pause, runId)
 
       const meta = createEngineVersionMeta(plan, result, versionNumber)
       const changes = stampChanges(meta.changes, versionId)
@@ -202,8 +254,8 @@ export function useBuildStudio(build: Build) {
         summary: meta.summary,
       }
 
-      setConstructionPhase('version', { fileCount: result.changedFiles.length, versionNumber })
-      await constructionPause()
+        setConstructionPhase('version', { fileCount: result.changedFiles.length, versionNumber })
+        await constructionPause(pause, runId)
 
       pendingPlansRef.current.delete(plan.id)
       const summaryText = doneSummary(p.language, versionNumber, result.changedFiles.length, meta.summary)
@@ -236,16 +288,19 @@ export function useBuildStudio(build: Build) {
           externalSetup,
           envVars,
           launchReadiness,
-          messages: [
-            ...prev.messages,
-            {
-              id: uid(),
-              role: 'exist',
-              content: summaryText,
-              outcome: 'info' as const,
-              createdAt: new Date().toISOString(),
-            },
-          ],
+            messages: prev.messages.map((m) =>
+              m.id === existMessageId
+                ? {
+                    ...m,
+                    content: summaryText,
+                    outcome: 'applied' as const,
+                    status: 'completed' as const,
+                    versionId,
+                    rollbackVersionId,
+                    command: p.command,
+                  }
+                : m,
+            ),
           activityLog: [
             logActivity({
               userPrompt: p.command,
@@ -267,12 +322,16 @@ export function useBuildStudio(build: Build) {
         }
       })
 
-      setFeedback(summaryText)
-      clearConstruction()
-      setThinking(false)
-      return true
+        setFeedback(summaryText)
+        clearConstruction()
+        setThinking(false)
+        return true
+      } catch (e) {
+        if (e instanceof StudioRunCancelled) return false
+        throw e
+      }
     },
-    [build.id, build.name, clearConstruction, ctx, persist, setConstructionPhase, studio.versions],
+    [build.id, build.name, clearConstruction, ctx, persist, setConstructionPhase],
   )
 
   const sendCommand = useCallback(
@@ -280,10 +339,23 @@ export function useBuildStudio(build: Build) {
       const trimmed = command.trim()
       if (!trimmed || busy) return null
 
+      const runId = runControlRef.current.start()
+      const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
       const userMsg: StudioMessage = {
         id: uid(),
         role: 'user',
         content: trimmed,
+        command: trimmed,
+        createdAt: new Date().toISOString(),
+      }
+      const existMsgId = uid()
+      const existPlaceholder: StudioMessage = {
+        id: existMsgId,
+        role: 'exist',
+        content: lang === 'es' ? 'Entendiendo lo que pediste…' : 'Understanding what you asked…',
+        status: 'running',
+        linkedUserMessageId: userMsg.id,
+        command: trimmed,
         createdAt: new Date().toISOString(),
       }
 
@@ -292,114 +364,124 @@ export function useBuildStudio(build: Build) {
       setConstructionPhase('interpret')
 
       let recentForEngine: StudioMessage[] = []
+      let rollbackVersionId = ''
       persist((prev) => {
-        recentForEngine = [...prev.messages, userMsg]
+        rollbackVersionId = prev.activeVersionId
+        recentForEngine = [...prev.messages, userMsg, existPlaceholder]
         return { ...prev, status: 'thinking', messages: recentForEngine }
       })
 
-      await constructionPause()
+      try {
+        const pause = runControlRef.current.pause.bind(runControlRef.current)
+        await constructionPause(pause, runId)
 
-      setConstructionPhase('plan')
-      await constructionPause()
+        setConstructionPhase('plan')
+        await constructionPause(pause, runId)
 
-      const engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine)
-      const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+        const engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine)
 
-      if (engineResult.outcome !== 'proposed') {
-        const content =
-          engineResult.outcome === 'read_only'
-            ? getEngineLaunchBlockers(build.id, studio, ctx, lang)
-            : engineResult.message
+        if (engineResult.outcome !== 'proposed') {
+          const content =
+            engineResult.outcome === 'read_only'
+              ? getEngineLaunchBlockers(build.id, studio, ctx, lang)
+              : engineResult.message
 
-        const existMsg: StudioMessage = {
-          id: uid(),
-          role: 'exist',
-          content,
-          outcome: engineResult.outcome === 'read_only' ? 'info' : engineResult.outcome,
-          suggestions: engineResult.suggestions,
-          createdAt: new Date().toISOString(),
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content,
+                    outcome: engineResult.outcome === 'read_only' ? 'info' : engineResult.outcome,
+                    suggestions: engineResult.suggestions,
+                    status: 'completed' as const,
+                  }
+                : m,
+            ),
+            pendingProposal: undefined,
+            drawerTab: engineResult.outcome === 'read_only' ? 'launch' : prev.drawerTab,
+            activityLog: [
+              logActivity({
+                userPrompt: trimmed,
+                proposedChanges: [],
+                appliedChanges: [],
+                externalRequirementsAdded: [],
+                status: engineResult.outcome === 'read_only' ? 'proposed' : 'cancelled',
+              }),
+              ...prev.activityLog,
+            ].slice(0, 50),
+          }))
+          clearConstruction()
+          setThinking(false)
+          return null
         }
+
+        const plan = engineResult.plan!
+        pendingPlansRef.current.set(plan.id, plan)
+        const proposal = planToProposal(plan, ctx)
+
+        const shouldAutoApply =
+          Boolean(options?.autoApply) &&
+          proposal.canAutoApply &&
+          !proposal.requiresConfirmation &&
+          !proposal.readOnly
+
+        if (shouldAutoApply) {
+          persist((prev) => ({
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: engineResult.message || proposal.understanding,
+                    outcome: 'proposed',
+                  }
+                : m,
+            ),
+            pendingProposal: proposal,
+          }))
+          await applyPlanWithProgress(proposal, plan, { existMessageId: existMsgId, runId, rollbackVersionId })
+          return proposal
+        }
+
+        clearConstruction()
+        setThinking(false)
 
         persist((prev) => ({
           ...prev,
           status: 'ready',
-          messages: [...prev.messages, existMsg],
-          pendingProposal: undefined,
-          drawerTab: engineResult.outcome === 'read_only' ? 'launch' : prev.drawerTab,
+          messages: prev.messages.map((m) =>
+            m.id === existMsgId
+              ? {
+                  ...m,
+                  content: engineResult.message || proposal.understanding,
+                  proposal,
+                  outcome: 'proposed',
+                  status: 'completed' as const,
+                }
+              : m,
+          ),
+          pendingProposal: proposal,
           activityLog: [
             logActivity({
               userPrompt: trimmed,
-              proposedChanges: [],
+              proposedChanges: proposal.proposedChanges,
               appliedChanges: [],
               externalRequirementsAdded: [],
-              status: engineResult.outcome === 'read_only' ? 'proposed' : 'cancelled',
+              status: 'proposed',
             }),
             ...prev.activityLog,
           ].slice(0, 50),
         }))
-        clearConstruction()
-        setThinking(false)
-        return null
-      }
-
-      const plan = engineResult.plan!
-      pendingPlansRef.current.set(plan.id, plan)
-      const proposal = planToProposal(plan, ctx)
-
-      const shouldAutoApply =
-        Boolean(options?.autoApply) &&
-        proposal.canAutoApply &&
-        !proposal.requiresConfirmation &&
-        !proposal.readOnly
-
-      if (shouldAutoApply) {
-        const existMsg: StudioMessage = {
-          id: uid(),
-          role: 'exist',
-          content: engineResult.message || proposal.understanding,
-          outcome: 'proposed',
-          createdAt: new Date().toISOString(),
-        }
-        persist((prev) => ({
-          ...prev,
-          messages: [...prev.messages, existMsg],
-          pendingProposal: proposal,
-        }))
-        await applyPlanWithProgress(proposal, plan)
         return proposal
+      } catch (e) {
+        if (e instanceof StudioRunCancelled) return null
+        throw e
       }
-
-      clearConstruction()
-      setThinking(false)
-
-      const existMsg: StudioMessage = {
-        id: uid(),
-        role: 'exist',
-        content: engineResult.message || proposal.understanding,
-        proposal,
-        outcome: 'proposed',
-        createdAt: new Date().toISOString(),
-      }
-
-      persist((prev) => ({
-        ...prev,
-        status: 'ready',
-        messages: [...prev.messages, existMsg],
-        pendingProposal: proposal,
-        activityLog: [
-          logActivity({
-            userPrompt: trimmed,
-            proposedChanges: proposal.proposedChanges,
-            appliedChanges: [],
-            externalRequirementsAdded: [],
-            status: 'proposed',
-          }),
-          ...prev.activityLog,
-        ].slice(0, 50),
-      }))
-      return proposal
     },
-    [applyPlanWithProgress, build.id, busy, clearConstruction, ctx, persist, setConstructionPhase],
+    [applyPlanWithProgress, build.id, busy, clearConstruction, ctx, persist, setConstructionPhase, studio],
   )
 
   const applyProposal = useCallback(
@@ -413,9 +495,30 @@ export function useBuildStudio(build: Build) {
         return
       }
 
-      await applyPlanWithProgress(p, plan)
+      const existMessageId =
+        [...studio.messages].reverse().find((m) => m.proposal)?.id ??
+        [...studio.messages].reverse().find((m) => m.role === 'exist')?.id
+      if (!existMessageId) return
+
+      const runId = runControlRef.current.start()
+      const rollbackVersionId = studio.activeVersionId
+
+      persist((prev) => ({
+        ...prev,
+        messages: prev.messages.map((m) =>
+          m.id === existMessageId
+            ? {
+                ...m,
+                status: 'running' as const,
+                content: p.language === 'es' ? 'Haciendo los cambios…' : 'Making the changes…',
+              }
+            : m,
+        ),
+      }))
+
+      await applyPlanWithProgress(p, plan, { existMessageId, runId, rollbackVersionId })
     },
-    [applyPlanWithProgress, busy, resolvePlan, studio.pendingProposal],
+    [applyPlanWithProgress, busy, resolvePlan, studio.activeVersionId, studio.messages, studio.pendingProposal],
   )
 
   const saveManualVersion = useCallback(() => {
@@ -493,6 +596,46 @@ export function useBuildStudio(build: Build) {
       ].slice(0, 50),
     })
   }, [persist, studio])
+
+  const rollbackMessage = useCallback(
+    (messageId: string) => {
+      const msg = studio.messages.find((m) => m.id === messageId)
+      if (!msg?.versionId || !msg.rollbackVersionId || msg.status === 'rolled_back') return
+
+      const target = studio.versions.find((v) => v.id === msg.rollbackVersionId)
+      const rolled = studio.versions.find((v) => v.id === msg.versionId)
+      if (!target || !rolled) return
+
+      const restored = restoreVersion(studio, msg.rollbackVersionId, build.id, ctx)
+      const keptVersions = studio.versions.filter((v) => v.number <= target.number)
+      const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+      const note =
+        lang === 'es'
+          ? 'Volví al paso anterior y deshice los últimos cambios.'
+          : 'Went back one step and undid the latest changes.'
+
+      persist({
+        ...restored,
+        versions: keptVersions,
+        messages: [
+          ...studio.messages.map((m) =>
+            m.id === messageId ? { ...m, status: 'rolled_back' as const } : m,
+          ),
+          {
+            id: uid(),
+            role: 'exist',
+            content: note,
+            outcome: 'info',
+            status: 'completed',
+            createdAt: new Date().toISOString(),
+          },
+        ],
+        drawerTab: 'files',
+      })
+      setFeedback(note)
+    },
+    [build.id, ctx, persist, studio],
+  )
 
   const restoreVersionById = useCallback(
     (versionId: string) => {
@@ -635,8 +778,8 @@ export function useBuildStudio(build: Build) {
     const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
     setFeedback(
       lang === 'es'
-        ? `Proyecto exportado — ${count} archivo${count !== 1 ? 's' : ''}`
-        : `Project exported — ${count} file${count !== 1 ? 's' : ''}`,
+        ? 'Copia de seguridad descargada.'
+        : 'Backup downloaded.',
     )
     return count
   }, [build.id, build.name, ctx.language])
@@ -654,6 +797,8 @@ export function useBuildStudio(build: Build) {
     projectStats,
     exportProject,
     sendCommand,
+    stopConstruction,
+    rollbackMessage,
     applyProposal,
     cancelProposal,
     saveManualVersion,
