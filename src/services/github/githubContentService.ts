@@ -37,7 +37,7 @@ export async function getTree(_owner: string, _repo: string, _branch?: string): 
 export async function commitMultipleFiles(
   _owner: string,
   _repo: string,
-  files: FileChange[],
+  _files: FileChange[],
   branch: string,
   message: string,
 ): Promise<{ sha: string; branch: string; message: string; mock: boolean }> {

@@ -40,7 +40,6 @@ function BuildStudioContent({ build }: { build: Build }) {
     updateEnvVar,
     markExternalDone,
     createGitHubPr,
-    connectRepoMock,
     handleConnectGitHub,
     handlePreviewOnly,
     handleCreateRepo,

@@ -79,7 +79,7 @@ export async function createRepo(input: CreateRepoInput): Promise<GitHubRepoRef>
   }
 }
 
-export async function inspectRepo(owner: string, name: string): Promise<GitHubRepoInspection> {
+export async function inspectRepo(_owner: string, name: string): Promise<GitHubRepoInspection> {
   await delay(350)
   const empty = name.includes('empty')
   if (empty) {

@@ -5,7 +5,7 @@ function delay(ms: number): Promise<void> {
 export async function createBranch(
   _owner: string,
   _repo: string,
-  baseBranch: string,
+  _baseBranch: string,
   newBranch: string,
 ): Promise<{ branch: string; mock: boolean }> {
   await delay(400)

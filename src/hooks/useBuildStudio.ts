@@ -16,6 +16,7 @@ import type {
   StudioConstructionState,
   StudioDrawerTab,
   StudioMessage,
+  StudioIntent,
   StudioProposal,
   StudioState,
 } from '../types/studio'
@@ -64,7 +65,7 @@ import {
   createPrFromVersion,
   commitVersionToMain,
 } from '../services/github'
-import { needsGitHubGate, requiresGitHubForDeploy, requiresGitHubForExport } from '../lib/githubRequirements'
+import { needsGitHubGate, requiresGitHubForExport } from '../lib/githubRequirements'
 import {
   gitSyncAfterApply,
   isRealBuild,
@@ -271,7 +272,7 @@ export function useBuildStudio(build: Build) {
         setThinking(true)
         let activity = startActivity ?? liveActivity
         if (activity) {
-          const { plan: planDesc, apply: applyDesc } = planActivityDescriptions(plan, ctx, lang)
+          const { plan: planDesc } = planActivityDescriptions(plan, ctx, lang)
           activity = completeBuildActivityStep(activity, 'context', lang === 'es' ? 'Contexto del producto leído.' : 'Product context loaded.')
           activity = completeBuildActivityStep(activity, 'plan', planDesc)
           setLiveActivity(activity)
@@ -356,10 +357,10 @@ export function useBuildStudio(build: Build) {
           intent: plan.intent as StudioProposal['intent'],
           summary: meta.summary,
           githubStatus:
-            prev.buildMode === 'real_build'
+            studio.buildMode === 'real_build'
               ? ('unsynced_changes' as const)
               : ('preview_only_changes' as const),
-          repoUrl: prev.repoConnection?.repo.url,
+          repoUrl: studio.repoConnection?.repo.url,
         }
 
         setConstructionPhase('version', { fileCount: result.changedFiles.length, versionNumber })
@@ -611,7 +612,7 @@ export function useBuildStudio(build: Build) {
 
         if (shouldAutoApply) {
           const gate = needsGitHubGate(
-            plan.intent,
+            plan.intent as StudioIntent,
             studio.buildMode,
             studio.githubConnection.connected,
             Boolean(studio.repoConnection),

@@ -13,6 +13,7 @@ import { friendlyPartLabel } from '../../lib/studioFriendlyLabels'
 import { copyEnvTemplateFromStudio } from '../../services/projectFiles/exportProject'
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
+import { SourceControlPanel } from './SourceControlPanel'
 
 const TABS: { id: StudioDrawerTab; key: string }[] = [
   { id: 'changes', key: 'studio.drawerTabs.changes' },
@@ -323,7 +324,7 @@ function LaunchTab({
   )
 }
 
-import { SourceControlPanel } from './SourceControlPanel'
+interface StudioDrawerProps {
   studio: StudioState
   projectFiles: ProjectFile[]
   launchScore: number

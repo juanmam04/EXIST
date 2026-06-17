@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { StudioGitSync, StudioState, StudioVersion } from '../../types/studio'
+import type { StudioState, StudioVersion } from '../../types/studio'
 import { Button } from '../ui/Button'
 import { STUDIO_CAPABILITIES } from '../../lib/studioConfig'
 import { isPreviewOnly, isRepoConnected } from '../../lib/githubStudioState'

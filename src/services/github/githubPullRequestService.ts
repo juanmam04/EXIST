@@ -34,7 +34,7 @@ export async function createPullRequest(
 export async function getPullRequest(
   _owner: string,
   _repo: string,
-  number: number,
+  _number: number,
 ): Promise<GitHubPullRequestRef | null> {
   await delay(200)
   return null
