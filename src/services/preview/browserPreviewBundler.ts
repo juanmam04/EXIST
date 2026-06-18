@@ -3,6 +3,27 @@ import esbuildWasmUrl from 'esbuild-wasm/esbuild.wasm?url'
 
 const ENTRY = 'index.tsx'
 
+const PREVIEW_EXTERNALS = [
+  'react',
+  'react/jsx-runtime',
+  'react/jsx-dev-runtime',
+  'react-dom',
+  'react-dom/client',
+  'react-router-dom',
+] as const
+
+const IMPORT_MAP = {
+  imports: {
+    react: 'https://esm.sh/react@19.2.6',
+    'react/jsx-runtime': 'https://esm.sh/react@19.2.6/jsx-runtime',
+    'react/jsx-dev-runtime': 'https://esm.sh/react@19.2.6/jsx-dev-runtime',
+    'react-dom': 'https://esm.sh/react-dom@19.2.6',
+    'react-dom/client': 'https://esm.sh/react-dom@19.2.6/client',
+    'react-router-dom':
+      'https://esm.sh/react-router-dom@7.17.0?deps=react@19.2.6,react-dom@19.2.6',
+  },
+} as const
+
 let esbuildReady: Promise<void> | null = null
 
 function ensureEsbuild(): Promise<void> {
@@ -44,23 +65,6 @@ function resolveProjectFile(path: string, files: Record<string, string>): string
   return null
 }
 
-function esmShUrl(spec: string): string {
-  switch (spec) {
-    case 'react':
-      return 'https://esm.sh/react@19.2.6'
-    case 'react-dom':
-      return 'https://esm.sh/react-dom@19.2.6'
-    case 'react-dom/client':
-      return 'https://esm.sh/react-dom@19.2.6/client'
-    case 'react-router-dom':
-      return 'https://esm.sh/react-router-dom@7.17.0?external=react,react-dom'
-    case 'react/jsx-runtime':
-      return 'https://esm.sh/react@19.2.6/jsx-runtime'
-    default:
-      return `https://esm.sh/${spec}`
-  }
-}
-
 function isBarePackage(spec: string): boolean {
   if (spec.startsWith('.') || spec.startsWith('/') || spec.includes(':')) return false
   if (/\.(tsx?|jsx?|css|json|html|svg|png|jpe?g|gif|webp|woff2?)$/i.test(spec)) return false
@@ -87,6 +91,8 @@ export async function bundlePreviewInBrowser(files: Record<string, string>): Pro
     throw new Error('Missing index.tsx entry for preview bundle')
   }
 
+  const externalSet = new Set<string>(PREVIEW_EXTERNALS)
+
   const plugin: esbuild.Plugin = {
     name: 'exist-preview-fs',
     setup(build) {
@@ -96,8 +102,6 @@ export async function bundlePreviewInBrowser(files: Record<string, string>): Pro
       }))
 
       build.onResolve({ filter: /.*/ }, (args) => {
-        if (args.namespace === 'esm-sh') return undefined
-
         if (args.path.startsWith('.')) {
           const importer = args.importer ? normalizePath(args.importer) : ENTRY
           const resolved = resolveRelative(importer, args.path)
@@ -113,20 +117,15 @@ export async function bundlePreviewInBrowser(files: Record<string, string>): Pro
           return { path: projectHit, namespace: 'exist-fs' }
         }
 
+        if (externalSet.has(args.path)) {
+          return { path: args.path, external: true }
+        }
+
         if (isBarePackage(args.path)) {
-          return { path: args.path, namespace: 'esm-sh' }
+          return { errors: [{ text: `Unsupported npm package in preview: ${args.path}` }] }
         }
 
         return { errors: [{ text: `Cannot resolve "${args.path}"` }] }
-      })
-
-      build.onLoad({ filter: /.*/, namespace: 'esm-sh' }, async (args) => {
-        const url = esmShUrl(args.path)
-        const res = await fetch(url)
-        if (!res.ok) {
-          return { errors: [{ text: `Failed to fetch ${url} (${res.status})` }] }
-        }
-        return { contents: await res.text(), loader: 'js' }
       })
 
       build.onLoad({ filter: /.*/, namespace: 'exist-fs' }, (args) => {
@@ -146,6 +145,7 @@ export async function bundlePreviewInBrowser(files: Record<string, string>): Pro
     format: 'esm',
     target: 'es2020',
     jsx: 'automatic',
+    external: [...PREVIEW_EXTERNALS],
     plugins: [plugin],
   })
 
@@ -160,6 +160,7 @@ export async function bundlePreviewInBrowser(files: Record<string, string>): Pro
 
 export function buildPreviewSrcDoc(bundledJs: string, title: string): string {
   const safeTitle = title.replace(/[<>&]/g, '')
+  const importMapJson = JSON.stringify(IMPORT_MAP).replace(/</g, '\\u003c')
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -167,6 +168,7 @@ export function buildPreviewSrcDoc(bundledJs: string, title: string): string {
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>${safeTitle}</title>
   <style>html,body,#root{margin:0;min-height:100%;width:100%}</style>
+  <script type="importmap">${importMapJson}</script>
 </head>
 <body>
   <div id="root"></div>
