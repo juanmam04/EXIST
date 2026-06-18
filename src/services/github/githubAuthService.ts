@@ -72,14 +72,25 @@ export async function fetchGitHubConnection(userId: string): Promise<GitHubConne
   }
 }
 
-export async function disconnectGitHub(): Promise<GitHubConnection> {
-  const real = await ghApi<GitHubConnection>('/disconnect', { method: 'POST', body: '{}' })
-  if (real) return { ...real, isMock: false }
-  return defaultGitHubConnection()
+export async function disconnectGitHub(options?: { wasMock?: boolean }): Promise<GitHubConnection> {
+  const cleared = defaultGitHubConnection()
+
+  if (options?.wasMock || !STUDIO_CAPABILITIES.realGitHub) {
+    return cleared
+  }
+
+  try {
+    const real = await ghApi<GitHubConnection>('/disconnect', { method: 'POST', body: '{}' })
+    if (real) return { ...real, isMock: false }
+  } catch {
+    /* still clear local studio state */
+  }
+
+  return cleared
 }
 
 export function getGitHubConnection(stored: GitHubConnection | undefined): GitHubConnection {
-  return stored ?? defaultGitHubConnection()
+  return normalizeGitHubConnection(stored)
 }
 
 export async function refreshGitHubToken(userId: string): Promise<GitHubConnection> {
@@ -95,4 +106,13 @@ export function defaultGitHubConnection(): GitHubConnection {
     selectedRepos: [],
     isMock: !STUDIO_CAPABILITIES.realGitHub,
   }
+}
+
+/** Drop stale preview/mock GitHub when real OAuth is enabled (e.g. dev-user from local dev). */
+export function normalizeGitHubConnection(stored: GitHubConnection | undefined): GitHubConnection {
+  const base = stored ?? defaultGitHubConnection()
+  if (STUDIO_CAPABILITIES.realGitHub && base.isMock) {
+    return defaultGitHubConnection()
+  }
+  return base
 }

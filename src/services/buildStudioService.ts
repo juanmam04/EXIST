@@ -17,7 +17,8 @@ import { applyIntent, applyWizardModules, proposeFromIntent } from './buildStudi
 import { normalizeStudioIntent, type NormalizedIntent } from './buildStudio/intentNormalizer'
 import { buildContextFromBuild, mapProductType, type BuildContext } from './buildStudio/types'
 import { initBuildEngine, updateStudioFromProject, restoreProjectVersion } from './buildEngine/buildEngine'
-import { defaultGitHubConnection } from './github/githubAuthService'
+import { defaultGitHubConnection, normalizeGitHubConnection } from './github/githubAuthService'
+import { STUDIO_CAPABILITIES } from '../lib/studioConfig'
 import { migrateSourceControlStatus } from '../types/github'
 import { createEmptyChatThread, normalizeStudioChats } from '../lib/studioChatThreads'
 
@@ -673,10 +674,7 @@ export function migrateStudioState(
         partial.envVars ?? generateEnvVars(appState),
         partial.externalSetup ?? generateExternalRequirements(appState),
       ),
-      gitSync: normalizeGitSync(partial.gitSync ?? defaultGitSync()),
-      buildMode: partial.buildMode ?? 'unset',
-      githubConnection: partial.githubConnection ?? defaultGitHubConnection(),
-      repoConnection: partial.repoConnection,
+      ...normalizeGitHubStudioState(partial),
       previewRoute: partial.previewRoute ?? 'home',
       deviceMode: partial.deviceMode ?? 'desktop',
       drawerTab: partial.drawerTab ?? 'changes',
@@ -726,6 +724,39 @@ export function migrateStudioState(
 function ensureAppCopy(app: GeneratedApp, ctx: BuildContext, template: StudioTemplate): GeneratedApp {
   if (app.copy?.headline) return app
   return { ...app, copy: buildAppCopy(ctx, template) }
+}
+
+function normalizeGitHubStudioState(partial: Partial<StudioState>): {
+  githubConnection: import('../types/github').GitHubConnection
+  gitSync: import('../types/studio').StudioGitSync
+  repoConnection: import('../types/github').StudioRepoConnection | undefined
+  buildMode: import('../types/github').StudioBuildMode
+} {
+  const hadMock = Boolean(partial.githubConnection?.isMock && partial.githubConnection.connected)
+  const githubConnection = normalizeGitHubConnection(partial.githubConnection)
+  let gitSync = normalizeGitSync(partial.gitSync ?? defaultGitSync())
+
+  if (STUDIO_CAPABILITIES.realGitHub && hadMock) {
+    gitSync = {
+      status: 'no_github_connected',
+      openPrs: [],
+      unsyncedVersionIds: gitSync.unsyncedVersionIds ?? [],
+      isMock: false,
+    }
+    return {
+      githubConnection,
+      gitSync,
+      repoConnection: undefined,
+      buildMode: 'unset',
+    }
+  }
+
+  return {
+    githubConnection,
+    gitSync,
+    repoConnection: partial.repoConnection,
+    buildMode: partial.buildMode ?? 'unset',
+  }
 }
 
 export function normalizeGitSync(gitSync: import('../types/studio').StudioGitSync): import('../types/studio').StudioGitSync {

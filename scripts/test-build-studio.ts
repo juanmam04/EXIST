@@ -695,6 +695,30 @@ function testAcceptancePremiumLoginDesignSpanish(): void {
   assert(loginPage?.layout === 'premium_login', 'preview uses premium_login layout')
 }
 
+function testAcceptanceImproveDesignEscalates(): void {
+  console.log('\n── Acceptance: "mejorá el diseño" escalates when home already premium ──')
+  const build = salonBuild('test-design-escalate')
+  projectFiles.clearProjectFiles(build.id)
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  state = applyCommand(state, build, 'mejorame toda la pagina, que sea profesional') ?? state
+  assert(state.appState.theme.style === 'premium', 'home already premium')
+
+  const engine = handleBuildPrompt(build.id, 'mejorá el diseño', buildContextFromBuild(build), [], {
+    previewRoute: state.previewRoute,
+    pageIds: state.appState.pages.map((p) => p.id),
+    build,
+    studio: state,
+  })
+  assert(engine.outcome === 'proposed', 'escalates to a real plan')
+  assert(engine.plan?.intent === 'add_interactive_background', 'next step is interactive background')
+
+  const next = applyCommand(state, build, 'mejorá el diseño')
+  assert(next !== null, 'interactive background applied on repeat improve')
+  if (!next) return
+  assert(Boolean(next.appState.theme.interactiveBackground), 'interactive flag set')
+}
+
 function testTransactionNoOpOnDuplicate(): void {
   console.log('\n── Transaction: no-op on identical apply ──')
   const build = salonBuild()
@@ -825,6 +849,7 @@ testAcceptanceImprovePageProfessionally()
 testAcceptanceInteractiveBackground()
 testAcceptancePremiumLoginDesign()
 testAcceptancePremiumLoginDesignSpanish()
+testAcceptanceImproveDesignEscalates()
 testTransactionNoOpOnDuplicate()
 testTransactionNonsense()
 testAcceptanceConversationThread()

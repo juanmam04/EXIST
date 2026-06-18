@@ -22,6 +22,13 @@ import { assembleBuilderContext } from './buildContext'
 import { resolveBuilderIntent, resolveBuilderTarget } from './intentResolver'
 import { buildActivitySteps, planSummaryFromContext } from './activity'
 import { buildAppliedAssistantMessage, buildProposedAssistantMessage } from './responses'
+import {
+  alreadyProfessionalDesignMessage,
+  alreadyProfessionalSuggestions,
+  isScreenAlreadyProfessional,
+  resolveNextDesignUpgrade,
+} from '../../lib/professionalPageState'
+import { resolvePreviewTargetScreen } from '../../lib/resolvePreviewTargetScreen'
 import type { BuilderApplyInput, BuilderApplyResult, BuilderMessageInput, BuilderResult } from './types'
 
 export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult {
@@ -129,7 +136,39 @@ export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult 
     }
   }
 
-  const { intent, params } = resolveBuilderIntent(classified, normalized, context)
+  const { intent: resolvedIntent, params } = resolveBuilderIntent(classified, normalized, context)
+
+  let intent = resolvedIntent
+  let designPrefix = ''
+
+  const designScreen = resolvePreviewTargetScreen(
+    context.previewRoute,
+    context.pageIds,
+    params.screen,
+  )
+
+  if (intent === 'improve_current_page_professionally' || intent === 'improve_design') {
+    const upgrade = resolveNextDesignUpgrade(buildId, designScreen, context.studio.appState)
+    if (upgrade) {
+      intent = upgrade.intent
+      params.screen = upgrade.screen
+      params.previewRoute = context.previewRoute
+      params.pageIds = context.pageIds
+      designPrefix = `${lang === 'es' ? upgrade.note.es : upgrade.note.en} `
+    } else if (isScreenAlreadyProfessional(buildId, designScreen, context.studio.appState)) {
+      const assistantMessage = alreadyProfessionalDesignMessage(lang, designScreen)
+      const suggestions = alreadyProfessionalSuggestions(lang)
+      return {
+        type: 'informational_answer',
+        language: lang,
+        intent,
+        summary: assistantMessage,
+        assistantMessage,
+        suggestions,
+        actions: suggestions.map((s) => ({ id: s.id, label: s.label, command: s.command })),
+      }
+    }
+  }
 
   if (intent === 'unknown' || intent === 'unclear') {
     const fallback = buildAgentResponse({ ...classified, category: 'unsupported' })!
@@ -181,7 +220,7 @@ export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult 
   }
 
   const activity = buildActivitySteps(context, intent, lang, target.screen)
-  const assistantMessage = contextPrefix + buildProposedAssistantMessage(plan, context)
+  const assistantMessage = contextPrefix + designPrefix + buildProposedAssistantMessage(plan, context)
   const summary = planSummaryFromContext(plan, context)
 
   if (plan.readOnly) {

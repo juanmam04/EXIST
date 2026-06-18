@@ -365,6 +365,20 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
     ],
   },
   {
+    intent: 'change_design_variant',
+    patterns: [
+      /\botro\s+dise[nñ]o\b/,
+      /\bdise[nñ]o\s+(diferente|nuevo|otro)\b/,
+      /\bcambia(r)?\s+(el\s+)?dise[nñ]o\b/,
+      /\bproba(r)?\s+otro\s+estilo\b/,
+      /\banother\s+design\b/,
+      /\bdifferent\s+(design|look|style)\b/,
+      /\bchange\s+(the\s+)?(design|look|style)\b/,
+      /\btry\s+a\s+different\s+(design|look|style)\b/,
+      /\bnew\s+(look|style)\b/,
+    ],
+  },
+  {
     intent: 'improve_screen_design',
     patterns: [
       /\b(mejor[aá]|improve)\b.*\b(disen[oó]|design)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,

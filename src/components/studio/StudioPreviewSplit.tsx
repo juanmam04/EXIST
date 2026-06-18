@@ -74,7 +74,8 @@ export function StudioPreviewSplit({ preview, drawer }: StudioPreviewSplitProps)
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragRef.current) return
     const delta = e.clientY - dragRef.current.startY
-    setBottomHeight(clampHeight(dragRef.current.startH + delta))
+    // Drag down → more preview (shrink bottom drawer), like VS Code / DevTools splitters
+    setBottomHeight(clampHeight(dragRef.current.startH - delta))
   }
 
   const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {

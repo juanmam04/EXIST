@@ -40,6 +40,7 @@ import {
 import type { Build } from '../src/types/build.js'
 import type { User } from '../src/types/user.js'
 import { registerGitHubRoutes } from './githubRoutes.js'
+import { registerPreviewRoutes } from './previewRoutes.js'
 import { isGitHubConfigured } from './github/config.js'
 
 const app = express()
@@ -456,6 +457,7 @@ app.post('/api/admin/reset-db', async (req, res) => {
 })
 
 registerGitHubRoutes(app)
+registerPreviewRoutes(app)
 
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath, { index: false, maxAge: '1h' }))

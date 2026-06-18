@@ -7,8 +7,6 @@ import {
   generatePhaseTwoFiles,
   generateScaffold,
   parseAppConfig,
-  premiumLoginPage,
-  premiumLoginStyles,
   serializeAppConfig,
   updateAppConfigField,
 } from '../projectFiles/projectTemplates'
@@ -21,6 +19,16 @@ import {
   professionalHomePage,
   wrapPageWithInteractiveBackground,
 } from '../buildStudio/designImprovements'
+import {
+  homePageForVariant,
+  loginPageForVariant,
+  nextDesignVariant,
+  normalizeDesignVariant,
+  parseDesignVariantFromCommand,
+  stampVariantInPage,
+  variantStylesCss,
+  type DesignVariant,
+} from '../buildStudio/designVariants'
 import { resolvePreviewTargetScreen, screenToPagePath } from '../../lib/resolvePreviewTargetScreen'
 import {
   buildAdminOps,
@@ -159,9 +167,11 @@ export function createBuildPlan(
     case 'improve_screen_design': {
       const screen = params?.screen ?? 'home'
       const locale = config.locale
+      const variant: DesignVariant = normalizeDesignVariant(config.theme.style ?? 'premium')
+
       const beforeConfig = configContent || serializeAppConfig(config)
-      const afterConfig = updateAppConfigField(beforeConfig, { theme: { ...config.theme, style: 'premium' } })
-      ops.push(op('update', 'src/config/appConfig.ts', 'Premium design for screen', afterConfig, beforeConfig))
+      const afterConfig = updateAppConfigField(beforeConfig, { theme: { ...config.theme, style: variant } })
+      ops.push(op('update', 'src/config/appConfig.ts', 'Design variant for screen', afterConfig, beforeConfig))
 
       const pagePath =
         screen === 'login'
@@ -183,17 +193,22 @@ export function createBuildPlan(
       }
 
       const beforePage = readOrEmpty(buildId, pagePath)
-      if (screen === 'login') {
-        const afterPage = premiumLoginPage(locale)
-        ops.push(op(beforePage ? 'update' : 'create', pagePath, 'Premium login screen', afterPage, beforePage || undefined))
-      } else if (beforePage) {
-        const premiumClass = beforePage.includes('className="premium"') ? beforePage : beforePage.replace('<Layout', '<Layout className="premium"')
-        ops.push(op('update', pagePath, `Premium ${screen} screen`, premiumClass, beforePage))
-      }
+      const rawPage =
+        screen === 'login'
+          ? loginPageForVariant(variant, locale)
+          : screen === 'home'
+            ? homePageForVariant(variant, { ...config, theme: { ...config.theme, style: variant } }, ctx)
+            : beforePage
+              ? beforePage
+              : homePageForVariant(variant, { ...config, theme: { ...config.theme, style: variant } }, ctx)
+
+      const afterPage = stampVariantInPage(rawPage, variant)
+      ops.push(op(beforePage ? 'update' : 'create', pagePath, `${variant} ${screen} screen`, afterPage, beforePage || undefined))
 
       const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
-      if (beforeStyles && !beforeStyles.includes('.login-shell')) {
-        ops.push(op('update', 'src/styles.css', 'Premium screen styles', beforeStyles + premiumLoginStyles(), beforeStyles))
+      const afterStyles = variantStylesCss(variant, beforeStyles, config.theme.accentColor)
+      if (afterStyles !== beforeStyles) {
+        ops.push(op('update', 'src/styles.css', `${variant} screen styles`, afterStyles, beforeStyles))
       }
 
       const screenLabel = language === 'es'
@@ -202,9 +217,67 @@ export function createBuildPlan(
 
       return finalizePlan(intent, command, language, ops, {
         title: language === 'es' ? `Diseño de ${screenLabel}` : `${screenLabel} design`,
-        summary: language === 'es' ? `Diseño premium en ${screenLabel}` : `Premium design on ${screenLabel}`,
+        summary: language === 'es' ? `Diseño ${variant} en ${screenLabel}` : `${variant} design on ${screenLabel}`,
         canAutoApply: true,
         screen,
+      })
+    }
+    case 'change_design_variant': {
+      const screen = resolvePreviewTargetScreen(params?.previewRoute, params?.pageIds, params?.screen)
+      const parsed = parseDesignVariantFromCommand(command)
+      const variant: DesignVariant =
+        parsed === 'next' || parsed === null ? nextDesignVariant(config.theme.style) : parsed
+
+      const beforeConfig = configContent || serializeAppConfig(config)
+      const afterConfig = updateAppConfigField(beforeConfig, { theme: { ...config.theme, style: variant } })
+      ops.push(op('update', 'src/config/appConfig.ts', `Design variant → ${variant}`, afterConfig, beforeConfig))
+
+      const pageConfig = { ...config, theme: { ...config.theme, style: variant } }
+      const targets = new Set<string>(['src/pages/Home.tsx'])
+      if (files.fileExists(buildId, 'src/pages/Login.tsx') || screen === 'login') {
+        targets.add('src/pages/Login.tsx')
+      }
+      if (screen !== 'home' && screen !== 'login') {
+        targets.add(screenToPagePath(screen))
+      }
+
+      for (const pagePath of targets) {
+        const beforePage = readOrEmpty(buildId, pagePath)
+        if (!beforePage && !pagePath.includes('Home') && !pagePath.includes('Login')) continue
+
+        const rawPage = pagePath.includes('Login')
+          ? loginPageForVariant(variant, config.locale)
+          : pagePath.includes('Home')
+            ? homePageForVariant(variant, pageConfig, ctx)
+            : beforePage
+
+        const afterPage = stampVariantInPage(rawPage, variant)
+        ops.push(
+          op(
+            beforePage ? 'update' : 'create',
+            pagePath,
+            `${variant} layout`,
+            afterPage,
+            beforePage || undefined,
+          ),
+        )
+      }
+
+      const beforeStyles = readOrEmpty(buildId, 'src/styles.css')
+      const afterStyles = variantStylesCss(variant, beforeStyles, config.theme.accentColor)
+      if (afterStyles !== beforeStyles) {
+        ops.push(op('update', 'src/styles.css', `${variant} theme styles`, afterStyles, beforeStyles))
+      }
+
+      return finalizePlan(intent, command, language, ops, {
+        title: language === 'es' ? 'Nuevo estilo visual' : 'New visual style',
+        summary:
+          language === 'es'
+            ? `Apliqué el estilo ${variant} — un diseño distinto al anterior.`
+            : `Applied ${variant} style — a visibly different design.`,
+        canAutoApply: true,
+        screen,
+        affectedAreas: ['UI'],
       })
     }
     case 'improve_current_page_professionally': {

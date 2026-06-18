@@ -44,6 +44,9 @@ export function previewRouteAfterPlan(
   if (plan.intent === 'improve_screen_design' && plan.screen) {
     return plan.screen === 'home' ? 'home' : plan.screen
   }
+  if (plan.intent === 'change_design_variant' && plan.screen) {
+    return plan.screen === 'home' ? 'home' : plan.screen
+  }
   if (
     (plan.intent === 'improve_design' || plan.intent === 'improve_current_page_professionally') &&
     plan.screen

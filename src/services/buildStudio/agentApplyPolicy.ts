@@ -14,6 +14,7 @@ const PLAN_REVIEW_INTENTS = new Set<StudioIntent | string>([
   'generate_phase_two',
   'improve_design',
   'improve_screen_design',
+  'change_design_variant',
   'improve_current_page_professionally',
   'add_interactive_background',
   'add_auth',

@@ -102,6 +102,9 @@ export function SourceControlPanel({
 
       <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3">
         <p className="text-[10px] uppercase tracking-wider text-zinc-500">{t('studio.github.accountTitle')}</p>
+        {connected && githubConnection.isMock && (
+          <p className="mt-2 text-xs text-amber-300/90">{t('studio.github.mockAccountHint')}</p>
+        )}
         {connected ? (
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
             <div>

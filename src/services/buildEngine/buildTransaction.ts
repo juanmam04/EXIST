@@ -9,6 +9,7 @@ import type {
 import { appStateEquals } from '../buildStudio/appStateUtils'
 import * as projectFiles from '../projectFiles/projectFileService'
 import type { BuildPlan, EngineApplyResult } from './types'
+import { alreadyProfessionalSuggestions } from '../../lib/professionalPageState'
 
 export type BuildTransactionStatus = 'planned' | 'applying' | 'applied' | 'failed' | 'no_op'
 
@@ -69,6 +70,7 @@ const VISUAL_INTENTS = new Set([
   'generate_mvp',
   'improve_design',
   'improve_screen_design',
+  'change_design_variant',
   'improve_current_page_professionally',
   'add_interactive_background',
   'change_primary_button_color',
@@ -170,8 +172,16 @@ export function verifyBuildTransaction(
 
   if (!baseEffect) {
     hasRealEffect = false
-    reasonIfNoEffect =
-      plan.language === 'es'
+    const alreadyPremium =
+      (plan.intent === 'improve_current_page_professionally' ||
+        plan.intent === 'improve_design' ||
+        plan.intent === 'improve_screen_design') &&
+      !filesChanged
+    reasonIfNoEffect = alreadyPremium
+      ? plan.language === 'es'
+        ? 'El diseño premium ya estaba aplicado en esta pantalla.'
+        : 'Premium design was already applied on this screen.'
+      : plan.language === 'es'
         ? 'No se detectó ningún cambio en archivos, estado, preview ni requisitos.'
         : 'No changes detected in files, state, preview, or requirements.'
   } else if (plan.intent === 'improve_screen_design' && plan.screen === 'login') {
@@ -277,7 +287,14 @@ export function finalizeBuildTransaction(
   }
 }
 
-export function noOpRecoverySuggestions(lang: 'es' | 'en') {
+export function noOpRecoverySuggestions(lang: 'es' | 'en', plan?: BuildPlan) {
+  if (
+    plan?.intent === 'improve_current_page_professionally' ||
+    plan?.intent === 'improve_design' ||
+    plan?.intent === 'improve_screen_design'
+  ) {
+    return alreadyProfessionalSuggestions(lang)
+  }
   return lang === 'es'
     ? [
         { id: 'mvp', label: 'Generar MVP', command: 'haceme la app' },
@@ -304,6 +321,7 @@ export function buildTransactionSummary(
   tx: BuildTransaction,
   lang: 'es' | 'en',
   gitConnected: boolean,
+  plan?: BuildPlan,
 ): BuildTransactionSummary {
   const v = tx.verification
   if (tx.status === 'applied' && v?.hasRealEffect) {
@@ -328,7 +346,7 @@ export function buildTransactionSummary(
       previewChanged: false,
       versionCreated: false,
       reasonIfNoEffect: tx.errors[0],
-      suggestedCommands: noOpRecoverySuggestions(lang),
+      suggestedCommands: noOpRecoverySuggestions(lang, plan),
     }
   }
   return {
@@ -337,7 +355,7 @@ export function buildTransactionSummary(
     previewChanged: Boolean(v?.previewChanged),
     versionCreated: false,
     reasonIfNoEffect: v?.reasonIfNoEffect ?? tx.errors[0],
-    suggestedCommands: noOpRecoverySuggestions(lang),
+    suggestedCommands: noOpRecoverySuggestions(lang, plan),
   }
 }
 
@@ -350,7 +368,7 @@ export function buildTransactionMessageResult(input: {
   changeBullets?: string[]
   versionNumber?: number
 }): StudioMessageResult {
-  const summary = buildTransactionSummary(input.tx, input.lang, input.gitConnected)
+  const summary = buildTransactionSummary(input.tx, input.lang, input.gitConnected, input.plan)
 
   if (summary.status === 'applied' && input.appliedSummary) {
     return {

@@ -42,6 +42,7 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     improve_current_page_professionally:
       'Voy a mejorar la página actual para que se vea más profesional: hero, copy, CTA, cards, espaciado y jerarquía visual.',
     improve_screen_design: 'Puliré el diseño de esa pantalla con un estilo profesional.',
+    change_design_variant: 'Aplicaré un estilo visual distinto al que tenés ahora.',
     add_auth: 'Agrego login y módulo de autenticación.',
     add_dashboard: 'Agrego panel de usuario.',
     add_admin: 'Agrego panel de administración.',
@@ -78,6 +79,7 @@ function understandingFor(intent: StudioIntent, ctx: BuildContext, lang: 'es' | 
     improve_current_page_professionally:
       "I'll improve the current page to look more professional: hero, copy, CTA, cards, spacing, and visual hierarchy.",
     improve_screen_design: 'Polish that screen with a professional layout.',
+    change_design_variant: 'I will apply a visibly different visual style.',
     add_auth: 'Add login and authentication.',
     add_dashboard: 'Add user dashboard.',
     add_admin: 'Add admin panel.',

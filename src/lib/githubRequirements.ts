@@ -9,6 +9,7 @@ const REAL_BUILD_INTENTS = new Set<StudioIntent>([
   'change_accent_color',
   'change_background_color',
   'improve_screen_design',
+  'change_design_variant',
   'improve_design',
   'improve_current_page_professionally',
   'add_auth',

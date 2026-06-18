@@ -54,7 +54,7 @@ function StepRow({
         )}
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`text-xs font-medium ${active || done ? 'text-zinc-200' : warning ? 'text-amber-200' : 'text-zinc-500'}`}>
+        <p className={`text-xs font-medium ${active || done ? 'text-zinc-200' : warning ? 'text-amber-200' : failed ? 'text-red-300' : 'text-zinc-500'}`}>
           {step.label}
         </p>
         <p className={`mt-0.5 text-[11px] leading-relaxed ${active ? 'text-zinc-400' : 'text-zinc-500'}`}>
@@ -82,6 +82,7 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
   const running = activity?.status === 'running'
   const awaitingApply = activity?.status === 'warning'
   const cancelled = activity?.status === 'cancelled'
+  const failed = activity?.status === 'failed'
   const done = activity?.status === 'done'
 
   const statusBanner = useMemo(() => {
@@ -89,9 +90,10 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
     if (running) return { tone: 'accent' as const, text: t('studio.buildActivity.working'), spin: true }
     if (awaitingApply) return { tone: 'amber' as const, text: t('studio.buildActivity.awaitingApply'), spin: false }
     if (cancelled) return { tone: 'amber' as const, text: t('studio.buildActivity.paused'), spin: false }
+    if (failed) return { tone: 'red' as const, text: t('studio.buildActivity.failed'), spin: false }
     if (done) return { tone: 'emerald' as const, text: t('studio.buildActivity.done'), spin: false }
     return null
-  }, [activity, awaitingApply, cancelled, done, running, t])
+  }, [activity, awaitingApply, cancelled, done, failed, running, t])
 
   return (
     <>
@@ -158,7 +160,9 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
                     ? 'border-exist-accent/25 bg-exist-accent/10 text-exist-accent'
                     : statusBanner.tone === 'amber'
                       ? 'border-amber-500/25 bg-amber-500/10 text-amber-200'
-                      : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                      : statusBanner.tone === 'red'
+                        ? 'border-red-500/25 bg-red-500/10 text-red-300'
+                        : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
                 }`}
               >
                 {statusBanner.spin && (

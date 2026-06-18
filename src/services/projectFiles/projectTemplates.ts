@@ -80,6 +80,36 @@ export function updateAppConfigField(
   return serializeAppConfig(next)
 }
 
+function viteConfigTs(): string {
+  return `import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  plugins: [react()],
+})
+`
+}
+
+function tsconfigJson(): string {
+  return JSON.stringify(
+    {
+      compilerOptions: {
+        target: 'ES2022',
+        lib: ['ES2022', 'DOM', 'DOM.Iterable'],
+        module: 'ESNext',
+        skipLibCheck: true,
+        moduleResolution: 'bundler',
+        jsx: 'react-jsx',
+        strict: true,
+        noEmit: true,
+      },
+      include: ['src'],
+    },
+    null,
+    2,
+  )
+}
+
 function packageJson(name: string): string {
   return JSON.stringify(
     {
@@ -420,6 +450,8 @@ export function generateScaffold(ctx: BuildContext): ScaffoldFile[] {
   return [
     { path: 'package.json', content: packageJson(ctx.buildName) },
     { path: 'index.html', content: indexHtml(ctx.buildName) },
+    { path: 'vite.config.ts', content: viteConfigTs() },
+    { path: 'tsconfig.json', content: tsconfigJson() },
     { path: 'src/main.tsx', content: mainTsx() },
     { path: 'src/App.tsx', content: appTsx('') },
     { path: 'src/styles.css', content: stylesCss(config.theme.accentColor) },

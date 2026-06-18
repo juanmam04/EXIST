@@ -35,6 +35,7 @@ import {
   completeBuildActivityStep,
   createBuildActivity,
   finishBuildActivity,
+  failApplyTransactionActivity,
   pauseBuildActivityForApproval,
   planActivityDescriptions,
   understandActivityDescription,
@@ -82,6 +83,7 @@ import {
 import {
   connectGitHub,
   disconnectGitHub,
+  defaultGitHubConnection,
   connectExistingRepo,
   createAndConnectRepo,
   createPrFromVersion,
@@ -453,28 +455,8 @@ export function useBuildStudio(build: Build) {
             gitConnected: snapshotStudio.githubConnection.connected,
           })
           if (activity) {
-            activity = completeBuildActivityStep(
-              activity,
-              'apply',
-              lang === 'es' ? 'Intenté aplicar los cambios.' : 'Tried to apply changes.',
-            )
-            activity = completeBuildActivityStep(
-              activity,
-              'preview',
-              lang === 'es'
-                ? 'Verificación falló: no hubo cambio real en archivos o preview.'
-                : 'Verification failed: no real file or preview change.',
-            )
-            activity = completeBuildActivityStep(
-              activity,
-              'version',
-              lang === 'es' ? 'No se creó versión.' : 'No version created.',
-            )
             persistActivity(
-              finishBuildActivity(activity, {
-                failed: true,
-                advancedDetails: txOutcome.transaction.errors,
-              }),
+              failApplyTransactionActivity(activity, lang),
             )
           }
           persist((prev) => ({
@@ -1358,6 +1340,9 @@ export function useBuildStudio(build: Build) {
     }
     setGithubBusy(true)
     try {
+      if (studio.githubConnection.connected && studio.githubConnection.isMock) {
+        persist((prev) => ({ ...prev, ...studioAfterGitHubDisconnect(defaultGitHubConnection()) }))
+      }
       const result = await connectGitHub(build.userId)
       if (result === 'redirecting') return
       persist({ ...studio, ...studioAfterGitHubConnect(result) })
@@ -1492,18 +1477,24 @@ export function useBuildStudio(build: Build) {
   }, [persist, studio])
 
   const disconnectGitHubAccount = useCallback(async () => {
+    const wasMock = studio.githubConnection.isMock
     setGithubBusy(true)
     try {
-      const connection = await disconnectGitHub()
+      const connection = await disconnectGitHub({ wasMock })
       persist({ ...studio, ...studioAfterGitHubDisconnect(connection) })
       setFeedback(
         locale === 'es' ? 'Cuenta de GitHub desvinculada.' : 'GitHub account disconnected.',
       )
     } catch {
+      persist({ ...studio, ...studioAfterGitHubDisconnect(defaultGitHubConnection()) })
       setFeedback(
-        locale === 'es'
-          ? 'No pude desvincular GitHub. Probá de nuevo.'
-          : 'Could not disconnect GitHub. Try again.',
+        wasMock
+          ? locale === 'es'
+            ? 'Cuenta de prueba quitada. Ahora podés conectar tu GitHub real.'
+            : 'Test account removed. You can connect your real GitHub now.'
+          : locale === 'es'
+            ? 'No pude desvincular GitHub. Probá de nuevo.'
+            : 'Could not disconnect GitHub. Try again.',
       )
     } finally {
       setGithubBusy(false)

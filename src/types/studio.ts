@@ -38,7 +38,7 @@ export type StudioDrawerTab =
   | 'source'
 
 export interface StudioTheme {
-  style: 'default' | 'premium' | 'minimal'
+  style: 'default' | 'premium' | 'minimal' | 'bold' | 'glass'
   mode: 'dark' | 'light'
   accentColor: string
   backgroundColor?: string
@@ -240,6 +240,7 @@ export type StudioIntent =
   | 'change_background_color'
   | 'improve_screen_design'
   | 'improve_design'
+  | 'change_design_variant'
   | 'improve_current_page_professionally'
   | 'add_interactive_background'
   | 'add_auth'

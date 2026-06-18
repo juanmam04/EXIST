@@ -129,14 +129,56 @@ export function completeBuildActivityStep(
   stepId: BuildStepId,
   description?: string,
   advancedDetails?: string,
+  status: BuildActivityStepStatus = 'done',
 ): BuildActivity {
   let next = advanceBuildActivity(activity, stepId, description, advancedDetails)
   next = patchBuildActivityStep(next, stepId, {
-    status: 'done',
+    status,
     ...(description ? { description } : {}),
     ...(advancedDetails ? { advancedDetails } : {}),
   })
   return next
+}
+
+export function failApplyTransactionActivity(
+  activity: BuildActivity,
+  lang: 'es' | 'en',
+): BuildActivity {
+  let next = activity
+  for (const id of ['understand', 'context', 'plan'] as BuildStepId[]) {
+    const s = next.steps.find((x) => x.id === id)
+    if (s && s.status !== 'done') {
+      next = patchBuildActivityStep(next, id, { status: 'done' })
+    }
+  }
+  next = patchBuildActivityStep(next, 'apply', {
+    status: 'failed',
+    description: lang === 'es' ? 'Intenté aplicar los cambios.' : 'Tried to apply changes.',
+  })
+  next = patchBuildActivityStep(next, 'preview', {
+    status: 'failed',
+    description:
+      lang === 'es'
+        ? 'Verificación falló: no hubo cambio real en archivos o preview.'
+        : 'Verification failed: no real file or preview change.',
+  })
+  next = patchBuildActivityStep(next, 'version', {
+    status: 'failed',
+    description: lang === 'es' ? 'No se creó versión.' : 'No version created.',
+  })
+  next = patchBuildActivityStep(next, 'launch', {
+    status: 'done',
+    description: lang === 'es' ? 'Revisando qué falta para publicar.' : 'Checking launch readiness.',
+  })
+  next = patchBuildActivityStep(next, 'ready', {
+    status: 'failed',
+    description: lang === 'es' ? 'Sin cambios nuevos.' : 'No new changes.',
+  })
+  return {
+    ...next,
+    status: 'failed',
+    completedAt: new Date().toISOString(),
+  }
 }
 
 export function pauseBuildActivityForApproval(activity: BuildActivity, lang: 'es' | 'en'): BuildActivity {

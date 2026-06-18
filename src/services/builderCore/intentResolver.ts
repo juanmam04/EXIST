@@ -9,6 +9,7 @@ import type { BuilderContext, BuilderTarget } from './types'
 const CURRENT_PAGE_DESIGN_INTENTS = new Set<EngineIntent>([
   'improve_design',
   'improve_screen_design',
+  'change_design_variant',
   'add_interactive_background',
 ])
 

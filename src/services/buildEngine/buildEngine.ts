@@ -12,6 +12,7 @@ import { proposeFromIntent } from '../buildStudio/intentEngine'
 import * as projectFiles from '../projectFiles/projectFileService'
 import { generateScaffold } from '../projectFiles/projectTemplates'
 import { refreshPreviewFromFiles, inspectAppConfig } from '../preview/previewRuntime'
+import { ensurePreviewScaffold } from '../preview/previewScaffold'
 import { createBuildPlan, professionalImprovementChanges } from './buildPlans'
 import { classifyPrompt, normalizeIntent, toEngineIntent } from './intentNormalizer'
 import { resolvePreviewTargetScreen } from '../../lib/resolvePreviewTargetScreen'
@@ -250,6 +251,8 @@ export function applyBuildPlan(
       changedFiles.push(fileOp.path)
     }
   }
+
+  ensurePreviewScaffold(buildId, ctx)
 
   const snapshot = projectFiles.snapshotFiles(buildId, plan.title, plan.command, versionId)
   const appState = refreshPreviewFromFiles(buildId, ctx)
