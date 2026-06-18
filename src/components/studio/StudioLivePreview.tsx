@@ -18,8 +18,8 @@ import {
 } from '../../services/preview/livePreviewService'
 import { buildSandpackFiles, sandpackBundleKey } from '../../services/preview/sandpackBundle'
 
-const StudioSandpackRuntime = lazy(() =>
-  import('./StudioSandpackRuntime').then((m) => ({ default: m.StudioSandpackRuntime })),
+const StudioBrowserPreview = lazy(() =>
+  import('./StudioBrowserPreview').then((m) => ({ default: m.StudioBrowserPreview })),
 )
 
 type PreviewMode = 'cloud' | 'local'
@@ -321,7 +321,11 @@ export function StudioLivePreview({
                 </div>
               }
             >
-              <StudioSandpackRuntime files={sandpackFiles!} bundleKey={bundleKey} />
+              <StudioBrowserPreview
+                files={sandpackFiles!}
+                bundleKey={bundleKey}
+                title={t('studio.livePreview.frameTitle', { name: build.name })}
+              />
             </Suspense>
           </div>
         )}

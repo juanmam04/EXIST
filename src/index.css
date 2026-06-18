@@ -330,19 +330,4 @@
   .exist-studio-drawer-tab-idle {
     @apply text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300;
   }
-
-  .exist-sandpack-host .sp-wrapper,
-  .exist-sandpack-host .sp-layout,
-  .exist-sandpack-host .sp-stack,
-  .exist-sandpack-host .sp-preview,
-  .exist-sandpack-host .sp-preview-container,
-  .exist-sandpack-host .sp-preview-iframe {
-    height: 100% !important;
-    min-height: 0;
-  }
-
-  .exist-sandpack-host .sp-wrapper {
-    display: flex;
-    flex-direction: column;
-  }
 }

@@ -488,6 +488,8 @@ export const es = {
       noPreviewSupport: 'El servidor está viejo — reiniciá con npm run dev para activar preview.',
       remoteHost: 'El modo local requiere npm run dev en tu PC. Usá "En la nube" para preview en producción.',
       noFiles: 'Todavía no hay archivos — pedile al agente que genere el MVP primero.',
+      cloudCompiling: 'Compilando tu app en el navegador…',
+      cloudBundleFailed: 'No pude compilar la preview en la nube.',
     },
     drawerResize: 'Ajustar alto del panel inferior',
     drawerResizeHint: 'Arrastrá para ver más la preview o más el panel. Doble clic para minimizar o restaurar.',

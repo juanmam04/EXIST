@@ -488,6 +488,8 @@ export const en = {
       noPreviewSupport: 'Server is outdated — restart with npm run dev to enable preview.',
       remoteHost: 'Local mode needs npm run dev on your machine. Use Cloud for preview in production.',
       noFiles: 'No project files yet — ask the agent to generate the MVP first.',
+      cloudCompiling: 'Compiling your app in the browser…',
+      cloudBundleFailed: 'Could not compile the cloud preview.',
     },
     drawerResize: 'Resize bottom panel',
     drawerResizeHint: 'Drag to show more preview or more panel. Double-click to minimize or restore.',
