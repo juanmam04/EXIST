@@ -3,11 +3,20 @@ import type { BuildContext } from '../buildStudio/types'
 import { previewRouteToPath } from '../projectFiles/appTsxGenerator'
 import { ensurePreviewScaffold, collectPreviewFiles } from './previewScaffold'
 
-const SKIP_PATHS = new Set(['vite.config.ts', 'tsconfig.json', 'package.json', 'index.html'])
+const SKIP_PATHS = new Set(['vite.config.ts', 'tsconfig.json', 'package.json', 'src/main.tsx'])
 
-function sandpackPath(projectPath: string): string {
-  return projectPath.startsWith('/') ? projectPath : `/${projectPath}`
-}
+const INDEX_TSX = `import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './styles.css'
+import App from './App'
+
+const root = createRoot(document.getElementById('root')!)
+root.render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+`
 
 function patchAppForSandpack(appSource: string, activeRoute: string): string {
   const entry = previewRouteToPath(activeRoute)
@@ -32,6 +41,33 @@ function patchAppForSandpack(appSource: string, activeRoute: string): string {
   return next
 }
 
+/** Map Vite-style project paths to Sandpack react-ts (CRA) layout. */
+export function toSandpackPath(projectPath: string): string | null {
+  if (SKIP_PATHS.has(projectPath)) return null
+  if (projectPath === 'index.html') return '/public/index.html'
+  if (projectPath === 'src/App.tsx') return '/App.tsx'
+  if (projectPath === 'src/styles.css') return '/styles.css'
+  if (projectPath.startsWith('src/')) return `/${projectPath.slice(4)}`
+  return null
+}
+
+function toSandpackHtml(html: string): string {
+  return html.replace(/<script[^>]*src=["']\/src\/main\.tsx["'][^>]*>\s*<\/script>\s*/i, '')
+}
+
+const DEFAULT_HTML = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Preview</title>
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
+`
+
 export function buildSandpackFiles(
   buildId: string,
   ctx: BuildContext,
@@ -44,28 +80,29 @@ export function buildSandpackFiles(
   }
 
   const files: SandpackFiles = {}
+  let htmlFromProject: string | null = null
 
   for (const file of raw) {
-    if (SKIP_PATHS.has(file.path)) continue
+    const target = toSandpackPath(file.path)
+    if (!target) continue
+
+    if (file.path === 'index.html') {
+      htmlFromProject = file.content
+      continue
+    }
+
     let content = file.content
     if (file.path === 'src/App.tsx') {
       content = patchAppForSandpack(content, activeRoute)
     }
-    files[sandpackPath(file.path)] = content
+    files[target] = content
   }
 
-  if (!files['/src/main.tsx']) {
-    files['/src/main.tsx'] = `import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-import App from './App'
-import './styles.css'
+  files['/index.tsx'] = INDEX_TSX
+  files['/public/index.html'] = toSandpackHtml(htmlFromProject ?? DEFAULT_HTML)
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
-`
+  if (!files['/App.tsx'] || !files['/styles.css']) {
+    return null
   }
 
   return files
