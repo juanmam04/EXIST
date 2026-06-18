@@ -243,7 +243,11 @@ export function patchAppRoutes(
     }
     const routeLine = `<Route path="${route.path}" element={<${route.component} />} />`
     if (!content.includes(routeLine)) {
-      content = content.replace('{/* EXIST routes */}', `${routeLine}\n          {/* EXIST routes */}`)
+      if (content.includes('{/* EXIST routes */}')) {
+        content = content.replace('{/* EXIST routes */}', `${routeLine}\n            {/* EXIST routes */}`)
+      } else {
+        content = content.replace(/(\s*)<\/Routes>/, `$1            ${routeLine}\n$1          </Routes>`)
+      }
     }
   }
 

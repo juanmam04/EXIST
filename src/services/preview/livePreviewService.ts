@@ -1,6 +1,5 @@
-import { apiUrl } from '../../lib/api'
-import { isLocalDev } from '../../lib/appUrl'
 import type { BuildContext } from '../buildStudio/types'
+import { checkPreviewBackend, isPreviewHostCapable, previewApiFetch } from './previewApi'
 import { collectPreviewFiles, ensurePreviewScaffold } from './previewScaffold'
 
 export interface LivePreviewSyncResult {
@@ -10,57 +9,115 @@ export interface LivePreviewSyncResult {
   ready: boolean
   restarted: boolean
   error?: string
+  errorCode?: 'remote_host' | 'server_offline' | 'no_preview_support' | 'sync_failed'
 }
 
 export function isLivePreviewAvailable(): boolean {
-  return isLocalDev()
+  return isPreviewHostCapable()
+}
+
+export async function checkLivePreviewServer(): Promise<{
+  ready: boolean
+  errorCode?: LivePreviewSyncResult['errorCode']
+}> {
+  if (!isPreviewHostCapable()) {
+    return { ready: false, errorCode: 'remote_host' }
+  }
+  const health = await checkPreviewBackend()
+  if (!health.ok) {
+    return { ready: false, errorCode: health.error ?? 'server_offline' }
+  }
+  return { ready: true }
 }
 
 export async function syncLivePreview(
   buildId: string,
   ctx: BuildContext,
 ): Promise<LivePreviewSyncResult> {
-  if (!isLivePreviewAvailable()) {
+  if (!isPreviewHostCapable()) {
     return {
       ok: false,
       url: '',
       port: 0,
       ready: false,
       restarted: false,
-      error: 'Live preview only runs in local development',
+      errorCode: 'remote_host',
+      error: 'remote_host',
+    }
+  }
+
+  const health = await checkPreviewBackend()
+  if (!health.ok) {
+    return {
+      ok: false,
+      url: '',
+      port: 0,
+      ready: false,
+      restarted: false,
+      errorCode: health.error ?? 'server_offline',
+      error: health.error ?? 'server_offline',
     }
   }
 
   ensurePreviewScaffold(buildId, ctx)
   const files = collectPreviewFiles(buildId)
 
-  const res = await fetch(apiUrl(`/api/preview/${encodeURIComponent(buildId)}/sync`), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ files }),
-  })
-
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string }
+  if (!files.length) {
     return {
       ok: false,
       url: '',
       port: 0,
       ready: false,
       restarted: false,
-      error: body.error ?? `Preview sync failed (${res.status})`,
+      errorCode: 'sync_failed',
+      error: 'no_files',
     }
   }
 
-  return (await res.json()) as LivePreviewSyncResult
+  try {
+    const res = await previewApiFetch(`/api/preview/${encodeURIComponent(buildId)}/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ files }),
+    })
+
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string; hint?: string }
+      return {
+        ok: false,
+        url: '',
+        port: 0,
+        ready: false,
+        restarted: false,
+        errorCode: 'sync_failed',
+        error: body.error ?? `http_${res.status}`,
+      }
+    }
+
+    return (await res.json()) as LivePreviewSyncResult
+  } catch (e) {
+    const message = e instanceof Error ? e.message : 'sync_failed'
+    return {
+      ok: false,
+      url: '',
+      port: 0,
+      ready: false,
+      restarted: false,
+      errorCode: 'server_offline',
+      error: message,
+    }
+  }
 }
 
 export async function getLivePreviewStatus(buildId: string): Promise<LivePreviewSyncResult | null> {
-  if (!isLivePreviewAvailable()) return null
+  if (!isPreviewHostCapable()) return null
 
-  const res = await fetch(apiUrl(`/api/preview/${encodeURIComponent(buildId)}`))
-  if (!res.ok) return null
-
-  const data = (await res.json()) as { url: string; port: number; ready: boolean }
-  return { ok: true, restarted: false, ...data }
+  try {
+    const res = await previewApiFetch(`/api/preview/${encodeURIComponent(buildId)}`)
+    if (!res.ok) return null
+    const data = (await res.json()) as { url: string; port: number; ready: boolean }
+    return { ok: true, restarted: false, ...data }
+  } catch {
+    return null
+  }
 }

@@ -1,6 +1,7 @@
 import type { AppConfigModel } from '../../types/projectFiles'
 import { parseAppConfig } from '../projectFiles/projectTemplates'
 import * as projectFiles from '../projectFiles/projectFileService'
+import { generateAppShellTsxWithPages } from './mobileShell'
 
 const PAGE_ROUTE_MAP: Record<string, string> = {
   Home: '/',
@@ -44,33 +45,10 @@ export function generateAppTsxContent(_config: AppConfigModel, buildId: string):
   const pages = detectPageComponents(buildId)
   const imports = pages.map((p) => `import { ${p.name} } from '${p.importPath}'`).join('\n')
   const routes = pages
-    .map((p) => `          <Route path="${p.route}" element={<${p.name} />} />`)
+    .map((p) => `            <Route path="${p.route}" element={<${p.name} />} />`)
     .join('\n')
 
-  return `import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom'
-import { appConfig } from './config/appConfig'
-${imports}
-
-export default function App() {
-  return (
-    <BrowserRouter>
-      <header className="nav">
-        <span className="brand">{appConfig.appName}</span>
-        <nav>
-          {appConfig.navItems.map((item) => (
-            <NavLink key={item.id} to={item.path}>{item.label}</NavLink>
-          ))}
-        </nav>
-      </header>
-      <main>
-        <Routes>
-${routes}
-        </Routes>
-      </main>
-    </BrowserRouter>
-  )
-}
-`
+  return generateAppShellTsxWithPages(imports, routes)
 }
 
 export function regenerateAppTsx(buildId: string): string | null {

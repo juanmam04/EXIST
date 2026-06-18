@@ -3,6 +3,7 @@ import type { BuildContext } from './types'
 import { mapProductType } from './types'
 import { premiumHomePage, premiumHomeSections } from './designImprovements'
 import { premiumLoginPage, premiumLoginStyles } from '../projectFiles/projectTemplates'
+import { appendMobileCss } from '../projectFiles/mobileShell'
 
 export type DesignVariant = 'default' | 'minimal' | 'premium' | 'bold' | 'glass'
 
@@ -313,7 +314,7 @@ export function variantStylesCss(variant: DesignVariant, baseCss: string, accent
     }
   }
 
-  return css
+  return appendMobileCss(css)
 }
 
 export function variantMarker(variant: DesignVariant): string {

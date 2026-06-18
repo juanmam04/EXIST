@@ -1,6 +1,7 @@
 import type { BuildContext } from '../buildStudio/types'
 import * as projectFiles from '../projectFiles/projectFileService'
 import { regenerateAppTsx } from '../projectFiles/appTsxGenerator'
+import { appendMobileCss, patchIndexHtmlViewport } from '../projectFiles/mobileShell'
 import { parseAppConfig } from '../projectFiles/projectTemplates'
 
 function viteConfigTs(): string {
@@ -54,6 +55,26 @@ export function ensurePreviewScaffold(buildId: string, ctx: BuildContext): strin
     if (current !== appTsx) {
       projectFiles.writeFile(buildId, 'src/App.tsx', appTsx, 'system')
       touched.push('src/App.tsx')
+    }
+  }
+
+  const indexPath = 'index.html'
+  const indexFile = projectFiles.readFile(buildId, indexPath)
+  if (indexFile) {
+    const patched = patchIndexHtmlViewport(indexFile.content)
+    if (patched !== indexFile.content) {
+      projectFiles.writeFile(buildId, indexPath, patched, 'system')
+      touched.push(indexPath)
+    }
+  }
+
+  const stylesPath = 'src/styles.css'
+  const stylesFile = projectFiles.readFile(buildId, stylesPath)
+  if (stylesFile) {
+    const patched = appendMobileCss(stylesFile.content)
+    if (patched !== stylesFile.content) {
+      projectFiles.writeFile(buildId, stylesPath, patched, 'system')
+      touched.push(stylesPath)
     }
   }
 

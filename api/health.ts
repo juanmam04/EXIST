@@ -19,5 +19,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     model: MODEL,
     db,
     github: isGitHubConfigured(),
+    preview: true,
   })
 }

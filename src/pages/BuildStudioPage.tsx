@@ -4,9 +4,7 @@ import type { Build } from '../types/build'
 import { StudioChatSidebar } from '../components/studio/StudioChatSidebar'
 import { BuildActivityPanel } from '../components/studio/BuildActivityPanel'
 import { StudioChatPanel } from '../components/studio/StudioChatPanel'
-import { StudioPreviewFrame } from '../components/studio/StudioPreviewFrame'
 import { StudioLivePreview } from '../components/studio/StudioLivePreview'
-import { isLivePreviewAvailable } from '../services/preview/livePreviewService'
 import { StudioPreviewSplit } from '../components/studio/StudioPreviewSplit'
 import { StudioDrawer } from '../components/studio/StudioDrawer'
 import { StudioHonestyBar } from '../components/studio/StudioHonestyBar'
@@ -20,7 +18,6 @@ import { SaveChangesModal } from '../components/studio/SaveChangesModal'
 import { PreviewOnlyBadge } from '../components/studio/PreviewOnlyBadge'
 import { isRepoConnected } from '../lib/githubStudioState'
 import { requiresGitHubForDeploy } from '../lib/githubRequirements'
-import { getPreviewSlug } from '../services/buildStudioService'
 import { useTranslation } from 'react-i18next'
 
 function BuildStudioContent({ build }: { build: Build }) {
@@ -39,7 +36,6 @@ function BuildStudioContent({ build }: { build: Build }) {
     cancelProposal,
     restoreVersionById,
     setDrawerTab,
-    setPreviewRoute,
     setDeviceMode,
     updateEnvVar,
     markExternalDone,
@@ -90,8 +86,6 @@ function BuildStudioContent({ build }: { build: Build }) {
   useEffect(() => {
     setInput('')
   }, [studio.activeChatId])
-
-  const previewSlug = getPreviewSlug(build.name)
 
   const handlePublish = () => {
     if (requiresGitHubForDeploy() && !isRepoConnected(studio)) {
@@ -184,47 +178,24 @@ function BuildStudioContent({ build }: { build: Build }) {
           <StudioPreviewSplit
             preview={
               <div className="exist-studio-preview-shell relative flex h-full min-h-0 flex-col overflow-hidden">
-                {isLivePreviewAvailable() ? (
-                  <StudioLivePreview
-                    key={refreshKey}
-                    build={build}
-                    syncKey={refreshKey}
-                    activeRoute={studio.previewRoute}
-                    deviceMode={studio.deviceMode}
-                    constructing={Boolean(
-                      construction?.active &&
-                        (construction.phase === 'write' ||
-                          construction.phase === 'preview' ||
-                          construction.phase === 'version'),
-                    )}
-                    constructionPhase={construction?.phase}
-                    constructionFileCount={construction?.fileCount}
-                    constructionVersion={construction?.versionNumber}
-                    onDeviceChange={setDeviceMode}
-                    onRefresh={() => setRefreshKey((k) => k + 1)}
-                  />
-                ) : (
-                  <StudioPreviewFrame
-                    key={refreshKey}
-                    app={studio.appState}
-                    buildName={build.name}
-                    previewSlug={previewSlug}
-                    activeRoute={studio.previewRoute}
-                    deviceMode={studio.deviceMode}
-                    constructing={Boolean(
-                      construction?.active &&
-                        (construction.phase === 'write' ||
-                          construction.phase === 'preview' ||
-                          construction.phase === 'version'),
-                    )}
-                    constructionPhase={construction?.phase}
-                    constructionFileCount={construction?.fileCount}
-                    constructionVersion={construction?.versionNumber}
-                    onRouteChange={setPreviewRoute}
-                    onDeviceChange={setDeviceMode}
-                    onRefresh={() => setRefreshKey((k) => k + 1)}
-                  />
-                )}
+                <StudioLivePreview
+                  key={refreshKey}
+                  build={build}
+                  syncKey={refreshKey}
+                  activeRoute={studio.previewRoute}
+                  deviceMode={studio.deviceMode}
+                  constructing={Boolean(
+                    construction?.active &&
+                      (construction.phase === 'write' ||
+                        construction.phase === 'preview' ||
+                        construction.phase === 'version'),
+                  )}
+                  constructionPhase={construction?.phase}
+                  constructionFileCount={construction?.fileCount}
+                  constructionVersion={construction?.versionNumber}
+                  onDeviceChange={setDeviceMode}
+                  onRefresh={() => setRefreshKey((k) => k + 1)}
+                />
               </div>
             }
             drawer={

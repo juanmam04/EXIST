@@ -94,11 +94,12 @@ function spawnVite(buildId: string, wsDir: string, port: number): ChildProcess {
   }
 
   const isWin = process.platform === 'win32'
-  const proc = spawn(isWin ? 'npx.cmd' : 'npx', ['vite', '--config', VITE_CONFIG], {
+  const viteBin = path.join(EXIST_ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
+  const proc = spawn(process.execPath, [viteBin, '--config', VITE_CONFIG], {
     cwd: EXIST_ROOT,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
-    shell: isWin,
+    shell: false,
   })
 
   proc.stdout?.on('data', (chunk: Buffer) => {

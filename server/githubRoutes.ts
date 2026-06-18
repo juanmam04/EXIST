@@ -1,6 +1,6 @@
 import type { Express, Request, Response } from 'express'
-import type { AuthedRequest } from '../authMiddleware.js'
-import { requireUserId } from '../authMiddleware.js'
+import type { AuthedRequest } from './authMiddleware.js'
+import { requireUserId } from './authMiddleware.js'
 import { applyGitHubHandlerResult, handleGitHubRequest } from './github/handler.js'
 
 function authed(req: Request, res: Response, next: () => void) {

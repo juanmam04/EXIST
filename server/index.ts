@@ -48,11 +48,22 @@ const PORT = Number(process.env.PORT) || 3001
 const MODEL = process.env.ANTHROPIC_MODEL ?? 'claude-sonnet-4-6'
 const distPath = path.join(__dirname, '../dist')
 
-const clientOrigins = process.env.CLIENT_URL?.split(',').map((o) => o.trim()).filter(Boolean)
+const clientOrigins = process.env.CLIENT_URL?.split(',').map((o) => o.trim()).filter(Boolean) ?? []
+
+if (process.env.NODE_ENV !== 'production') {
+  for (const origin of [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:3001',
+    'http://127.0.0.1:3001',
+  ]) {
+    if (!clientOrigins.includes(origin)) clientOrigins.push(origin)
+  }
+}
 
 app.use(
   cors(
-    clientOrigins?.length
+    clientOrigins.length
       ? {
           origin: clientOrigins,
           credentials: true,
@@ -75,6 +86,7 @@ app.get('/api/health', async (_req, res) => {
     model: MODEL,
     db,
     github: isGitHubConfigured(),
+    preview: true,
   })
 })
 

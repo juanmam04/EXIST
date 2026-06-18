@@ -2,6 +2,12 @@ import type { AppConfigModel } from '../../types/projectFiles'
 import type { BuildContext } from '../buildStudio/types'
 import { mapProductType } from '../buildStudio/types'
 import { buildAppCopy } from '../buildStudio/appCopy'
+import {
+  appendMobileCss,
+  generateAppShellTsx,
+  generateAppShellTsxWithPages,
+  mobileIndexHtmlViewport,
+} from './mobileShell'
 
 const EXIST_BLUE = '#0A84FF'
 
@@ -131,7 +137,9 @@ function indexHtml(name: string): string {
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    ${mobileIndexHtmlViewport()}
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <title>${name}</title>
   </head>
   <body>
@@ -157,54 +165,20 @@ createRoot(document.getElementById('root')!).render(
 }
 
 function appTsx(navRoutes: string): string {
-  return `import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom'
-import { appConfig } from './config/appConfig'
-import { Home } from './pages/Home'
-${navRoutes}
-
-export default function App() {
-  return (
-    <BrowserRouter>
-      <header className="nav">
-        <span className="brand">{appConfig.appName}</span>
-        <nav>
-          {appConfig.navItems.map((item) => (
-            <NavLink key={item.id} to={item.path}>{item.label}</NavLink>
-          ))}
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          {/* EXIST routes */}
-        </Routes>
-      </main>
-    </BrowserRouter>
-  )
-}
-`
+  void navRoutes
+  return generateAppShellTsx()
 }
 
 function stylesCss(accent: string): string {
-  return `:root {
+  return appendMobileCss(`:root {
   --accent: ${accent};
   --bg: #0a0a0a;
   --text: #f5f5f5;
   --muted: #a1a1aa;
 }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
-.nav { display: flex; gap: 1rem; padding: 1rem; border-bottom: 1px solid #27272a; }
-.nav a { color: var(--muted); text-decoration: none; }
-.nav a.active { color: var(--accent); }
-.brand { font-weight: 600; margin-right: auto; }
-.hero { padding: 3rem 1.5rem; text-align: center; max-width: 48rem; margin: 0 auto; }
-.hero h1 { font-size: 2rem; margin: 0 0 1rem; }
-.hero p { color: var(--muted); line-height: 1.6; }
-.btn-primary { background: var(--accent); color: white; border: none; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 500; cursor: pointer; }
-.features { display: grid; gap: 1rem; padding: 2rem 1.5rem; max-width: 56rem; margin: 0 auto; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
-.card { border: 1px solid #27272a; border-radius: 0.75rem; padding: 1rem; }
-`
+body { margin: 0; font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); }
+`)
 }
 
 function buttonTsx(): string {
@@ -507,36 +481,16 @@ export function generateMvpFiles(ctx: BuildContext): ScaffoldFile[] {
     )
     files.push({
       path: 'src/App.tsx',
-      content: `import { BrowserRouter, Routes, Route, NavLink } from 'react-router-dom'
-import { appConfig } from './config/appConfig'
-import { Home } from './pages/Home'
+      content: generateAppShellTsxWithPages(
+        `import { Home } from './pages/Home'
 import { Booking } from './pages/Booking'
 import { Dashboard } from './pages/Dashboard'
-import { Login } from './pages/Login'
-
-export default function App() {
-  return (
-    <BrowserRouter>
-      <header className="nav">
-        <span className="brand">{appConfig.appName}</span>
-        <nav>
-          {appConfig.navItems.map((item) => (
-            <NavLink key={item.id} to={item.path}>{item.label}</NavLink>
-          ))}
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/book" element={<Booking />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/login" element={<Login />} />
-        </Routes>
-      </main>
-    </BrowserRouter>
-  )
-}
-`,
+import { Login } from './pages/Login'`,
+        `            <Route path="/" element={<Home />} />
+            <Route path="/book" element={<Booking />} />
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/login" element={<Login />} />`,
+      ),
     })
   }
 

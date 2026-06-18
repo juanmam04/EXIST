@@ -1,6 +1,7 @@
 import type { AppConfigModel } from '../../types/projectFiles'
 import type { BuildContext } from './types'
 import { mapProductType } from './types'
+import { appendMobileCss } from '../projectFiles/mobileShell'
 
 export function premiumHomeSections(config: AppConfigModel, ctx: BuildContext): string[] {
   const template = mapProductType(ctx.productType)
@@ -281,8 +282,8 @@ export function Home() {
 
 export function appendProfessionalStyles(css: string): string {
   let next = appendPremiumStyles(css)
-  if (next.includes('.home-professional')) return next
-  return `${next}
+  if (next.includes('.home-professional')) return appendMobileCss(next)
+  return appendMobileCss(`${next}
 .home-professional .hero-cta-row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
 .btn-secondary { background: transparent; border: 1px solid color-mix(in srgb, var(--accent) 45%, #333); color: var(--text); }
 .section-split { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -290,7 +291,7 @@ export function appendProfessionalStyles(css: string): string {
 .section-cta-final { text-align: center; padding-bottom: 4rem; }
 .section-cta-final h2 { margin: 0 0 0.5rem; font-size: 1.5rem; }
 .section-cta-final p { color: var(--muted); margin: 0 0 1.25rem; }
-`
+`)
 }
 
 export function wrapPageWithInteractiveBackground(
