@@ -38,7 +38,12 @@ import {
   planActivityDescriptions,
   understandActivityDescription,
 } from '../services/buildStudio/buildActivity'
-import { buildAppliedResult, formatSimpleAppliedMessage, summarizeLastChange } from '../services/buildStudio/appliedResponse'
+import { resolveConversationThread } from '../lib/conversationThread'
+import { buildAppliedResult, formatSimpleAppliedMessage } from '../services/buildStudio/appliedResponse'
+import {
+  buildChallengeLastApplyResponse,
+  buildSummarizeThreadResponse,
+} from '../services/buildStudio/conversationThreadResponses'
 import {
   activityStepsToWorkingSteps,
   buildNextActions,
@@ -663,10 +668,27 @@ export function useBuildStudio(build: Build) {
       const runId = runControlRef.current.start()
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
 
-      if (normalizeStudioIntent(trimmed).intent === 'summarize_changes') {
-        const lastApplied = [...studio.messages].reverse().find((m) => m.role === 'exist' && m.outcome === 'applied')
-        const lastVersion = studio.versions.find((v) => v.id === lastApplied?.versionId) ?? studio.versions[0]
-        const content = summarizeLastChange(build.name, lastApplied?.result, lastVersion?.number, lang)
+      const thread = resolveConversationThread(trimmed, studio.messages)
+      if (thread.kind === 'summarize_last' || thread.kind === 'challenge_last_apply') {
+        const challenge =
+          thread.kind === 'challenge_last_apply'
+            ? buildChallengeLastApplyResponse({
+                buildName: build.name,
+                messages: studio.messages,
+                versions: studio.versions,
+                lang,
+              })
+            : null
+        const content =
+          thread.kind === 'summarize_last'
+            ? buildSummarizeThreadResponse({
+                buildName: build.name,
+                messages: studio.messages,
+                versions: studio.versions,
+                lang,
+              })
+            : challenge!.content
+        const suggestions = challenge?.suggestions
 
         const userMsg: StudioMessage = {
           id: uid(),
@@ -689,6 +711,7 @@ export function useBuildStudio(build: Build) {
               outcome: 'info' as const,
               messageType: 'assistant_clarification' as const,
               status: 'completed' as const,
+              suggestions,
               createdAt: new Date().toISOString(),
             },
           ],

@@ -10,7 +10,13 @@ import {
 import { createBuildPlan } from '../buildEngine/buildPlans'
 import { classifyPrompt, normalizeIntent } from '../buildEngine/intentNormalizer'
 import { buildAgentResponse, buildCommandSuggestions, ignoreAckResponse } from '../buildStudio/chatResponses'
+import { detectInputLanguage } from '../../lib/detectLanguage'
 import { resolvePromptWithContext } from '../../lib/studioConversationContext'
+import { resolveConversationThread } from '../../lib/conversationThread'
+import {
+  buildChallengeLastApplyResponse,
+  buildSummarizeThreadResponse,
+} from '../buildStudio/conversationThreadResponses'
 import { enrichedBuildContext } from './productBrain'
 import { assembleBuilderContext } from './buildContext'
 import { resolveBuilderIntent, resolveBuilderTarget } from './intentResolver'
@@ -26,24 +32,63 @@ export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult 
 
   ensureProjectFiles(buildId, ctx)
 
-  const resolved = resolvePromptWithContext(message, recentMessages)
+  const lang = detectInputLanguage(message) === 'es' ? 'es' : 'en'
+  const thread = resolveConversationThread(message, recentMessages)
+  if (thread.kind === 'summarize_last') {
+    const assistantMessage = buildSummarizeThreadResponse({
+      buildName: build.name,
+      messages: recentMessages,
+      versions: studio.versions,
+      lang,
+    })
+    return {
+      type: 'informational_answer',
+      language: lang,
+      intent: 'summarize_changes',
+      summary: assistantMessage,
+      assistantMessage,
+    }
+  }
+  if (thread.kind === 'challenge_last_apply') {
+    const res = buildChallengeLastApplyResponse({
+      buildName: build.name,
+      messages: recentMessages,
+      versions: studio.versions,
+      lang,
+    })
+    return {
+      type: 'informational_answer',
+      language: lang,
+      summary: res.content,
+      assistantMessage: res.content,
+      suggestions: res.suggestions,
+      actions: res.suggestions.map((s) => ({ id: s.id, label: s.label, command: s.command })),
+    }
+  }
+
+  const threadResolved =
+    thread.kind === 'refine_last_command' && thread.command
+      ? { text: thread.command, fromContext: true, ack: thread.ack }
+      : null
+
+  const resolved = threadResolved ?? resolvePromptWithContext(message, recentMessages)
   const effectivePrompt = resolved.text
   const classified = classifyPrompt(effectivePrompt, recentMessages)
   const normalized = normalizeIntent(effectivePrompt)
-  const lang = classified.language === 'es' ? 'es' : 'en'
+  const responseLang = classified.language === 'es' ? 'es' : 'en'
 
   const contextPrefix =
     resolved.fromContext && resolved.ack
-      ? lang === 'es'
+      ? responseLang === 'es'
         ? `Entendí — ${resolved.ack}. `
         : `Got it — ${resolved.ack}. `
       : ''
 
   if (/\b(ignorar|ignore)\b/i.test(message)) {
-    const res = ignoreAckResponse(lang)
+    const res = ignoreAckResponse(responseLang)
     return {
       type: 'informational_answer',
-      language: lang,
+      language: responseLang,
       summary: res.content,
       assistantMessage: res.content,
       suggestions: res.suggestions,
@@ -51,12 +96,18 @@ export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult 
   }
 
   if (normalized.intent === 'summarize_changes') {
+    const assistantMessage = buildSummarizeThreadResponse({
+      buildName: build.name,
+      messages: recentMessages,
+      versions: studio.versions,
+      lang,
+    })
     return {
       type: 'informational_answer',
       language: lang,
       intent: 'summarize_changes',
-      summary: lang === 'es' ? 'Resumen del último cambio' : 'Last change summary',
-      assistantMessage: '',
+      summary: assistantMessage,
+      assistantMessage,
     }
   }
 

@@ -37,6 +37,7 @@ import { needsGitHubGate, requiresGitHubForDeploy, suggestRepoName } from '../sr
 import { connectGitHub, defaultGitHubConnection } from '../src/services/github/githubAuthService'
 import { createAndConnectRepo } from '../src/services/github/githubRepoService'
 import { createPrFromVersion } from '../src/services/github/githubSyncService'
+import { resolveConversationThread } from '../src/lib/conversationThread'
 import {
   gitSyncAfterApply,
   isRealBuild,
@@ -218,6 +219,25 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
     summary: meta.summary,
   }
 
+  const now = new Date().toISOString()
+  const userMsg = {
+    id: crypto.randomUUID(),
+    role: 'user' as const,
+    content: command,
+    command,
+    createdAt: now,
+  }
+  const existMsg = {
+    id: crypto.randomUUID(),
+    role: 'exist' as const,
+    content: meta.summary,
+    outcome: 'applied' as const,
+    status: 'completed' as const,
+    versionId,
+    command,
+    createdAt: now,
+  }
+
   return {
     ...state,
     appState: after,
@@ -227,6 +247,7 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
     externalSetup,
     envVars,
     launchReadiness,
+    messages: [...state.messages, userMsg, existMsg],
     gitSync: gitSyncAfterApply(state.gitSync, versionId, state.buildMode ?? 'preview_only'),
   }
 }
@@ -623,6 +644,35 @@ function testTransactionNonsense(): void {
   assert(!after || after.lastChanges.length === 0, 'no changes tab entries')
 }
 
+function testAcceptanceConversationThread(): void {
+  console.log('\n── Acceptance: conversation thread "no cambiaste nada" ──')
+  const build = salonBuild()
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  state = applyCommand(state, build, 'mejorame toda la pagina, que sea profesional') ?? state
+  assert(Boolean(state), 'professional improve applied')
+
+  const thread = resolveConversationThread('no cambiaste nada', state!.messages)
+  assert(thread.kind === 'challenge_last_apply', 'challenge thread detected')
+
+  const ctx = buildContextFromBuild(build)
+  const engine = handleBuildPrompt(build.id, 'no cambiaste nada', ctx, state!.messages, {
+    previewRoute: state!.previewRoute,
+    pageIds: state!.appState.pages.map((p) => p.id),
+    build,
+    studio: state!,
+  })
+  assert(engine.outcome === 'info', 'contextual info response, not unsupported')
+  assert(
+    !engine.message.includes('No llegué a interpretarlo'),
+    'does not use generic unsupported copy',
+  )
+  assert(
+    engine.message.includes('último cambio') || engine.message.includes('last change'),
+    'references last change in thread',
+  )
+}
+
 function testAcceptanceSummarize(): void {
   console.log('\n── Acceptance: "qué cambiaste?" ──')
   const n = normalizeStudioIntent('qué cambiaste?')
@@ -703,6 +753,7 @@ testAcceptanceImprovePageProfessionally()
 testAcceptanceInteractiveBackground()
 testTransactionNoOpOnDuplicate()
 testTransactionNonsense()
+testAcceptanceConversationThread()
 testAcceptanceSummarize()
 void testGitHubConnectAndRepo().then(() => {
   testGitHubGateNoConnection()

@@ -354,6 +354,8 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
       /\bmake\s+the\s+landing\s+better\b/,
       /\bno\s+mejoraste\s+nada\b/,
       /\bno\s+mejor[oó]\b/,
+      /\bno\s+cambiaste\s+nada\b/,
+      /\bno\s+(hiciste|aplicaste)\s+nada\b/,
       /\bnada\s+cambi[oó]\b/,
       /\bsigue\s+igual\b/,
       /\best[aá]\s+igual\b/,
