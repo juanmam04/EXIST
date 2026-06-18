@@ -103,6 +103,7 @@ import {
 } from '../lib/githubStudioState'
 import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
+import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
 
 function uid(): string {
   return crypto.randomUUID()
@@ -189,11 +190,29 @@ export function useBuildStudio(build: Build) {
     }
 
     if (githubResult === 'connected') {
-      void fetchGitHubConnection(build.userId).then((connection) => {
-        persist((prev) => ({ ...prev, ...studioAfterGitHubConnect(connection) }))
-        setGithubSetupOpen(true)
-        cleanUrl()
-      })
+      void fetchGitHubConnection(build.userId)
+        .then((connection) => {
+          if (!connection.connected) {
+            setFeedback(
+              locale === 'es'
+                ? 'GitHub autorizó pero no guardó la conexión. Probá de nuevo.'
+                : 'GitHub authorized but the connection was not saved. Try again.',
+            )
+            cleanUrl()
+            return
+          }
+          persist((prev) => ({ ...prev, ...studioAfterGitHubConnect(connection) }))
+          setGithubSetupOpen(true)
+          cleanUrl()
+        })
+        .catch(() => {
+          setFeedback(
+            locale === 'es'
+              ? 'Volviste de GitHub pero no pude leer la conexión. Probá de nuevo.'
+              : 'Returned from GitHub but could not read the connection. Try again.',
+          )
+          cleanUrl()
+        })
       return
     }
 
@@ -202,7 +221,7 @@ export function useBuildStudio(build: Build) {
       setFeedback(reason ? `GitHub: ${decodeURIComponent(reason)}` : 'No se pudo conectar GitHub.')
       cleanUrl()
     }
-  }, [build.userId, persist])
+  }, [build.userId, locale, persist])
 
   const resolvePlan = useCallback(
     (proposal: StudioProposal): BuildPlan | null => {
@@ -404,11 +423,12 @@ export function useBuildStudio(build: Build) {
 
         setConstructionPhase('write', { fileCount: plan.fileOperations.length })
         const result = applyBuildPlan(build.id, plan, ctx, versionId)
+        const nextPreviewRoute = previewRouteAfterPlan(plan, snapshotStudio.previewRoute)
 
         const afterSnapshot = captureTransactionSnapshot({
           buildId: build.id,
           appState: result.appState,
-          previewRoute: snapshotStudio.previewRoute,
+          previewRoute: nextPreviewRoute,
           envVars: result.envVars,
           externalSetup: result.externalSetup,
           launchReadiness: calculateLaunchReadiness(result.appState, result.envVars, result.externalSetup),
@@ -640,7 +660,7 @@ export function useBuildStudio(build: Build) {
                 ? plan.screen === 'home'
                   ? 'home'
                   : plan.screen
-                : txOutcome.appState.pages[0]?.id ?? prev.previewRoute,
+                : previewRouteAfterPlan(plan, prev.previewRoute),
         }
       })
 
@@ -1328,16 +1348,35 @@ export function useBuildStudio(build: Build) {
   )
 
   const handleConnectGitHub = useCallback(async () => {
+    if (!build.userId?.trim()) {
+      setFeedback(
+        locale === 'es'
+          ? 'Iniciá sesión en EXIST antes de conectar GitHub.'
+          : 'Sign in to EXIST before connecting GitHub.',
+      )
+      return
+    }
     setGithubBusy(true)
     try {
       const result = await connectGitHub(build.userId)
       if (result === 'redirecting') return
       persist({ ...studio, ...studioAfterGitHubConnect(result) })
       setGithubSetupOpen(true)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : ''
+      setFeedback(
+        locale === 'es'
+          ? msg
+            ? `No pude conectar GitHub: ${msg}`
+            : 'No pude conectar GitHub. Revisá que el servidor tenga GITHUB_CLIENT_ID y GITHUB_CLIENT_SECRET.'
+          : msg
+            ? `Could not connect GitHub: ${msg}`
+            : 'Could not connect GitHub. Check server GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET.',
+      )
     } finally {
       setGithubBusy(false)
     }
-  }, [build.userId, persist, studio])
+  }, [build.userId, locale, persist, studio])
 
   const handlePreviewOnly = useCallback(() => {
     persist({ ...studio, ...studioAfterPreviewOnly() })

@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { applyGitHubHandlerResult, handleGitHubRequest } from '../server/github/handler.js'
-import { readJsonBody } from './_lib.js'
+import { applyGitHubHandlerResult, handleGitHubRequest } from '../../server/github/handler.js'
+import { readJsonBody } from '../_lib.js'
 
 function readUserId(req: VercelRequest): string | null {
   const raw = req.headers['x-user-id']

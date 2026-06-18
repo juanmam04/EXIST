@@ -35,3 +35,23 @@ export function screenToPagePath(screen: string): string {
       return 'src/pages/Home.tsx'
   }
 }
+
+/** Preview tab to show after a design plan applies (e.g. jump to login when polishing login). */
+export function previewRouteAfterPlan(
+  plan: { intent: string; screen?: string },
+  currentRoute: string,
+): string {
+  if (plan.intent === 'improve_screen_design' && plan.screen) {
+    return plan.screen === 'home' ? 'home' : plan.screen
+  }
+  if (
+    (plan.intent === 'improve_design' || plan.intent === 'improve_current_page_professionally') &&
+    plan.screen
+  ) {
+    return plan.screen === 'home' ? 'home' : plan.screen
+  }
+  if (plan.intent === 'add_interactive_background' && plan.screen) {
+    return plan.screen === 'home' ? 'home' : plan.screen
+  }
+  return currentRoute
+}

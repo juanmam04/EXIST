@@ -38,6 +38,7 @@ import { connectGitHub, defaultGitHubConnection } from '../src/services/github/g
 import { createAndConnectRepo } from '../src/services/github/githubRepoService'
 import { createPrFromVersion } from '../src/services/github/githubSyncService'
 import { resolveConversationThread } from '../src/lib/conversationThread'
+import { previewRouteAfterPlan } from '../src/lib/resolvePreviewTargetScreen'
 import {
   gitSyncAfterApply,
   isRealBuild,
@@ -172,10 +173,11 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
   })
 
   const applied = applyBuildPlan(build.id, plan, ctx, versionId)
+  const nextPreviewRoute = previewRouteAfterPlan(plan, state.previewRoute)
   const afterSnapshot = captureTransactionSnapshot({
     buildId: build.id,
     appState: applied.appState,
-    previewRoute: state.previewRoute,
+    previewRoute: nextPreviewRoute,
     envVars: applied.envVars,
     externalSetup: applied.externalSetup,
     launchReadiness: calculateLaunchReadiness(applied.appState, applied.envVars, applied.externalSetup),
@@ -241,6 +243,7 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
   return {
     ...state,
     appState: after,
+    previewRoute: nextPreviewRoute,
     versions: [version, ...state.versions],
     activeVersionId: versionId,
     lastChanges: changes,
@@ -663,6 +666,35 @@ function testAcceptancePremiumLoginDesign(): void {
   assert(Boolean(loginPage?.sectionDetails?.[0]?.title?.includes('Welcome') || loginPage?.sectionDetails?.[0]?.title?.includes('Bienvenido')), 'premium login copy in preview')
 }
 
+function testAcceptancePremiumLoginDesignSpanish(): void {
+  console.log('\n── Acceptance: "Diseño premium en login" (ES) ──')
+  const prompt = 'Diseño premium en login'
+  const normalized = normalizeStudioIntent(prompt)
+  assert(normalized.intent === 'improve_screen_design', 'ES login design maps to improve_screen_design')
+  assert(normalized.params?.screen === 'login', 'targets login screen')
+
+  const build = salonBuild('test-premium-login-es')
+  projectFiles.clearProjectFiles(build.id)
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  state = applyCommand(state, build, 'agregá login') ?? state
+  const versionsBefore = state.versions.length
+
+  const next = applyCommand(state, build, prompt)
+  assert(next !== null, 'Spanish premium login design applied')
+  if (!next) return
+  assert(next.versions.length === versionsBefore + 1, 'version created')
+  assert(next.previewRoute === 'login', 'preview switches to login')
+
+  const loginFile = projectFiles.readFile(build.id, 'src/pages/Login.tsx')
+  assert(Boolean(loginFile?.content.includes('login-shell')), 'premium login file written')
+
+  const ctx = buildContextFromBuild(build)
+  const previewApp = refreshPreviewFromFiles(build.id, ctx)
+  const loginPage = previewApp.pages.find((p) => p.id === 'login')
+  assert(loginPage?.layout === 'premium_login', 'preview uses premium_login layout')
+}
+
 function testTransactionNoOpOnDuplicate(): void {
   console.log('\n── Transaction: no-op on identical apply ──')
   const build = salonBuild()
@@ -792,6 +824,7 @@ testAcceptanceMasPremium()
 testAcceptanceImprovePageProfessionally()
 testAcceptanceInteractiveBackground()
 testAcceptancePremiumLoginDesign()
+testAcceptancePremiumLoginDesignSpanish()
 testTransactionNoOpOnDuplicate()
 testTransactionNonsense()
 testAcceptanceConversationThread()

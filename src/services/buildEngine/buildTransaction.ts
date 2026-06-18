@@ -150,14 +150,20 @@ export function verifyBuildTransaction(
 ): BuildVerification {
   const fileDiff = diffFilePaths(before.fileFingerprints, after.fileFingerprints)
   const filesChanged = fileDiff.length > 0
+  const routeChanged = before.previewRoute !== after.previewRoute
   const appStateChanged = !appStateEquals(before.appState, after.appState)
-  const previewChanged = appStateChanged || before.previewRoute !== after.previewRoute
+  const previewChanged = appStateChanged || routeChanged
   const envChanged = JSON.stringify(before.envVars) !== JSON.stringify(after.envVars)
   const externalSetupChanged = JSON.stringify(before.externalSetup) !== JSON.stringify(after.externalSetup)
   const launchReadinessChanged = JSON.stringify(before.launchReadiness) !== JSON.stringify(after.launchReadiness)
 
   const baseEffect =
-    filesChanged || appStateChanged || envChanged || externalSetupChanged || launchReadinessChanged
+    filesChanged ||
+    appStateChanged ||
+    routeChanged ||
+    envChanged ||
+    externalSetupChanged ||
+    launchReadinessChanged
 
   let hasRealEffect = baseEffect
   let reasonIfNoEffect: string | undefined

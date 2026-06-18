@@ -33,7 +33,7 @@ export function resolveBuilderIntent(
   let intent = toEngineIntent(classified, normalized)
   const params: BuilderPlanParams = { ...normalized.params }
 
-  if (context.hasCurrentPage && DESIGN_TO_PROFESSIONAL.has(intent)) {
+  if (context.hasCurrentPage && DESIGN_TO_PROFESSIONAL.has(intent) && !params.screen) {
     intent = 'improve_current_page_professionally'
   }
 

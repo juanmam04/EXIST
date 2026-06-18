@@ -228,17 +228,41 @@ export async function handleGitHubRequest(req: GitHubHandlerRequest): Promise<Gi
   return { kind: 'json', status: 404, body: { error: 'Not found' } }
 }
 
-export function applyGitHubHandlerResult(
-  res: { status: (n: number) => { json: (b: unknown) => void; send: (b: string) => void; redirect: (n: number, url: string) => void } },
-  result: GitHubHandlerResult,
-): void {
+type GitHubHandlerResponse = {
+  status: (code: number) => GitHubHandlerResponse & {
+    json?: (body: unknown) => void
+    send?: (body: string) => void
+    redirect?: (url: string) => void
+    end?: () => void
+  }
+  redirect?: (status: number, url: string) => void
+  setHeader?: (name: string, value: string) => void
+  end?: () => void
+}
+
+export function applyGitHubHandlerResult(res: GitHubHandlerResponse, result: GitHubHandlerResult): void {
   if (result.kind === 'redirect') {
-    res.status(result.status).redirect(result.location)
+    if (typeof res.redirect === 'function') {
+      res.redirect(result.status, result.location)
+      return
+    }
+    const chained = res.status(result.status)
+    if (typeof chained.redirect === 'function') {
+      chained.redirect(result.location)
+      return
+    }
+    res.setHeader?.('Location', result.location)
+    if (typeof chained.end === 'function') chained.end()
+    else res.end?.()
     return
   }
   if (result.kind === 'text') {
-    res.status(result.status).send(result.body)
+    const chained = res.status(result.status)
+    if (typeof chained.send === 'function') chained.send(result.body)
+    else res.end?.(result.body)
     return
   }
-  res.status(result.status).json(result.body)
+  const chained = res.status(result.status)
+  if (typeof chained.json === 'function') chained.json(result.body)
+  else res.end?.(JSON.stringify(result.body))
 }

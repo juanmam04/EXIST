@@ -367,9 +367,10 @@ const RULES: { intent: StudioIntent; patterns: RegExp[] }[] = [
   {
     intent: 'improve_screen_design',
     patterns: [
-      /\b(mejor[aá]|improve)\b.*\b(diseño|design)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,
-      /\b(diseño|design)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,
-      /\b(login|landing|home|checkout|admin|dashboard|booking|pricing)\b.*\b(premium|diseño|design|estilo)\b/,
+      /\b(mejor[aá]|improve)\b.*\b(disen[oó]|design)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,
+      /\b(disen[oó]|design)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,
+      /\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b.*\b(premium|disen[oó]|design|estilo)\b/,
+      /\b(premium|profesional)\b.*\b(login|landing|home|inicio|checkout|admin|dashboard|booking|pricing|reservas?|panel)\b/,
       /\b(pantalla|screen)\b.*\b(login|home|checkout|admin|dashboard|booking|pricing)\b/,
     ],
   },
@@ -421,6 +422,17 @@ export function normalizeStudioIntent(command: string): NormalizedIntent {
   const alias = EXACT_ALIASES[c]
   if (alias) {
     return { intent: alias, language, raw }
+  }
+
+  // Screen-specific design (e.g. "diseño premium en login") before generic "diseño premium"
+  const screenHint = extractScreen(c)
+  if (
+    screenHint &&
+    /\b(premium|profesional|diseno|design|estilo|visual|mejorar|mejora|mejor|improve|pulir|layout|pantalla|screen)\b/.test(
+      c,
+    )
+  ) {
+    return { intent: 'improve_screen_design', language, raw, params: { screen: screenHint } }
   }
 
   const emailMatch = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)

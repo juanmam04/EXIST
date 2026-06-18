@@ -26,8 +26,18 @@ export async function connectGitHub(userId: string, returnTo?: string): Promise<
       body: JSON.stringify({ returnTo: returnTo ?? window.location.href }),
     })
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      throw new Error((data as { error?: string }).error ?? 'GitHub OAuth unavailable')
+      const ct = res.headers.get('content-type') ?? ''
+      if (ct.includes('application/json')) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error((data as { error?: string }).error ?? `GitHub OAuth failed (${res.status})`)
+      }
+      throw new Error(
+        res.status === 401
+          ? 'Sign in to EXIST before connecting GitHub.'
+          : res.status === 503
+            ? 'GitHub OAuth is not configured on the server.'
+            : `GitHub OAuth failed (${res.status})`,
+      )
     }
     const { url } = (await res.json()) as { url: string }
     window.location.href = url

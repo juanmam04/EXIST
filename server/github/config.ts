@@ -1,9 +1,18 @@
 const rootUrl =
   process.env.GITHUB_OAUTH_RETURN_URL?.replace(/\/$/, '') ??
-  process.env.CLIENT_URL?.replace(/\/$/, '') ??
+  process.env.CLIENT_URL?.split(',')[0]?.trim().replace(/\/$/, '') ??
   process.env.VITE_APP_URL?.replace(/\/$/, '') ??
   'https://exist-theta.vercel.app'
-const defaultCallback = `${rootUrl}/api/github/oauth/callback`
+
+function devApiOrigin(): string {
+  const port = process.env.PORT?.trim() || '3001'
+  return `http://localhost:${port}`
+}
+
+const defaultCallback =
+  process.env.NODE_ENV !== 'production'
+    ? `${devApiOrigin()}/api/github/oauth/callback`
+    : `${rootUrl}/api/github/oauth/callback`
 
 export function isGitHubConfigured(): boolean {
   return Boolean(process.env.GITHUB_CLIENT_ID?.trim() && process.env.GITHUB_CLIENT_SECRET?.trim())
