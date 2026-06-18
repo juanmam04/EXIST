@@ -1,7 +1,8 @@
 import { getApiBase } from '../../lib/appUrl'
-
-const LOCAL_API = (import.meta.env.VITE_PREVIEW_SERVER_URL as string | undefined)?.replace(/\/$/, '')
-  || 'http://localhost:3001'
+import {
+  getPreviewApiBase,
+  getPreviewApiBaseAlt,
+} from './previewServerConfig'
 
 export interface PreviewHealth {
   ok: boolean
@@ -14,12 +15,12 @@ function previewApiBases(): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   const add = (base: string) => {
-    if (seen.has(base)) return
+    if (!base || seen.has(base)) return
     seen.add(base)
     out.push(base)
   }
-  add(LOCAL_API)
-  add('http://127.0.0.1:3001')
+  add(getPreviewApiBase())
+  add(getPreviewApiBaseAlt())
   add('')
   const configured = getApiBase()
   if (configured) add(configured)

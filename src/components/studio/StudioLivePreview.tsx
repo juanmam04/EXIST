@@ -1,15 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import type { StudioConstructionPhase } from '../../types/studio'
 import { buildContextFromBuild } from '../../services/buildStudio/types'
 import type { Build } from '../../types/build'
 import { previewRouteToPath } from '../../services/projectFiles/appTsxGenerator'
+import {
+  getPreviewApiPort,
+  parsePortInput,
+  setPreviewApiPort,
+} from '../../services/preview/previewServerConfig'
 import {
   checkLivePreviewServer,
   isLivePreviewAvailable,
   syncLivePreview,
   type LivePreviewSyncResult,
 } from '../../services/preview/livePreviewService'
+import { buildSandpackFiles, sandpackBundleKey } from '../../services/preview/sandpackBundle'
+
+const StudioSandpackRuntime = lazy(() =>
+  import('./StudioSandpackRuntime').then((m) => ({ default: m.StudioSandpackRuntime })),
+)
+
+type PreviewMode = 'cloud' | 'local'
 
 interface StudioLivePreviewProps {
   build: Build
@@ -24,20 +37,18 @@ interface StudioLivePreviewProps {
   onRefresh: () => void
 }
 
-function resolveErrorMessage(
-  t: (key: string) => string,
+function resolveLocalErrorMessage(
+  t: TFunction,
   result: Pick<LivePreviewSyncResult, 'error' | 'errorCode'>,
+  apiPort: string,
 ): string {
   switch (result.errorCode) {
-    case 'remote_host':
-      return t('studio.livePreview.remoteHost')
     case 'server_offline':
-      return t('studio.livePreview.serverOffline')
+      return t('studio.livePreview.serverOffline', { port: apiPort })
     case 'no_preview_support':
       return t('studio.livePreview.noPreviewSupport')
     case 'sync_failed':
       if (result.error === 'no_files') return t('studio.livePreview.noFiles')
-      if (result.error === 'local_server_required') return t('studio.livePreview.serverOffline')
       return t('studio.livePreview.failed')
     default:
       return t('studio.livePreview.failed')
@@ -58,16 +69,26 @@ export function StudioLivePreview({
 }: StudioLivePreviewProps) {
   const { t } = useTranslation()
   const ctx = useMemo(() => buildContextFromBuild(build), [build])
+  const canRunLocal = isLivePreviewAvailable()
+
+  const [mode, setMode] = useState<PreviewMode>('cloud')
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [serverOnline, setServerOnline] = useState<boolean | null>(null)
-  const [started, setStarted] = useState(false)
+  const [apiPort, setApiPort] = useState(() => String(getPreviewApiPort()))
+  const [portDraft, setPortDraft] = useState(false)
   const iframeRef = useRef<HTMLIFrameElement>(null)
+
+  const sandpackFiles = useMemo(
+    () => buildSandpackFiles(build.id, ctx, activeRoute),
+    [build.id, ctx, activeRoute, syncKey],
+  )
+  const bundleKey = sandpackBundleKey(build.id, syncKey, activeRoute)
+  const hasProject = sandpackFiles !== null
 
   const routePath = previewRouteToPath(activeRoute)
   const iframeSrc = previewUrl ? `${previewUrl}${routePath}` : null
-  const canRunLocal = isLivePreviewAvailable()
 
   const probeServer = useCallback(async () => {
     const status = await checkLivePreviewServer()
@@ -75,21 +96,20 @@ export function StudioLivePreview({
     return status
   }, [])
 
-  const runSync = useCallback(async () => {
+  const runLocalSync = useCallback(async () => {
     setLoading(true)
     setError(null)
-    setStarted(true)
 
     const status = await probeServer()
     if (!status.ready) {
-      setError(resolveErrorMessage(t, { errorCode: status.errorCode }))
+      setError(resolveLocalErrorMessage(t, { errorCode: status.errorCode }, apiPort))
       setLoading(false)
       return
     }
 
     const result = await syncLivePreview(build.id, ctx)
     if (!result.ok) {
-      setError(resolveErrorMessage(t, result))
+      setError(resolveLocalErrorMessage(t, result, apiPort))
       setPreviewUrl(null)
       setLoading(false)
       return
@@ -98,17 +118,23 @@ export function StudioLivePreview({
     setPreviewUrl(result.url)
     setServerOnline(true)
     setLoading(false)
-  }, [build.id, ctx, probeServer, t])
+  }, [build.id, ctx, probeServer, t, apiPort])
 
   useEffect(() => {
-    if (!canRunLocal) return
+    if (mode !== 'local' || !canRunLocal) return
     void probeServer()
-  }, [canRunLocal, probeServer])
+  }, [mode, canRunLocal, probeServer, apiPort])
 
   useEffect(() => {
-    if (!previewUrl || !started) return
-    void runSync()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync files after each build version
+    const onPortChange = () => setApiPort(String(getPreviewApiPort()))
+    window.addEventListener('exist-preview-port-changed', onPortChange)
+    return () => window.removeEventListener('exist-preview-port-changed', onPortChange)
+  }, [])
+
+  useEffect(() => {
+    if (mode !== 'local' || !previewUrl) return
+    void runLocalSync()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync after build
   }, [syncKey])
 
   useEffect(() => {
@@ -116,40 +142,111 @@ export function StudioLivePreview({
     iframeRef.current.src = `${previewUrl}${routePath}`
   }, [previewUrl, routePath])
 
-  const handleStart = () => {
-    void runSync()
-  }
+  useEffect(() => {
+    if (mode === 'local' && canRunLocal && !previewUrl && !loading && hasProject) {
+      void runLocalSync()
+    }
+  }, [mode, canRunLocal, previewUrl, loading, hasProject, runLocalSync])
+
+  const commitPort = useCallback(
+    (raw: string) => {
+      const port = parsePortInput(raw)
+      if (port === null) {
+        setApiPort(String(getPreviewApiPort()))
+        return
+      }
+      setPreviewApiPort(port)
+      setApiPort(String(port))
+      setPortDraft(false)
+      setPreviewUrl(null)
+      setServerOnline(null)
+      void probeServer()
+    },
+    [probeServer],
+  )
 
   const handleRefresh = () => {
     onRefresh()
-    void runSync()
+    if (mode === 'local') void runLocalSync()
   }
-
-  const showIdle = !previewUrl && !loading && !constructing
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0a0a0c]">
-      <div className="flex items-center gap-2 border-b border-white/[0.06] bg-[#111113] px-3 py-2.5 sm:gap-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] bg-[#111113] px-3 py-2.5 sm:gap-3">
         <div className="flex shrink-0 items-center gap-1.5" aria-hidden>
           <span className="h-2.5 w-2.5 rounded-full bg-zinc-600" />
           <span className="h-2.5 w-2.5 rounded-full bg-zinc-600" />
           <span className="h-2.5 w-2.5 rounded-full bg-zinc-600" />
         </div>
+
+        <div className="exist-studio-segment shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('cloud')
+              setError(null)
+            }}
+            className={`exist-studio-segment-btn ${mode === 'cloud' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
+          >
+            {t('studio.livePreview.modeCloud')}
+          </button>
+          {canRunLocal && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('local')
+                setError(null)
+              }}
+              className={`exist-studio-segment-btn ${mode === 'local' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
+            >
+              {t('studio.livePreview.modeLocal')}
+            </button>
+          )}
+        </div>
+
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-white/[0.06] bg-black/40 px-2 py-1.5 sm:px-3">
           <span
             className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-              serverOnline === true ? 'bg-emerald-400' : serverOnline === false ? 'bg-red-400' : 'bg-zinc-500'
+              mode === 'cloud'
+                ? 'bg-emerald-400'
+                : serverOnline === true
+                  ? 'bg-emerald-400'
+                  : serverOnline === false
+                    ? 'bg-red-400'
+                    : 'bg-zinc-500'
             }`}
             aria-hidden
           />
           <span className="truncate text-[11px] text-zinc-400">
-            {previewUrl
-              ? previewUrl.replace('http://', '')
-              : serverOnline
-                ? t('studio.livePreview.serverReady')
+            {mode === 'cloud'
+              ? t('studio.livePreview.cloudReady')
+              : previewUrl
+                ? previewUrl.replace('http://', '')
                 : t('studio.livePreview.serverDown')}
           </span>
-          {previewUrl && (
+          {mode === 'local' && canRunLocal && (
+            <label className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500">
+              <span>:</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={apiPort}
+                onChange={(e) => {
+                  setPortDraft(true)
+                  setApiPort(e.target.value)
+                }}
+                onBlur={() => {
+                  if (portDraft) commitPort(apiPort)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                }}
+                className="w-12 rounded border border-white/10 bg-black/50 px-1 py-0.5 text-center text-[11px] text-white outline-none focus:border-exist-accent/50"
+                aria-label={t('studio.livePreview.portLabel')}
+              />
+            </label>
+          )}
+          {mode === 'local' && previewUrl && (
             <a
               href={iframeSrc ?? previewUrl}
               target="_blank"
@@ -160,38 +257,36 @@ export function StudioLivePreview({
             </a>
           )}
         </div>
-        {!showIdle && (
-          <div className="exist-studio-segment shrink-0">
-            <button
-              type="button"
-              onClick={() => onDeviceChange('desktop')}
-              className={`exist-studio-segment-btn ${deviceMode === 'desktop' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
-            >
-              {t('studio.device.desktop')}
-            </button>
-            <button
-              type="button"
-              onClick={() => onDeviceChange('mobile')}
-              className={`exist-studio-segment-btn ${deviceMode === 'mobile' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
-            >
-              {t('studio.device.mobile')}
-            </button>
-          </div>
-        )}
-        {previewUrl && (
+
+        <div className="exist-studio-segment shrink-0">
           <button
             type="button"
-            onClick={handleRefresh}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-500 transition-colors hover:border-white/20 hover:text-white"
-            title={t('studio.previewRefresh')}
+            onClick={() => onDeviceChange('desktop')}
+            className={`exist-studio-segment-btn ${deviceMode === 'desktop' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
           >
-            ↻
+            {t('studio.device.desktop')}
           </button>
-        )}
+          <button
+            type="button"
+            onClick={() => onDeviceChange('mobile')}
+            className={`exist-studio-segment-btn ${deviceMode === 'mobile' ? 'exist-studio-segment-btn-active' : 'exist-studio-segment-btn-idle'}`}
+          >
+            {t('studio.device.mobile')}
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleRefresh}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-500 transition-colors hover:border-white/20 hover:text-white"
+          title={t('studio.previewRefresh')}
+        >
+          ↻
+        </button>
       </div>
 
       <div className="relative flex min-h-0 flex-1 items-stretch justify-center overflow-hidden bg-[#0d0d0f] p-3">
-        {(loading || constructing) && (
+        {(loading || constructing) && mode === 'local' && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#0a0a0c]/80 text-sm text-zinc-400">
             <span className="h-5 w-5 animate-spin rounded-full border-2 border-zinc-600 border-t-exist-accent" />
             {constructing
@@ -204,57 +299,48 @@ export function StudioLivePreview({
           </div>
         )}
 
-        {showIdle && (
-          <div className="flex max-w-sm flex-col items-center justify-center gap-4 px-6 text-center">
-            <div className="rounded-2xl border border-white/[0.08] bg-white/[0.03] p-6">
-              <p className="text-sm font-medium text-white">{t('studio.livePreview.idleTitle')}</p>
-              <p className="mt-2 text-xs leading-relaxed text-zinc-500">{t('studio.livePreview.idleHint')}</p>
-              <button
-                type="button"
-                onClick={handleStart}
-                disabled={!canRunLocal}
-                className="mt-5 w-full rounded-xl bg-exist-accent px-4 py-3 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {t('studio.livePreview.startButton')}
-              </button>
-              {!canRunLocal && (
-                <p className="mt-3 text-xs text-amber-400/90">{t('studio.livePreview.remoteHost')}</p>
-              )}
-              {canRunLocal && serverOnline === false && (
-                <p className="mt-3 text-xs text-amber-400/90">{t('studio.livePreview.serverOffline')}</p>
-              )}
-            </div>
+        {!hasProject && (
+          <div className="flex max-w-sm flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="text-sm text-zinc-400">{t('studio.livePreview.noFiles')}</p>
+            <p className="text-xs text-zinc-600">{t('studio.previewEmpty')}</p>
           </div>
         )}
 
-        {error && !loading && (
+        {hasProject && mode === 'cloud' && (
+          <div
+            className={`h-full overflow-hidden bg-[#0a0a0c] ${
+              deviceMode === 'mobile'
+                ? 'w-[390px] max-w-full rounded-[2rem] border-[3px] border-zinc-800'
+                : 'w-full rounded-xl border border-white/[0.08]'
+            }`}
+          >
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+                  {t('studio.livePreview.loading')}
+                </div>
+              }
+            >
+              <StudioSandpackRuntime files={sandpackFiles!} bundleKey={bundleKey} />
+            </Suspense>
+          </div>
+        )}
+
+        {hasProject && mode === 'local' && error && !loading && (
           <div className="flex max-w-md flex-col items-center justify-center gap-3 px-6 text-center text-sm text-zinc-400">
             <p>{error}</p>
-            {canRunLocal && (
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleStart}
-                  className="rounded-xl bg-exist-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
-                >
-                  {t('studio.livePreview.startButton')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void probeServer()}
-                  className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white hover:bg-white/5"
-                >
-                  {t('studio.livePreview.retry')}
-                </button>
-              </div>
-            )}
-            <code className="mt-1 block rounded-lg bg-black/40 px-3 py-2 text-[11px] text-zinc-500">
-              npm run dev
-            </code>
+            <button
+              type="button"
+              onClick={() => void runLocalSync()}
+              className="rounded-xl bg-exist-accent px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+            >
+              {t('studio.livePreview.retry')}
+            </button>
+            <code className="block rounded-lg bg-black/40 px-3 py-2 text-[11px] text-zinc-500">npm run dev</code>
           </div>
         )}
 
-        {iframeSrc && !error && (
+        {hasProject && mode === 'local' && iframeSrc && !error && (
           <div
             className={`flex h-full items-center justify-center ${
               deviceMode === 'mobile' ? 'px-2' : 'w-full'
@@ -281,6 +367,19 @@ export function StudioLivePreview({
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
               />
             </div>
+          </div>
+        )}
+
+        {hasProject && mode === 'local' && !iframeSrc && !error && !loading && (
+          <div className="flex flex-col items-center justify-center gap-3 text-sm text-zinc-400">
+            <p>{t('studio.livePreview.localStarting')}</p>
+            <button
+              type="button"
+              onClick={() => void runLocalSync()}
+              className="rounded-xl bg-exist-accent px-4 py-2 text-xs font-semibold text-white"
+            >
+              {t('studio.livePreview.startButton')}
+            </button>
           </div>
         )}
       </div>
