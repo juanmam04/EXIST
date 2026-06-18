@@ -289,6 +289,8 @@ export const es = {
       workingShort: 'Trabajando…',
       paused: 'Pausado — revisá el chat o conectá GitHub para seguir.',
       done: 'Listo — cambios aplicados.',
+      awaitingApply: 'Plan listo — tocá «Aplicar cambios» en el chat para continuar.',
+      awaitingApplyShort: 'Esperando tu OK',
     },
     github: {
       setupTitle: 'Conectar GitHub',

@@ -65,7 +65,7 @@ export interface StudioPage {
   sections: string[]
   modules?: string[]
   /** Rich preview layout — synced from project files when design is upgraded */
-  layout?: 'default' | 'professional'
+  layout?: 'default' | 'professional' | 'premium_login'
   sectionDetails?: { title: string; body: string }[]
   audienceBlocks?: { title: string; body: string }[]
   benefits?: string[]

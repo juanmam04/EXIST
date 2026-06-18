@@ -91,6 +91,35 @@ export interface ProfessionalLandingPreview {
   secondaryCta: string
 }
 
+export interface PremiumLoginPreview {
+  eyebrow: string
+  title: string
+  subtitle: string
+  emailLabel: string
+  passwordLabel: string
+  cta: string
+}
+
+export function premiumLoginPreviewMeta(locale: 'es' | 'en'): PremiumLoginPreview {
+  return locale === 'es'
+    ? {
+        eyebrow: 'Bienvenido de nuevo',
+        title: 'Ingresá a tu cuenta',
+        subtitle: 'Accedé a tu panel en segundos.',
+        emailLabel: 'Email',
+        passwordLabel: 'Contraseña',
+        cta: 'Continuar',
+      }
+    : {
+        eyebrow: 'Welcome back',
+        title: 'Sign in to your account',
+        subtitle: 'Access your dashboard in seconds.',
+        emailLabel: 'Email',
+        passwordLabel: 'Password',
+        cta: 'Continue',
+      }
+}
+
 export function professionalLandingPreviewMeta(
   config: AppConfigModel,
   ctx: BuildContext,

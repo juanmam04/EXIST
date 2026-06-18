@@ -35,6 +35,7 @@ import {
   completeBuildActivityStep,
   createBuildActivity,
   finishBuildActivity,
+  pauseBuildActivityForApproval,
   planActivityDescriptions,
   understandActivityDescription,
 } from '../services/buildStudio/buildActivity'
@@ -973,7 +974,7 @@ export function useBuildStudio(build: Build) {
             ...prev.activityLog,
           ].slice(0, 50),
         }))
-        persistActivity(commandActivity)
+        persistActivity(pauseBuildActivityForApproval(commandActivity, lang))
         return proposal
       } catch (e) {
         if (e instanceof StudioRunCancelled) return null
@@ -1038,13 +1039,16 @@ export function useBuildStudio(build: Build) {
 
   const modifyProposal = useCallback(() => {
     const cmd = studio.pendingProposal?.command ?? ''
+    if (liveActivity?.status === 'warning') {
+      persistActivity(cancelBuildActivity(liveActivity, locale, 'user_stop'))
+    }
     persist({
       ...studio,
       pendingProposal: undefined,
       status: 'ready',
     })
     return cmd
-  }, [persist, studio])
+  }, [locale, liveActivity, persist, persistActivity, studio])
 
   const saveManualVersion = useCallback(() => {
     const snapshot = projectFiles.snapshotFiles(build.id, 'Manual save', 'Manual save')
@@ -1101,6 +1105,9 @@ export function useBuildStudio(build: Build) {
   }, [activeVersion?.appState, build.id, build.name, ctx, persist, studio])
 
   const cancelProposal = useCallback(() => {
+    if (liveActivity?.status === 'warning') {
+      persistActivity(cancelBuildActivity(liveActivity, locale, 'user_stop'))
+    }
     persist({
       ...studio,
       pendingProposal: undefined,
@@ -1116,7 +1123,7 @@ export function useBuildStudio(build: Build) {
         ...studio.activityLog,
       ].slice(0, 50),
     })
-  }, [persist, studio])
+  }, [locale, liveActivity, persist, persistActivity, studio])
 
   const rollbackMessage = useCallback(
     (messageId: string) => {

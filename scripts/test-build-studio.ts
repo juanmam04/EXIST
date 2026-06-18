@@ -623,6 +623,46 @@ function testAcceptanceInteractiveBackground(): void {
   assert(Boolean(styles?.content.includes('interactive-bg-shell')), 'interactive styles written')
 }
 
+function testAcceptancePremiumLoginDesign(): void {
+  console.log('\n── Acceptance: "improve premium design of the login screen" ──')
+  const prompt = 'improve premium design of the login screen'
+  const classified = classifyMessage(prompt, [])
+  assert(classified.intent === 'improve_screen_design', 'improve_screen_design intent')
+  assert(classified.params?.screen === 'login' || normalizeStudioIntent(prompt).params?.screen === 'login', 'targets login screen')
+
+  const build = salonBuild('test-premium-login')
+  projectFiles.clearProjectFiles(build.id)
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'hola, haceme la app') ?? state
+  state = applyCommand(state, build, 'agregá login') ?? state
+  const versionsBefore = state.versions.length
+  const ctx = buildContextFromBuild(build)
+
+  const engine = handleBuildPrompt(build.id, prompt, ctx, [], {
+    previewRoute: 'login',
+    pageIds: state.appState.pages.map((p) => p.id),
+    build,
+    studio: { ...state, previewRoute: 'login' },
+  })
+  assert(engine.outcome === 'proposed', 'proposed plan for premium login')
+  assert(engine.plan?.intent === 'improve_screen_design', 'engine intent')
+  assert(engine.plan?.screen === 'login', 'engine targets login')
+
+  const next = applyCommand({ ...state, previewRoute: 'login' }, build, prompt)
+  assert(next !== null, 'premium login design applied')
+  if (!next) return
+  assert(next.versions.length === versionsBefore + 1, 'version created')
+
+  const loginFile = projectFiles.readFile(build.id, 'src/pages/Login.tsx')
+  assert(Boolean(loginFile?.content.includes('login-shell')), 'premium login file written')
+  assert(Boolean(loginFile?.content.includes('login-form premium')), 'premium login form class')
+
+  const previewApp = refreshPreviewFromFiles(build.id, ctx)
+  const loginPage = previewApp.pages.find((p) => p.id === 'login')
+  assert(loginPage?.layout === 'premium_login', 'preview uses premium_login layout')
+  assert(Boolean(loginPage?.sectionDetails?.[0]?.title?.includes('Welcome') || loginPage?.sectionDetails?.[0]?.title?.includes('Bienvenido')), 'premium login copy in preview')
+}
+
 function testTransactionNoOpOnDuplicate(): void {
   console.log('\n── Transaction: no-op on identical apply ──')
   const build = salonBuild()
@@ -751,6 +791,7 @@ testAcceptanceNoMeGusta()
 testAcceptanceMasPremium()
 testAcceptanceImprovePageProfessionally()
 testAcceptanceInteractiveBackground()
+testAcceptancePremiumLoginDesign()
 testTransactionNoOpOnDuplicate()
 testTransactionNonsense()
 testAcceptanceConversationThread()

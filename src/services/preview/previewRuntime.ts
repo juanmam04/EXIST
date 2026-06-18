@@ -4,7 +4,7 @@ import { listFiles, readFile } from '../projectFiles/projectFileService'
 import { defaultAppConfig, parseAppConfig } from '../projectFiles/projectTemplates'
 import type { BuildContext } from '../buildStudio/types'
 import { mapProductType } from '../buildStudio/types'
-import { professionalLandingPreviewMeta } from '../buildStudio/designImprovements'
+import { professionalLandingPreviewMeta, premiumLoginPreviewMeta } from '../buildStudio/designImprovements'
 
 const PAGE_MAP: Record<string, StudioPage['type']> = {
   Home: 'landing',
@@ -97,6 +97,27 @@ export function getPreviewModel(buildId: string, ctx: BuildContext): GeneratedAp
       (homeContent.includes('home-professional') ||
         homeContent.includes('hero-premium') ||
         homeContent.includes('section-premium'))
+
+    const isPremiumLogin =
+      component === 'Login' &&
+      (f.content.includes('login-shell') ||
+        f.content.includes('login-form premium') ||
+        (config.theme.style === 'premium' && f.content.includes('login-card')))
+
+    if (isPremiumLogin) {
+      const meta = premiumLoginPreviewMeta(config.locale)
+      return {
+        id: pageIdFromPath(f.path),
+        type: 'login' as const,
+        title: nav?.label ?? (config.locale === 'es' ? 'Ingresar' : 'Sign in'),
+        sections: [meta.emailLabel, meta.passwordLabel],
+        layout: 'premium_login' as const,
+        sectionDetails: [
+          { title: meta.eyebrow, body: meta.subtitle },
+          { title: meta.title, body: meta.cta },
+        ],
+      }
+    }
 
     if (isProfessionalLanding) {
       const meta = professionalLandingPreviewMeta(config, ctx)

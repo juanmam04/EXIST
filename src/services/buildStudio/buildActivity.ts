@@ -139,6 +139,25 @@ export function completeBuildActivityStep(
   return next
 }
 
+export function pauseBuildActivityForApproval(activity: BuildActivity, lang: 'es' | 'en'): BuildActivity {
+  let next = activity
+  for (const id of ['understand', 'context', 'plan'] as BuildStepId[]) {
+    const s = next.steps.find((x) => x.id === id)
+    if (s && s.status !== 'done') {
+      next = patchBuildActivityStep(next, id, { status: 'done' })
+    }
+  }
+  const applyDesc =
+    lang === 'es'
+      ? 'Revisá el plan en el chat y tocá «Aplicar cambios» para continuar.'
+      : 'Review the plan in chat and tap «Apply changes» to continue.'
+  next = patchBuildActivityStep(next, 'apply', { status: 'warning', description: applyDesc })
+  return {
+    ...next,
+    status: 'warning',
+  }
+}
+
 export function cancelBuildActivity(
   activity: BuildActivity,
   lang: 'es' | 'en',

@@ -168,6 +168,79 @@ function InteractiveBgShell({ active, children }: { active: boolean; children: R
   )
 }
 
+function PremiumLogin({
+  page,
+  accent,
+  isLight,
+  bg,
+  bgStyle,
+  text,
+  muted,
+  card,
+  locale,
+}: {
+  page: StudioPage
+  accent: string
+  isLight: boolean
+  bg: string
+  bgStyle?: React.CSSProperties
+  text: string
+  muted: string
+  card: string
+  locale: string
+}) {
+  const meta = page.sectionDetails?.[0]
+  const titleBlock = page.sectionDetails?.[1]
+  const eyebrow = meta?.title ?? (locale === 'es' ? 'Bienvenido de nuevo' : 'Welcome back')
+  const subtitle = meta?.body ?? (locale === 'es' ? 'Accedé a tu panel en segundos.' : 'Access your dashboard in seconds.')
+  const title = titleBlock?.title ?? (locale === 'es' ? 'Ingresá a tu cuenta' : 'Sign in to your account')
+  const cta = titleBlock?.body ?? (locale === 'es' ? 'Continuar' : 'Continue')
+  const emailLabel = page.sections[0] ?? 'Email'
+  const passwordLabel = page.sections[1] ?? (locale === 'es' ? 'Contraseña' : 'Password')
+
+  return (
+    <div className={`${bg} flex min-h-[360px] items-center justify-center p-6`} style={bgStyle}>
+      <div
+        className={`w-full max-w-sm rounded-2xl border p-8 shadow-2xl ${card}`}
+        style={{
+          borderColor: isLight ? undefined : 'rgba(255,255,255,0.08)',
+          background: isLight
+            ? 'white'
+            : 'linear-gradient(165deg, rgba(255,255,255,0.05), rgba(255,255,255,0.01))',
+          boxShadow: isLight ? undefined : '0 24px 48px rgba(0,0,0,0.35)',
+        }}
+      >
+        <p className={`text-[10px] font-medium uppercase tracking-[0.12em] ${muted}`}>{eyebrow}</p>
+        <h2 className={`mt-3 text-xl font-semibold leading-tight ${text}`}>{title}</h2>
+        <p className={`mt-2 text-sm leading-relaxed ${muted}`}>{subtitle}</p>
+        <div className="mt-6 space-y-4">
+          <label className="block">
+            <span className={`text-xs ${muted}`}>{emailLabel}</span>
+            <div
+              className={`mt-1.5 h-10 rounded-lg border px-3 ${card}`}
+              style={{ borderColor: isLight ? undefined : '#3f3f46', background: isLight ? undefined : '#09090b' }}
+            />
+          </label>
+          <label className="block">
+            <span className={`text-xs ${muted}`}>{passwordLabel}</span>
+            <div
+              className={`mt-1.5 h-10 rounded-lg border px-3 ${card}`}
+              style={{ borderColor: isLight ? undefined : '#3f3f46', background: isLight ? undefined : '#09090b' }}
+            />
+          </label>
+          <button
+            type="button"
+            className="w-full rounded-lg py-2.5 text-sm font-semibold text-white"
+            style={{ backgroundColor: accent }}
+          >
+            {cta}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
   const accent = app.theme.accentColor
   const isLight = app.theme.mode === 'light'
@@ -268,6 +341,21 @@ function PageContent({ page, app }: { page: StudioPage; app: GeneratedApp }) {
         </div>
       )
     case 'login':
+      if (page.layout === 'premium_login') {
+        return (
+          <PremiumLogin
+            page={page}
+            accent={accent}
+            isLight={isLight}
+            bg={bg}
+            bgStyle={bgStyle}
+            text={text}
+            muted={muted}
+            card={card}
+            locale={locale}
+          />
+        )
+      }
       return (
         <div className={`${bg} flex min-h-[320px] items-center justify-center p-6`} style={bgStyle}>
           <div className={`w-full max-w-sm rounded-xl border ${card} p-6`}>

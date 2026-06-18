@@ -168,6 +168,16 @@ export function verifyBuildTransaction(
       plan.language === 'es'
         ? 'No se detectó ningún cambio en archivos, estado, preview ni requisitos.'
         : 'No changes detected in files, state, preview, or requirements.'
+  } else if (plan.intent === 'improve_screen_design' && plan.screen === 'login') {
+    const loginPage = after.appState.pages.find((p) => p.id === 'login')
+    const loginFileChanged = fileDiff.some((p) => p.includes('Login.tsx'))
+    if (!loginFileChanged && loginPage?.layout !== 'premium_login') {
+      hasRealEffect = false
+      reasonIfNoEffect =
+        plan.language === 'es'
+          ? 'El login no cambió en archivos ni en la preview.'
+          : 'Login did not change in files or preview.'
+    }
   } else if (VISUAL_INTENTS.has(plan.intent) && !previewChanged && !filesChanged) {
     hasRealEffect = false
     reasonIfNoEffect =

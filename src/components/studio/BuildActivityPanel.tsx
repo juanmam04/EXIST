@@ -80,16 +80,18 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
   const [showAdvanced, setShowAdvanced] = useState(false)
 
   const running = activity?.status === 'running'
+  const awaitingApply = activity?.status === 'warning'
   const cancelled = activity?.status === 'cancelled'
   const done = activity?.status === 'done'
 
   const statusBanner = useMemo(() => {
     if (!activity) return null
-    if (running) return { tone: 'accent' as const, text: t('studio.buildActivity.working') }
-    if (cancelled) return { tone: 'amber' as const, text: t('studio.buildActivity.paused') }
-    if (done) return { tone: 'emerald' as const, text: t('studio.buildActivity.done') }
+    if (running) return { tone: 'accent' as const, text: t('studio.buildActivity.working'), spin: true }
+    if (awaitingApply) return { tone: 'amber' as const, text: t('studio.buildActivity.awaitingApply'), spin: false }
+    if (cancelled) return { tone: 'amber' as const, text: t('studio.buildActivity.paused'), spin: false }
+    if (done) return { tone: 'emerald' as const, text: t('studio.buildActivity.done'), spin: false }
     return null
-  }, [activity, cancelled, done, running, t])
+  }, [activity, awaitingApply, cancelled, done, running, t])
 
   return (
     <>
@@ -99,7 +101,9 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
         className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] transition-colors ${
           running
             ? 'border-exist-accent/40 bg-exist-accent/10 text-exist-accent'
-            : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-exist-accent/30 hover:text-white'
+            : awaitingApply
+              ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+              : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-exist-accent/30 hover:text-white'
         }`}
       >
         {running && (
@@ -108,7 +112,16 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
             <span className="relative inline-flex h-2 w-2 rounded-full bg-exist-accent" />
           </span>
         )}
-        {running ? t('studio.buildActivity.workingShort') : t('studio.buildActivity.toggle')}
+        {awaitingApply && !running && (
+          <span className="relative flex h-2 w-2">
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-400" />
+          </span>
+        )}
+        {running
+          ? t('studio.buildActivity.workingShort')
+          : awaitingApply
+            ? t('studio.buildActivity.awaitingApplyShort')
+            : t('studio.buildActivity.toggle')}
       </button>
 
       {open && (
@@ -148,7 +161,7 @@ export function BuildActivityPanel({ activity, open, onToggle, onClose }: BuildA
                       : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
                 }`}
               >
-                {running && (
+                {statusBanner.spin && (
                   <span className="inline-block h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-current/30 border-t-current" />
                 )}
                 <span>{statusBanner.text}</span>
