@@ -61,6 +61,12 @@ function esmShUrl(spec: string): string {
   }
 }
 
+function isBarePackage(spec: string): boolean {
+  if (spec.startsWith('.') || spec.startsWith('/') || spec.includes(':')) return false
+  if (/\.(tsx?|jsx?|css|json|html|svg|png|jpe?g|gif|webp|woff2?)$/i.test(spec)) return false
+  return true
+}
+
 function loaderFor(path: string): esbuild.Loader {
   if (path.endsWith('.tsx')) return 'tsx'
   if (path.endsWith('.ts')) return 'ts'
@@ -84,6 +90,11 @@ export async function bundlePreviewInBrowser(files: Record<string, string>): Pro
   const plugin: esbuild.Plugin = {
     name: 'exist-preview-fs',
     setup(build) {
+      build.onResolve({ filter: /^\/?index\.tsx$/ }, () => ({
+        path: ENTRY,
+        namespace: 'exist-fs',
+      }))
+
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.namespace === 'esm-sh') return undefined
 
@@ -97,16 +108,16 @@ export async function bundlePreviewInBrowser(files: Record<string, string>): Pro
           return { path: hit, namespace: 'exist-fs' }
         }
 
-        if (!args.path.startsWith('/') && !args.path.includes(':')) {
+        const projectHit = resolveProjectFile(args.path, fileMap)
+        if (projectHit) {
+          return { path: projectHit, namespace: 'exist-fs' }
+        }
+
+        if (isBarePackage(args.path)) {
           return { path: args.path, namespace: 'esm-sh' }
         }
 
-        const absolute = resolveProjectFile(args.path, fileMap)
-        if (absolute) {
-          return { path: absolute, namespace: 'exist-fs' }
-        }
-
-        return undefined
+        return { errors: [{ text: `Cannot resolve "${args.path}"` }] }
       })
 
       build.onLoad({ filter: /.*/, namespace: 'esm-sh' }, async (args) => {
