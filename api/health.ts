@@ -20,5 +20,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     db,
     github: isGitHubConfigured(),
     preview: true,
+    studioChatGuard: true,
   })
 }

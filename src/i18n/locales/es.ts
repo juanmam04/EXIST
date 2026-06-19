@@ -274,6 +274,7 @@ export const es = {
       reading: 'Entendiendo lo que pediste…',
       applying: 'Haciendo los cambios…',
       cancelled: 'Frené la construcción.',
+      error: 'Error',
     },
     transaction: {
       applied: 'Aplicado',

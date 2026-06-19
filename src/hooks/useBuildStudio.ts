@@ -1064,7 +1064,7 @@ export function useBuildStudio(build: Build) {
         let engineResult: EnginePromptResult | null = null
         let agentError: string | null = null
 
-        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles) {
+        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
           persist((prev) => ({
             ...prev,
             messages: prev.messages.map((m) =>
@@ -1134,16 +1134,16 @@ export function useBuildStudio(build: Build) {
         }
 
         if (!engineResult) {
-          if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles) {
+          if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
             engineResult = {
-              outcome: 'failed_to_apply',
+              outcome: 'info',
               message:
                 agentError ??
                 (lang === 'es'
                   ? 'El agente de IA no pudo completar tu pedido. Revisá que ANTHROPIC_API_KEY esté configurada en el servidor y probá de nuevo.'
                   : 'The AI agent could not complete your request. Check ANTHROPIC_API_KEY on the server and try again.'),
             }
-          } else {
+          } else if (!engineResult) {
             engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
               previewRoute: studio.previewRoute,
               pageIds: studio.appState.pages.map((p) => p.id),
@@ -1169,7 +1169,7 @@ export function useBuildStudio(build: Build) {
                     ...m,
                     content: errorText,
                     status: 'completed' as const,
-                    outcome: 'failed_to_apply' as const,
+                    outcome: 'info' as const,
                     messageType: 'assistant_error' as const,
                   }
                 : m,
@@ -1186,11 +1186,12 @@ export function useBuildStudio(build: Build) {
             engineResult.outcome === 'read_only'
               ? getEngineLaunchBlockers(build.id, studio, ctx, lang)
               : engineResult.message
+          const isAgentFailure = Boolean(agentError) && engineResult.outcome === 'info'
           const msgType =
-            engineResult.outcome === 'read_only'
-              ? outcomeToMessageType('info')
-              : engineResult.outcome === 'failed_to_apply'
-                ? 'assistant_error'
+            isAgentFailure || engineResult.outcome === 'failed_to_apply'
+              ? 'assistant_error'
+              : engineResult.outcome === 'read_only'
+                ? outcomeToMessageType('info')
                 : outcomeToMessageType(engineResult.outcome)
 
           persist((prev) => ({
@@ -1388,7 +1389,7 @@ export function useBuildStudio(build: Build) {
                   ...m,
                   content: errorText,
                   status: 'completed' as const,
-                  outcome: 'failed_to_apply' as const,
+                  outcome: 'info' as const,
                   messageType: 'assistant_error' as const,
                 }
               : m,
