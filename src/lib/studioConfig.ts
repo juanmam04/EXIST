@@ -18,7 +18,7 @@ export const STUDIO_CAPABILITIES = {
   mockPublish: viteEnv.VITE_STUDIO_REAL_DEPLOY !== 'true',
   realDeploy: viteEnv.VITE_STUDIO_REAL_DEPLOY === 'true',
   cloudFileStorage: viteEnv.VITE_STUDIO_CLOUD_FILES !== 'false',
-  llmFileGeneration: true,
+  llmFileGeneration: true, // AI agent is primary for build commands when files exist
 } as const
 
 export type StudioCapabilityKey = keyof typeof STUDIO_CAPABILITIES

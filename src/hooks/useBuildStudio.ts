@@ -55,7 +55,6 @@ import {
   outcomeToMessageType,
 } from '../services/buildStudio/agentFlow'
 import { technicalDetailLines } from '../lib/studioSurfaceCopy'
-import { normalizeStudioIntent } from '../services/buildStudio/intentNormalizer'
 import {
   applyBuildPlan,
   createEngineVersionMeta,
@@ -925,26 +924,18 @@ export function useBuildStudio(build: Build) {
       setConstructionPhase('interpret')
       setActivityOpen(true)
 
-      const earlyNormalized = normalizeStudioIntent(trimmed)
-      const isProfessionalPageImprove = earlyNormalized.intent === 'improve_current_page_professionally'
-
       const activity = createBuildActivity(existMsgId, trimmed, lang)
-      const understood = isProfessionalPageImprove
-        ? lang === 'es'
-          ? 'Mejorando la landing actual.'
-          : 'Improving the current landing page.'
-        : understandActivityDescription(trimmed, lang)
-      let commandActivity = completeBuildActivityStep(activity, 'understand', understood)
+      let commandActivity = completeBuildActivityStep(
+        activity,
+        'understand',
+        understandActivityDescription(trimmed, lang),
+      )
       commandActivity = advanceBuildActivity(
         commandActivity,
         'context',
-        isProfessionalPageImprove
-          ? lang === 'es'
-            ? 'Uso la página de la preview como objetivo.'
-            : 'Using the current preview page as the target.'
-          : lang === 'es'
-            ? 'Revisando pantallas, estilo y estado actual…'
-            : 'Reviewing screens, style, and current state…',
+        lang === 'es'
+          ? 'Revisando pantallas, estilo y estado actual…'
+          : 'Reviewing screens, style, and current state…',
       )
       setLiveActivity(commandActivity)
 
@@ -969,49 +960,48 @@ export function useBuildStudio(build: Build) {
         commandActivity = advanceBuildActivity(
           commandActivity,
           'plan',
-          lang === 'es' ? 'Definiendo qué partes del producto tocar…' : 'Deciding which product areas to update…',
+          lang === 'es' ? 'Pensando qué hacer con tu pedido…' : 'Figuring out what to do with your request…',
         )
         setLiveActivity(commandActivity)
         await constructionPause(pause, runId)
 
-        let engineResult: EnginePromptResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
-          previewRoute: studio.previewRoute,
-          pageIds: studio.appState.pages.map((p) => p.id),
-          build,
-          studio,
-        })
+        ensureProjectFiles(build.id, ctx)
+        const projectFileList = projectFiles.listFiles(build.id).map((f) => ({
+          path: f.path,
+          content: f.content,
+        }))
+        const hasProjectFiles = projectFileList.length > 0
 
-        if (engineResult.outcome !== 'proposed' && engineResult.outcome !== 'read_only') {
-          ensureProjectFiles(build.id, ctx)
-          const files = projectFiles.listFiles(build.id).map((f) => ({
-            path: f.path,
-            content: f.content,
-          }))
+        let engineResult: EnginePromptResult | null = null
 
+        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles) {
           commandActivity = advanceBuildActivity(
             commandActivity,
             'plan',
-            lang === 'es' ? 'Pensando con IA sobre tu código…' : 'Thinking with AI about your code…',
+            lang === 'es' ? 'IA leyendo tu código y tu pedido…' : 'AI reading your code and request…',
           )
           setLiveActivity(commandActivity)
 
           try {
-            const agent = await runStudioAgentApi({
-              command: trimmed,
-              language: lang,
-              buildName: build.name,
-              originalIdea: build.originalIdea,
-              productType: ctx.productType,
-              market: ctx.market,
-              files,
-              recentMessages: recentForEngine
-                .filter((m) => m.role === 'user' || m.role === 'exist')
-                .slice(-8)
-                .map((m) => ({
-                  role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
-                  content: m.content,
-                })),
-            })
+            const agent = await withStudioTimeout(
+              runStudioAgentApi({
+                command: trimmed,
+                language: lang,
+                buildName: build.name,
+                originalIdea: build.originalIdea,
+                productType: ctx.productType,
+                market: ctx.market,
+                files: projectFileList,
+                recentMessages: recentForEngine
+                  .filter((m) => m.role === 'user' || m.role === 'exist')
+                  .slice(-8)
+                  .map((m) => ({
+                    role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
+                    content: m.content,
+                  })),
+              }),
+              Math.min(STUDIO_RUN_TIMEOUT_MS, 75_000),
+            )
 
             const agentPlan = buildPlanFromAgentResponse(trimmed, lang, agent)
             if (agentPlan) {
@@ -1027,8 +1017,17 @@ export function useBuildStudio(build: Build) {
               }
             }
           } catch (agentErr) {
-            console.warn('[EXIST] Studio LLM agent failed, using rule engine result:', agentErr)
+            console.warn('[EXIST] Studio AI agent failed, falling back to rule engine:', agentErr)
           }
+        }
+
+        if (!engineResult) {
+          engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
+            previewRoute: studio.previewRoute,
+            pageIds: studio.appState.pages.map((p) => p.id),
+            build,
+            studio,
+          })
         }
 
         if (engineResult.outcome !== 'proposed') {

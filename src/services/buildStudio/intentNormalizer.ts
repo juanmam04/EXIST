@@ -83,6 +83,7 @@ function norm(text: string): string {
 }
 
 /** Exact phrases from UI chips / common user input */
+/** Fallback aliases for offline/tests — Build Studio uses AI first when project files exist. */
 const EXACT_ALIASES: Record<string, StudioIntent> = {
   'generar mvp': 'generate_mvp',
   'generate mvp': 'generate_mvp',
