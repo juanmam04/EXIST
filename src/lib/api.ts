@@ -1,21 +1,25 @@
-import { getApiBase, isLocalDev } from './appUrl'
+import { getApiBase } from './appUrl'
+import { isLocalhost } from './isLocalhost'
 import i18n from '../i18n/index'
 
 export function apiUrl(path: string): string {
   const base = getApiBase()
   const normalized = path.startsWith('/') ? path : `/${path}`
+  if (!base && typeof window !== 'undefined') {
+    return new URL(normalized, window.location.origin).href
+  }
   return `${base}${normalized}`
 }
 
 export function apiNetworkErrorMessage(): string {
-  if (isLocalDev()) {
+  if (isLocalhost()) {
     return i18n.t('errors.networkLocal')
   }
-  return i18n.t('errors.network')
+  return i18n.t('errors.networkProduction')
 }
 
 export function apiBadResponseMessage(): string {
-  if (isLocalDev()) {
+  if (isLocalhost()) {
     return i18n.t('errors.badResponseLocal')
   }
   return i18n.t('errors.badResponse')

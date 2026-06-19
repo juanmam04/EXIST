@@ -41,13 +41,20 @@ export async function pushCloudFiles(
   buildId: string,
   userId: string,
   files: { path: string; content: string }[],
-): Promise<void> {
-  if (!(await isCloudEnabled()) || !files.length) return
-  await fetch(apiUrl(`/api/studio/files/${buildId}`), {
-    method: 'PUT',
-    headers: headers(userId),
-    body: JSON.stringify({ files }),
-  })
+): Promise<boolean> {
+  if (!files.length || !userId.trim()) return false
+  try {
+    const res = await fetch(apiUrl(`/api/studio/files/${buildId}`), {
+      method: 'PUT',
+      headers: headers(userId),
+      body: JSON.stringify({ files }),
+      credentials: 'same-origin',
+      cache: 'no-store',
+    })
+    return res.ok
+  } catch {
+    return false
+  }
 }
 
 export async function saveCloudSnapshot(
@@ -97,14 +104,15 @@ export async function syncProjectFilesToCloud(
   reason?: string,
   command?: string,
   versionId?: string,
-): Promise<void> {
+): Promise<boolean> {
   const files = localFiles.listFiles(buildId).map((f) => ({
     path: f.path,
     content: f.content,
     language: f.language,
   }))
-  if (!files.length) return
-  await pushCloudFiles(buildId, userId, files)
+  if (!files.length) return false
+  const pushed = await pushCloudFiles(buildId, userId, files)
+  if (!pushed) return false
   if (reason) {
     await saveCloudSnapshot(buildId, userId, {
       versionId,
@@ -113,6 +121,7 @@ export async function syncProjectFilesToCloud(
       files: files.map((f) => ({ path: f.path, content: f.content })),
     })
   }
+  return true
 }
 
 export async function restoreCloudSnapshotToLocal(

@@ -243,12 +243,22 @@ function ExistBubble({
               {message.content && <p className="mb-1 text-zinc-300">{message.content}</p>}
               <AgentWorkingSteps steps={message.workingSteps} />
             </>
-          ) : isRunning && construction?.active && messageType !== 'assistant_plan' ? (
+          ) : isRunning &&
+            construction?.active &&
+            messageType !== 'assistant_plan' &&
+            (construction.phase === 'write' ||
+              construction.phase === 'preview' ||
+              construction.phase === 'version') ? (
             <StudioConstructionProgress
               phase={construction.phase}
               fileCount={construction.fileCount}
               versionNumber={construction.versionNumber}
             />
+          ) : isRunning && messageType === 'assistant_understanding' ? (
+            <div className="flex items-center gap-2.5 text-sm text-zinc-300">
+              <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-exist-accent/30 border-t-exist-accent" />
+              <span>{message.content}</span>
+            </div>
           ) : messageType === 'assistant_understanding' ? (
             <p className="whitespace-pre-wrap text-zinc-100">{message.content}</p>
           ) : (

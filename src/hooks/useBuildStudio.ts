@@ -38,7 +38,6 @@ import {
   failApplyTransactionActivity,
   pauseBuildActivityForApproval,
   planActivityDescriptions,
-  understandActivityDescription,
 } from '../services/buildStudio/buildActivity'
 import { resolveConversationThread } from '../lib/conversationThread'
 import { buildAppliedResult, formatSimpleAppliedMessage } from '../services/buildStudio/appliedResponse'
@@ -111,6 +110,13 @@ import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
 import { runStudioAgentApi } from '../services/studioAgentApi'
 import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
+import {
+  classifyStudioInput,
+  conversationalOutcomeToEngine,
+  isLaunchReadOnlyQuery,
+  resolveConversationalResponse,
+  shouldInvokeBuildAgent,
+} from '../services/buildStudio/studioMessageRouter'
 import type { EnginePromptResult } from '../services/buildEngine/types'
 import type { FileOperation } from '../services/buildEngine/types'
 import {
@@ -900,6 +906,9 @@ export function useBuildStudio(build: Build) {
         return null
       }
 
+      const classified = classifyStudioInput(trimmed, studio.messages)
+      const isIgnore = /\b(ignorar|ignore)\b/i.test(trimmed)
+
       const userMsg: StudioMessage = {
         id: uid(),
         role: 'user',
@@ -908,11 +917,62 @@ export function useBuildStudio(build: Build) {
         messageType: 'user_message',
         createdAt: new Date().toISOString(),
       }
+
+      if (isLaunchReadOnlyQuery(classified)) {
+        const blockers = getEngineLaunchBlockers(build.id, studio, ctx, lang)
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: uid(),
+              role: 'exist' as const,
+              content: blockers,
+              outcome: 'info' as const,
+              messageType: 'assistant_clarification' as const,
+              status: 'completed' as const,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+          drawerTab: 'launch',
+        }))
+        return null
+      }
+
+      const conversational = resolveConversationalResponse(classified, {
+        ignoreCommand: isIgnore,
+        language: lang,
+      })
+      if (conversational && !shouldInvokeBuildAgent(classified)) {
+        const chatOutcome = conversationalOutcomeToEngine(conversational)
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: uid(),
+              role: 'exist' as const,
+              content: conversational.content,
+              outcome: chatOutcome,
+              messageType: 'assistant_clarification' as const,
+              status: 'completed' as const,
+              suggestions: conversational.suggestions,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }))
+        return null
+      }
+
       const existMsgId = uid()
       const existPlaceholder: StudioMessage = {
         id: existMsgId,
         role: 'exist',
-        content: lang === 'es' ? 'Entendiendo lo que pediste…' : 'Understanding what you asked…',
+        content: lang === 'es' ? 'Pensando…' : 'Thinking…',
         messageType: 'assistant_understanding',
         status: 'running',
         linkedUserMessageId: userMsg.id,
@@ -922,24 +982,8 @@ export function useBuildStudio(build: Build) {
 
       setThinking(true)
       setFeedback(null)
-      setConstructionPhase('interpret')
-      setActivityOpen(true)
 
-      const activity = createBuildActivity(existMsgId, trimmed, lang)
-      let commandActivity = completeBuildActivityStep(
-        activity,
-        'understand',
-        understandActivityDescription(trimmed, lang),
-      )
-      commandActivity = advanceBuildActivity(
-        commandActivity,
-        'context',
-        lang === 'es'
-          ? 'Revisando pantallas, estilo y estado actual…'
-          : 'Reviewing screens, style, and current state…',
-      )
-      setLiveActivity(commandActivity)
-
+      let commandActivity: BuildActivity | undefined
       let recentForEngine: StudioMessage[] = []
       let rollbackVersionId = ''
       persist((prev) => {
@@ -949,23 +993,6 @@ export function useBuildStudio(build: Build) {
       })
 
       try {
-        const pause = runControlRef.current.pause.bind(runControlRef.current)
-        await constructionPause(pause, runId)
-
-        setConstructionPhase('plan')
-        commandActivity = completeBuildActivityStep(
-          commandActivity,
-          'context',
-          lang === 'es' ? 'Contexto del producto leído.' : 'Product context loaded.',
-        )
-        commandActivity = advanceBuildActivity(
-          commandActivity,
-          'plan',
-          lang === 'es' ? 'Pensando qué hacer con tu pedido…' : 'Figuring out what to do with your request…',
-        )
-        setLiveActivity(commandActivity)
-        await constructionPause(pause, runId)
-
         ensureProjectFiles(build.id, ctx)
         const projectFileList = projectFiles.listFiles(build.id).map((f) => ({
           path: f.path,
@@ -977,23 +1004,44 @@ export function useBuildStudio(build: Build) {
         let agentError: string | null = null
 
         if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles) {
-          commandActivity = advanceBuildActivity(
-            commandActivity,
-            'plan',
-            lang === 'es' ? 'IA leyendo tu código y tu pedido…' : 'AI reading your code and request…',
-          )
-          setLiveActivity(commandActivity)
+          persist((prev) => ({
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content:
+                      lang === 'es'
+                        ? 'Leyendo tu código y preparando cambios…'
+                        : 'Reading your code and preparing changes…',
+                  }
+                : m,
+            ),
+          }))
 
           try {
+            const userId = build.userId?.trim() ?? ''
+            let cloudSynced = false
+            if (userId && STUDIO_CAPABILITIES.cloudFileStorage) {
+              try {
+                cloudSynced = await syncProjectFilesToCloud(build.id, userId)
+              } catch (syncErr) {
+                console.warn('[EXIST] Cloud file sync before agent failed:', syncErr)
+              }
+            }
+
             const agent = await withStudioTimeout(
               runStudioAgentApi({
+                buildId: build.id,
+                userId,
                 command: trimmed,
                 language: lang,
                 buildName: build.name,
                 originalIdea: build.originalIdea,
                 productType: ctx.productType,
                 market: ctx.market,
-                files: prepareFilesForAgent(projectFileList),
+                // Fallback en body solo si el sync a DB falló (payload recortado).
+                files: cloudSynced ? undefined : prepareFilesForAgent(projectFileList),
                 recentMessages: recentForEngine
                   .filter((m) => m.role === 'user' || m.role === 'exist')
                   .slice(-8)
@@ -1002,7 +1050,7 @@ export function useBuildStudio(build: Build) {
                     content: m.content,
                   })),
               }),
-              Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000),
+              Math.min(STUDIO_RUN_TIMEOUT_MS, 58_000),
             )
 
             const agentPlan = buildPlanFromAgentResponse(trimmed, lang, agent)
@@ -1066,7 +1114,9 @@ export function useBuildStudio(build: Build) {
                 : m,
             ),
           }))
-          persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
+          if (commandActivity) {
+            persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
+          }
           return null
         }
 
@@ -1112,16 +1162,11 @@ export function useBuildStudio(build: Build) {
           }))
           clearConstruction()
           setThinking(false)
-          persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
+          if (commandActivity) {
+            persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
+          }
           return null
         }
-
-        commandActivity = completeBuildActivityStep(
-          commandActivity,
-          'plan',
-          lang === 'es' ? 'Plan listo.' : 'Plan ready.',
-        )
-        setLiveActivity(commandActivity)
 
         const plan = engineResult.plan!
         pendingPlansRef.current.set(plan.id, plan)
@@ -1165,11 +1210,17 @@ export function useBuildStudio(build: Build) {
             }))
             clearConstruction()
             setThinking(false)
-            persistActivity(cancelBuildActivity(commandActivity, lang, 'github_gate'))
+            if (commandActivity) {
+              persistActivity(cancelBuildActivity(commandActivity, lang, 'github_gate'))
+            }
             return null
           }
 
           const understandingContent = buildUnderstandingLine(plan, proposal, ctx, lang, plan.screen)
+
+          commandActivity = createBuildActivity(existMsgId, trimmed, lang)
+          setLiveActivity(commandActivity)
+          setActivityOpen(true)
 
           persist((prev) => ({
             ...prev,
@@ -1247,7 +1298,9 @@ export function useBuildStudio(build: Build) {
             ...prev.activityLog,
           ].slice(0, 50),
         }))
-        persistActivity(pauseBuildActivityForApproval(commandActivity, lang))
+        if (commandActivity) {
+          persistActivity(pauseBuildActivityForApproval(commandActivity, lang))
+        }
         return proposal
       } catch (e) {
         if (e instanceof StudioRunCancelled) {

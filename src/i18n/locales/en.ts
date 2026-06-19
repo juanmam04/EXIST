@@ -685,6 +685,8 @@ export const en = {
     notTransformable:
       "This doesn't look transformable into a build yet. Describe the product or problem you have in mind.",
     network: 'We could not connect to EXIST. Check your connection and try again.',
+    networkProduction:
+      'Could not reach the EXIST server. Check your connection, wait a few seconds, and try again.',
     networkLocal: 'Could not connect to API. Run npm run dev and open http://localhost:5173',
     badResponse: 'Something failed on our side. Try again in a moment.',
     badResponseLocal: 'API unavailable. Run npm run dev and use http://localhost:5173',

@@ -685,6 +685,8 @@ export const es = {
     notTransformable:
       'Esto aún no parece transformable en un build. Describe el producto o problema que tienes en mente.',
     network: 'No pudimos conectar con EXIST. Revisa tu conexión e inténtalo de nuevo.',
+    networkProduction:
+      'No llegamos al servidor de EXIST. Revisá tu conexión, esperá unos segundos y probá de nuevo.',
     networkLocal: 'No se pudo conectar con la API. Ejecuta npm run dev y abre http://localhost:5173',
     badResponse: 'Algo falló de nuestro lado. Inténtalo de nuevo en un momento.',
     badResponseLocal: 'API no disponible. Ejecuta npm run dev y usa http://localhost:5173',

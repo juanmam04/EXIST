@@ -2,7 +2,8 @@ import { STUDIO_RUN_TIMEOUT_MS } from '../lib/studioConfig'
 import { apiNetworkErrorMessage, apiStudioAgentErrorMessage, apiUrl } from '../lib/api'
 import i18n from '../i18n/index'
 
-const AGENT_FETCH_TIMEOUT_MS = Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000)
+/** Slightly under Vercel's 60s function limit. */
+const AGENT_FETCH_TIMEOUT_MS = Math.min(STUDIO_RUN_TIMEOUT_MS, 58_000)
 
 export interface StudioAgentFileOperation {
   type: 'create' | 'update' | 'delete'
@@ -13,13 +14,16 @@ export interface StudioAgentFileOperation {
 }
 
 export interface StudioAgentRequest {
+  buildId?: string
+  userId?: string
   command: string
   language: 'es' | 'en'
   buildName: string
   originalIdea: string
   productType?: string
   market?: string
-  files: { path: string; content: string }[]
+  /** Fallback when server cannot load from cloud DB (local dev). */
+  files?: { path: string; content: string }[]
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
 }
 
@@ -30,13 +34,39 @@ export interface StudioAgentResponse {
   fileOperations: StudioAgentFileOperation[]
 }
 
+function agentHeaders(userId?: string): Record<string, string> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (userId?.trim()) headers['X-User-Id'] = userId.trim()
+  return headers
+}
+
+function buildAgentPayload(body: StudioAgentRequest): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    buildId: body.buildId,
+    command: body.command,
+    language: body.language,
+    buildName: body.buildName,
+    originalIdea: body.originalIdea,
+    productType: body.productType,
+    market: body.market,
+    recentMessages: body.recentMessages,
+  }
+  // Server loads from DB when buildId is set; inline files are fallback only.
+  if (body.files?.length) {
+    payload.files = body.files
+  }
+  return payload
+}
+
 export async function runStudioAgentApi(body: StudioAgentRequest): Promise<StudioAgentResponse> {
   let res: Response
   try {
     res = await fetch(apiUrl('/api/studio/agent'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      headers: agentHeaders(body.userId),
+      body: JSON.stringify(buildAgentPayload(body)),
+      credentials: 'same-origin',
+      cache: 'no-store',
       signal: AbortSignal.timeout(AGENT_FETCH_TIMEOUT_MS),
     })
   } catch (e) {

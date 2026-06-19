@@ -1,6 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { listCloudBuildFiles } from '../../server/buildFilesRepository.js'
+import { isDbConfigured } from '../../server/db.js'
 import { runStudioAgent, type StudioAgentFile } from '../../server/studioAgent.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../_lib.js'
+import { readUserId } from '../_userId.js'
 
 function readFiles(value: unknown): StudioAgentFile[] {
   if (!Array.isArray(value)) return []
@@ -30,6 +33,25 @@ function readRecentMessages(value: unknown): { role: 'user' | 'assistant'; conte
     .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }))
 }
 
+async function resolveAgentFiles(
+  req: VercelRequest,
+  buildId: string,
+  inlineFiles: StudioAgentFile[],
+): Promise<StudioAgentFile[]> {
+  const userId = readUserId(req)
+  if (buildId && userId && isDbConfigured()) {
+    try {
+      const cloud = await listCloudBuildFiles(buildId, userId)
+      if (cloud.length > 0) {
+        return cloud.map((f) => ({ path: f.path, content: f.content }))
+      }
+    } catch (error) {
+      console.warn('[EXIST] Studio agent: cloud file load failed, using inline files:', error)
+    }
+  }
+  return inlineFiles
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     methodNotAllowed(res, 'POST')
@@ -37,6 +59,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const body = readJsonBody<{
+    buildId?: string
     command?: string
     language?: 'es' | 'en'
     buildName?: string
@@ -49,6 +72,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const command = typeof body.command === 'string' ? body.command.trim() : ''
   const language = body.language === 'es' ? 'es' : 'en'
+  const buildId = typeof body.buildId === 'string' ? body.buildId.trim() : ''
 
   if (!command) {
     res.status(400).json({ error: 'command is required.' })
@@ -60,9 +84,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
-  const files = readFiles(body.files)
+  const inlineFiles = readFiles(body.files)
+  const files = await resolveAgentFiles(req, buildId, inlineFiles)
+
   if (files.length === 0) {
-    res.status(400).json({ error: 'At least one project file is required.' })
+    res.status(400).json({
+      error: isDbConfigured()
+        ? 'No project files found. Open the build again or sync files to the cloud.'
+        : 'At least one project file is required.',
+    })
     return
   }
 
@@ -86,4 +116,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (error) {
     handleApiError(res, error, 'Studio agent')
   }
+}
+
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '1mb',
+    },
+  },
+  maxDuration: 60,
 }
