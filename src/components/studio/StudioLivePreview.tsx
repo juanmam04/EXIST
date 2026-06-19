@@ -16,7 +16,7 @@ import {
   syncLivePreview,
   type LivePreviewSyncResult,
 } from '../../services/preview/livePreviewService'
-import { buildSandpackFiles, sandpackBundleKey } from '../../services/preview/sandpackBundle'
+import { buildPreviewBundle, previewBundleKey } from '../../services/preview/previewBundle'
 
 const StudioBrowserPreview = lazy(() =>
   import('./StudioBrowserPreview').then((m) => ({ default: m.StudioBrowserPreview })),
@@ -81,10 +81,10 @@ export function StudioLivePreview({
   const iframeRef = useRef<HTMLIFrameElement>(null)
 
   const sandpackFiles = useMemo(
-    () => buildSandpackFiles(build.id, ctx, activeRoute),
+    () => buildPreviewBundle(build.id, ctx, activeRoute),
     [build.id, ctx, activeRoute, syncKey],
   )
-  const bundleKey = sandpackBundleKey(build.id, syncKey, activeRoute)
+  const bundleKey = previewBundleKey(build.id, syncKey, activeRoute)
   const hasProject = sandpackFiles !== null
 
   const routePath = previewRouteToPath(activeRoute)

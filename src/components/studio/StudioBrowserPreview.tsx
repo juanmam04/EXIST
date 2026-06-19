@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { buildPreviewSrcDoc, bundlePreviewInBrowser } from '../../services/preview/browserPreviewBundler'
-import type { PreviewBundleFiles } from '../../services/preview/sandpackBundle'
-import { previewFilesToRecord } from '../../services/preview/sandpackBundle'
+import { bundleCloudPreview } from '../../services/preview/cloudPreviewService'
+import type { PreviewBundleFiles } from '../../services/preview/previewBundle'
 
 interface StudioBrowserPreviewProps {
   files: PreviewBundleFiles
@@ -22,10 +21,15 @@ export function StudioBrowserPreview({ files, bundleKey, title }: StudioBrowserP
     setError(null)
     setSrcDoc(null)
 
-    void bundlePreviewInBrowser(previewFilesToRecord(files))
-      .then((js) => {
+    void bundleCloudPreview(files, title)
+      .then((result) => {
         if (cancelled) return
-        setSrcDoc(buildPreviewSrcDoc(js, title))
+        if (!result.ok || !result.html) {
+          setError(result.error ?? t('studio.livePreview.cloudBundleFailed'))
+          setLoading(false)
+          return
+        }
+        setSrcDoc(result.html)
         setLoading(false)
       })
       .catch((e: unknown) => {

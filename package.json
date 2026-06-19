@@ -19,7 +19,8 @@
     "grant-admin": "tsx scripts/grant-admin.ts",
     "setup:google-oauth": "tsx scripts/setup-google-oauth.ts",
     "test:studio": "tsx scripts/test-build-studio.ts",
-    "test:engine": "tsx scripts/test-build-engine.ts"
+    "test:engine": "tsx scripts/test-build-engine.ts",
+    "test:preview": "tsx scripts/test-preview-bundle.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.100.1",
@@ -29,7 +30,7 @@
     "@xterm/xterm": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
-    "esbuild-wasm": "^0.25.0",
+    "esbuild": "^0.25.0",
     "express": "^5.2.1",
     "i18next": "^26.3.1",
     "monaco-editor": "^0.55.1",
