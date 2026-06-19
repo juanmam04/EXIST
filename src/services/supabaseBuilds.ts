@@ -1,18 +1,21 @@
 import { supabase } from '../lib/supabase'
 import type { Build } from '../types/build'
 
+/** Row shape from Postgres — supports server schema and legacy schema.sql layout. */
 interface BuildRow {
   id: string
   user_id: string
   name: string
   original_idea: string
-  mode: string
-  build_readiness: number
-  launch_readiness: number
-  data: {
+  execution_system?: Build['executionSystem']
+  workspace?: Build['workspace']
+  mode?: string
+  build_readiness?: number
+  launch_readiness?: number
+  data?: {
     executionSystem?: Build['executionSystem']
-    workspace?: Build['workspace']
     execution_system?: Build['executionSystem']
+    workspace?: Build['workspace']
     workspace_legacy?: Build['workspace']
   }
   created_at: string
@@ -21,8 +24,9 @@ interface BuildRow {
 
 function rowToBuild(row: BuildRow): Build | null {
   const data = row.data ?? {}
-  const executionSystem = data.executionSystem ?? data.execution_system
-  const workspace = data.workspace ?? data.workspace_legacy
+  const executionSystem =
+    row.execution_system ?? data.executionSystem ?? data.execution_system
+  const workspace = row.workspace ?? data.workspace ?? data.workspace_legacy
   if (!executionSystem || !workspace) return null
 
   return {
@@ -43,13 +47,8 @@ function buildToRow(build: Build) {
     user_id: build.userId,
     name: build.name,
     original_idea: build.originalIdea,
-    mode: build.workspace.currentMode,
-    build_readiness: build.workspace.buildReadiness,
-    launch_readiness: build.workspace.launchReadiness,
-    data: {
-      executionSystem: build.executionSystem,
-      workspace: build.workspace,
-    },
+    execution_system: build.executionSystem,
+    workspace: build.workspace,
     created_at: build.createdAt,
     updated_at: build.updatedAt,
   }
