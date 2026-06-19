@@ -19,10 +19,23 @@ interface PreviewSession {
   url: string
   ready: boolean
   lastSyncAt: number
+  logs: string[]
 }
 
 const sessions = new Map<string, PreviewSession>()
 const usedPorts = new Set<number>()
+
+function appendPreviewLog(buildId: string, line: string, stream: 'out' | 'err'): void {
+  const session = sessions.get(buildId)
+  if (!session) return
+  const prefix = stream === 'err' ? '[stderr] ' : ''
+  for (const part of line.split('\n').filter(Boolean)) {
+    session.logs.push(`${prefix}${part}`)
+  }
+  if (session.logs.length > 600) {
+    session.logs.splice(0, session.logs.length - 600)
+  }
+}
 
 function ensureDir(dir: string): void {
   fs.mkdirSync(dir, { recursive: true })
@@ -104,11 +117,17 @@ function spawnVite(buildId: string, wsDir: string, port: number): ChildProcess {
 
   proc.stdout?.on('data', (chunk: Buffer) => {
     const line = chunk.toString().trim()
-    if (line) console.log(`[preview:${buildId}] ${line}`)
+    if (line) {
+      console.log(`[preview:${buildId}] ${line}`)
+      appendPreviewLog(buildId, line, 'out')
+    }
   })
   proc.stderr?.on('data', (chunk: Buffer) => {
     const line = chunk.toString().trim()
-    if (line && !line.includes('[vite]')) console.warn(`[preview:${buildId}] ${line}`)
+    if (line) {
+      if (!line.includes('[vite]')) console.warn(`[preview:${buildId}] ${line}`)
+      appendPreviewLog(buildId, line, 'err')
+    }
   })
 
   proc.on('exit', (code) => {
@@ -155,9 +174,10 @@ export async function syncPreview(input: SyncPreviewInput): Promise<SyncPreviewR
       usedPorts.add(port)
       const proc = spawnVite(buildId, wsDir, port)
       const url = `http://127.0.0.1:${port}`
-      session = { buildId, port, process: proc, url, ready: false, lastSyncAt: Date.now() }
+      session = { buildId, port, process: proc, url, ready: false, lastSyncAt: Date.now(), logs: [] }
       sessions.set(buildId, session)
       restarted = true
+      appendPreviewLog(buildId, `Starting Vite preview on port ${port}…`, 'out')
       await waitForHttp(url)
       session.ready = true
     } else {
@@ -181,6 +201,10 @@ export function getPreviewStatus(buildId: string): { url: string; port: number; 
   const session = sessions.get(buildId)
   if (!session) return null
   return { url: session.url, port: session.port, ready: session.ready }
+}
+
+export function getPreviewLogs(buildId: string): string[] {
+  return sessions.get(buildId)?.logs ?? []
 }
 
 export function stopPreview(buildId: string): void {

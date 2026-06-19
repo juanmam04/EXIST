@@ -10,7 +10,9 @@ export function StudioHonestyBar() {
   ]
   if (STUDIO_CAPABILITIES.realGitHub) items.push(t('studio.honesty.gitReal'))
   else items.push(t('studio.honesty.gitMock'))
-  if (!STUDIO_CAPABILITIES.realDeploy) items.push(t('studio.honesty.deployLater'))
+  if (STUDIO_CAPABILITIES.cloudFileStorage) items.push(t('studio.honesty.cloudFiles'))
+  if (STUDIO_CAPABILITIES.realDeploy) items.push(t('studio.honesty.deployReady'))
+  else items.push(t('studio.honesty.deployLater'))
 
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-white/[0.04] px-4 py-2 lg:px-5">

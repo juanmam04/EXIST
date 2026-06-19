@@ -1,5 +1,5 @@
 import type { Express } from 'express'
-import { getPreviewStatus, stopPreview, syncPreview } from './preview/previewManager.js'
+import { getPreviewStatus, getPreviewLogs, stopPreview, syncPreview } from './preview/previewManager.js'
 
 export function registerPreviewRoutes(app: Express): void {
   app.post('/api/preview/:buildId/sync', async (req, res) => {
@@ -31,6 +31,10 @@ export function registerPreviewRoutes(app: Express): void {
       return
     }
     res.json(status)
+  })
+
+  app.get('/api/preview/:buildId/logs', (req, res) => {
+    res.json({ logs: getPreviewLogs(req.params.buildId) })
   })
 
   app.delete('/api/preview/:buildId', (req, res) => {

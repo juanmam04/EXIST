@@ -6,6 +6,7 @@ const AUTO_APPLY_INTENTS = new Set<StudioIntent | string>([
   'change_accent_color',
   'change_background_color',
   'fix_error',
+  'llm_agent',
 ])
 
 /** Medium/large — show plan card and require Apply. */

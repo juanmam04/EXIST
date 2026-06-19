@@ -14,10 +14,10 @@ export const STUDIO_CAPABILITIES = {
   envAndExternalTracking: true,
   realGitHub: viteEnv.VITE_STUDIO_REAL_GITHUB === 'true',
   mockGitHub: viteEnv.VITE_STUDIO_REAL_GITHUB !== 'true',
-  mockPublish: true,
-  realDeploy: false,
-  cloudFileStorage: false,
-  llmFileGeneration: false,
+  mockPublish: viteEnv.VITE_STUDIO_REAL_DEPLOY !== 'true',
+  realDeploy: viteEnv.VITE_STUDIO_REAL_DEPLOY === 'true',
+  cloudFileStorage: viteEnv.VITE_STUDIO_CLOUD_FILES !== 'false',
+  llmFileGeneration: true,
 } as const
 
 export type StudioCapabilityKey = keyof typeof STUDIO_CAPABILITIES

@@ -59,6 +59,7 @@ import { normalizeStudioIntent } from '../services/buildStudio/intentNormalizer'
 import {
   applyBuildPlan,
   createEngineVersionMeta,
+  ensureProjectFiles,
   getEngineLaunchBlockers,
   handleBuildPrompt,
   planToProposal,
@@ -106,6 +107,15 @@ import {
 import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
+import { runStudioAgentApi } from '../services/studioAgentApi'
+import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
+import type { EnginePromptResult } from '../services/buildEngine/types'
+import type { FileOperation } from '../services/buildEngine/types'
+import {
+  hydrateProjectFilesFromCloud,
+  syncProjectFilesToCloud,
+} from '../services/projectFiles/projectFileCloud'
+import { deployBuildToVercel, fetchPreviewLogs } from '../services/studioDeployApi'
 
 function uid(): string {
   return crypto.randomUUID()
@@ -147,6 +157,10 @@ export function useBuildStudio(build: Build) {
   const [saveChangesOpen, setSaveChangesOpen] = useState(false)
   const [pendingSaveVersionId, setPendingSaveVersionId] = useState<string | null>(null)
   const [githubBusy, setGithubBusy] = useState(false)
+  const [filesVersion, setFilesVersion] = useState(0)
+  const [lastFileDiffs, setLastFileDiffs] = useState<FileOperation[]>([])
+  const [previewLogs, setPreviewLogs] = useState<string[]>([])
+  const [deploying, setDeploying] = useState(false)
 
   const studio = useMemo(
     () => migrateStudioState(build.workspace.studio, build),
@@ -257,8 +271,22 @@ export function useBuildStudio(build: Build) {
 
   const projectFilesList = useMemo(
     () => projectFiles.listFiles(build.id),
-    [build.id, studio.versions.length, studio.activeVersionId],
+    [build.id, studio.versions.length, studio.activeVersionId, filesVersion],
   )
+
+  useEffect(() => {
+    if (!build.userId) return
+    void hydrateProjectFilesFromCloud(build.id, build.userId).then((hydrated) => {
+      if (hydrated) setFilesVersion((v) => v + 1)
+    })
+  }, [build.id, build.userId])
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void fetchPreviewLogs(build.id).then(setPreviewLogs)
+    }, 2500)
+    return () => window.clearInterval(id)
+  }, [build.id])
 
   const projectStats = useMemo(
     () => ({
@@ -425,6 +453,9 @@ export function useBuildStudio(build: Build) {
 
         setConstructionPhase('write', { fileCount: plan.fileOperations.length })
         const result = applyBuildPlan(build.id, plan, ctx, versionId)
+        void syncProjectFilesToCloud(build.id, build.userId, plan.title, plan.command, versionId)
+        setLastFileDiffs(plan.fileOperations)
+        setFilesVersion((v) => v + 1)
         const nextPreviewRoute = previewRouteAfterPlan(plan, snapshotStudio.previewRoute)
 
         const afterSnapshot = captureTransactionSnapshot({
@@ -796,12 +827,62 @@ export function useBuildStudio(build: Build) {
         setLiveActivity(commandActivity)
         await constructionPause(pause, runId)
 
-        const engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
+        let engineResult: EnginePromptResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
           previewRoute: studio.previewRoute,
           pageIds: studio.appState.pages.map((p) => p.id),
           build,
           studio,
         })
+
+        if (engineResult.outcome !== 'proposed' && engineResult.outcome !== 'read_only') {
+          ensureProjectFiles(build.id, ctx)
+          const files = projectFiles.listFiles(build.id).map((f) => ({
+            path: f.path,
+            content: f.content,
+          }))
+
+          commandActivity = advanceBuildActivity(
+            commandActivity,
+            'plan',
+            lang === 'es' ? 'Pensando con IA sobre tu código…' : 'Thinking with AI about your code…',
+          )
+          setLiveActivity(commandActivity)
+
+          try {
+            const agent = await runStudioAgentApi({
+              command: trimmed,
+              language: lang,
+              buildName: build.name,
+              originalIdea: build.originalIdea,
+              productType: ctx.productType,
+              market: ctx.market,
+              files,
+              recentMessages: recentForEngine
+                .filter((m) => m.role === 'user' || m.role === 'exist')
+                .slice(-8)
+                .map((m) => ({
+                  role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
+                  content: m.content,
+                })),
+            })
+
+            const agentPlan = buildPlanFromAgentResponse(trimmed, lang, agent)
+            if (agentPlan) {
+              engineResult = {
+                outcome: 'proposed',
+                message: agent.message,
+                plan: agentPlan,
+              }
+            } else {
+              engineResult = {
+                outcome: agent.outcome === 'clarification' ? 'clarification' : 'info',
+                message: agent.message,
+              }
+            }
+          } catch (agentErr) {
+            console.warn('[EXIST] Studio LLM agent failed, using rule engine result:', agentErr)
+          }
+        }
 
         if (engineResult.outcome !== 'proposed') {
           const content =
@@ -1529,6 +1610,55 @@ export function useBuildStudio(build: Build) {
     return count
   }, [build.id, build.name, locale, studio])
 
+  const saveProjectFile = useCallback(
+    (path: string, content: string) => {
+      projectFiles.writeFile(build.id, path, content, 'user')
+      setFilesVersion((v) => v + 1)
+      const nextApp = refreshPreviewFromFiles(build.id, ctx)
+      persist((prev) => ({
+        ...prev,
+        appState: nextApp,
+        status: 'ready',
+      }))
+      void syncProjectFilesToCloud(build.id, build.userId, 'Manual edit', path)
+      setFeedback(locale === 'es' ? 'Archivo guardado.' : 'File saved.')
+    },
+    [build.id, build.userId, ctx, locale, persist],
+  )
+
+  const deployProject = useCallback(async () => {
+    const files = projectFiles.listFiles(build.id).map((f) => ({ path: f.path, content: f.content }))
+    if (!files.length) {
+      setFeedback(locale === 'es' ? 'No hay archivos para desplegar.' : 'No files to deploy.')
+      return null
+    }
+    setDeploying(true)
+    setFeedback(null)
+    try {
+      const result = await deployBuildToVercel(build.name, files, build.userId)
+      persist((prev) => ({
+        ...prev,
+        gitSync: {
+          ...prev.gitSync,
+          deployPreviewUrl: result.url || prev.gitSync.deployPreviewUrl,
+          deployStatus: result.status === 'READY' ? 'ready' : 'building',
+        },
+      }))
+      setFeedback(
+        locale === 'es'
+          ? `Deploy iniciado${result.url ? `: ${result.url}` : ''}`
+          : `Deploy started${result.url ? `: ${result.url}` : ''}`,
+      )
+      return result
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Deploy failed'
+      setFeedback(msg)
+      return null
+    } finally {
+      setDeploying(false)
+    }
+  }, [build.id, build.name, build.userId, locale, persist])
+
   const newChat = useCallback(() => {
     if (busy) return
     runControlRef.current.cancel()
@@ -1569,7 +1699,12 @@ export function useBuildStudio(build: Build) {
     feedback,
     projectFiles: projectFilesList,
     projectStats,
+    lastFileDiffs,
+    previewLogs,
+    deploying,
     exportProject,
+    saveProjectFile,
+    deployProject,
     sendCommand,
     stopConstruction,
     rollbackMessage,

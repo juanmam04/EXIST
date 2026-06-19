@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import type { Build } from '../types/build'
+import { STUDIO_CAPABILITIES } from '../lib/studioConfig'
 import { StudioChatSidebar } from '../components/studio/StudioChatSidebar'
 import { BuildActivityPanel } from '../components/studio/BuildActivityPanel'
 import { StudioChatPanel } from '../components/studio/StudioChatPanel'
@@ -59,7 +60,12 @@ function BuildStudioContent({ build }: { build: Build }) {
     feedback,
     projectStats,
     projectFiles,
+    lastFileDiffs,
+    previewLogs,
+    deploying,
     exportProject,
+    saveProjectFile,
+    deployProject,
     stopConstruction,
     rollbackMessage,
     newChat,
@@ -88,12 +94,23 @@ function BuildStudioContent({ build }: { build: Build }) {
   }, [studio.activeChatId])
 
   const handlePublish = () => {
+    if (STUDIO_CAPABILITIES.realDeploy) return
     if (requiresGitHubForDeploy() && !isRepoConnected(studio)) {
       setGithubSetupOpen(true)
       return
     }
     setPublishMock(true)
   }
+
+  const handleDeploy = () => {
+    if (requiresGitHubForDeploy() && !isRepoConnected(studio)) {
+      setGithubSetupOpen(true)
+      return
+    }
+    void deployProject()
+  }
+
+  const deployUrl = studio.gitSync.deployPreviewUrl
 
   const handleSend = async () => {
     const cmd = input.trim()
@@ -116,8 +133,12 @@ function BuildStudioContent({ build }: { build: Build }) {
         versionNumber={projectStats.versionNumber}
         pageCount={projectStats.pageCount}
         feedback={feedback}
+        realDeploy={STUDIO_CAPABILITIES.realDeploy}
+        deploying={deploying}
+        deployUrl={deployUrl}
         onSave={() => saveManualVersion()}
         onPublish={handlePublish}
+        onDeploy={handleDeploy}
         onExport={() => exportProject()}
       />
 
@@ -202,9 +223,12 @@ function BuildStudioContent({ build }: { build: Build }) {
               <StudioDrawer
                 studio={studio}
                 projectFiles={projectFiles}
+                lastFileDiffs={lastFileDiffs}
+                previewLogs={previewLogs}
                 launchScore={launchScore}
                 launchBlockers={launchBlockers}
                 activeVersion={activeVersion}
+                onSaveFile={saveProjectFile}
                 onTabChange={setDrawerTab}
                 onRestoreVersion={restoreVersionById}
                 onMarkExternalDone={markExternalDone}
@@ -245,11 +269,7 @@ function BuildStudioContent({ build }: { build: Build }) {
       />
 
       <Modal open={publishMock} onClose={() => setPublishMock(false)} title={t('studio.publishTitle')}>
-        <p className="text-sm leading-relaxed text-zinc-400">
-          {requiresGitHubForDeploy() && !isRepoConnected(studio)
-            ? t('studio.github.deployRequiresGitHub')
-            : t('studio.publishSubtitle')}
-        </p>
+        <p className="text-sm leading-relaxed text-zinc-400">{t('studio.publishSubtitle')}</p>
         <div className="mt-4 rounded-xl border border-exist-accent/20 bg-exist-accent/5 px-4 py-3 text-center text-sm text-exist-accent">
           {build.name}
         </div>

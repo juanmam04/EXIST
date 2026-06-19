@@ -213,6 +213,24 @@ export const es = {
       gitMock: 'Subir a GitHub — próximamente',
       gitReal: 'GitHub real — repos y PRs en tu cuenta',
       deployLater: 'Publicar en internet — próximamente',
+      cloudFiles: 'Archivos sincronizados en la nube',
+      deployReady: 'Deploy a Vercel disponible',
+    },
+    editor: {
+      unsavedConfirm: 'Tenés cambios sin guardar. ¿Cambiar de archivo igual?',
+      selectFile: 'Elegí un archivo para editar.',
+    },
+    diff: {
+      title: 'Diff de archivos',
+      empty: 'Sin diff de archivos en el último paso.',
+    },
+    terminal: {
+      hint: 'Logs del preview local y actividad del agente.',
+    },
+    deploy: {
+      action: 'Publicar en Vercel',
+      inProgress: 'Desplegando…',
+      openUrl: 'Abrir sitio',
     },
     publishTitle: 'Compartir vista previa',
     publishSubtitle:

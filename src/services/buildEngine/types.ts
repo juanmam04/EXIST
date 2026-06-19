@@ -3,7 +3,7 @@ import type { ChangeArea } from '../../types/studio'
 import type { ExternalSetupItem, StudioEnvVar } from '../../types/studio'
 import type { GeneratedApp } from '../../types/studio'
 
-export type EngineIntent = StudioIntent | 'email_or_contact' | 'url' | 'unclear' | 'change_copy'
+export type EngineIntent = StudioIntent | 'email_or_contact' | 'url' | 'unclear' | 'change_copy' | 'llm_agent'
 
 export type FileOperationType = 'create' | 'update' | 'delete'
 

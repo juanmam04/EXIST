@@ -15,8 +15,12 @@ interface StudioHeaderProps {
   versionNumber: number
   pageCount: number
   feedback: string | null
+  realDeploy?: boolean
+  deploying?: boolean
+  deployUrl?: string | null
   onSave: () => void
   onPublish: () => void
+  onDeploy?: () => void
   onExport: () => void
 }
 
@@ -27,8 +31,12 @@ export function StudioHeader({
   versionNumber,
   pageCount,
   feedback,
+  realDeploy = false,
+  deploying = false,
+  deployUrl,
   onSave,
   onPublish,
+  onDeploy,
   onExport,
 }: StudioHeaderProps) {
   const { t } = useTranslation()
@@ -108,15 +116,32 @@ export function StudioHeader({
             <Button variant="secondary" size="sm" onClick={onSave}>
               {t('studio.saveVersion')}
             </Button>
-            <Button variant="secondary" size="sm" onClick={onPublish}>
+            <Button variant="secondary" size="sm" onClick={onPublish} disabled={realDeploy}>
               {t('studio.publishPreview')}
             </Button>
             <Button variant="ghost" size="sm" onClick={onExport}>
               {t('studio.export')}
             </Button>
-            <Button variant="ghost" size="sm" disabled title={t('studio.deployLater')}>
-              {t('studio.deployLater')}
-            </Button>
+            {realDeploy ? (
+              deployUrl ? (
+                <a href={deployUrl} target="_blank" rel="noreferrer">
+                  <Button variant="secondary" size="sm">{t('studio.deploy.openUrl')}</Button>
+                </a>
+              ) : (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={deploying}
+                  onClick={() => onDeploy?.()}
+                >
+                  {deploying ? t('studio.deploy.inProgress') : t('studio.deploy.action')}
+                </Button>
+              )
+            ) : (
+              <Button variant="ghost" size="sm" disabled title={t('studio.deployLater')}>
+                {t('studio.deployLater')}
+              </Button>
+            )}
           </div>
 
           <div className="flex gap-1.5 sm:hidden">

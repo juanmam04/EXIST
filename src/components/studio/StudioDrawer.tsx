@@ -9,7 +9,10 @@ import type {
   StudioVersion,
 } from '../../types/studio'
 import type { ProjectFile } from '../../types/projectFiles'
-import { friendlyPartLabel } from '../../lib/studioFriendlyLabels'
+import type { FileOperation } from '../../services/buildEngine/types'
+import { StudioFileEditor } from './StudioFileEditor'
+import { StudioFileDiff } from './StudioFileDiff'
+import { StudioTerminal } from './StudioTerminal'
 import { copyEnvTemplateFromStudio } from '../../services/projectFiles/exportProject'
 import { Button } from '../ui/Button'
 import { useTranslation } from 'react-i18next'
@@ -43,85 +46,55 @@ function areaLabel(area: string, t: (k: string) => string): string {
   return translated === key ? area : translated
 }
 
-function ChangesTab({ changes }: { changes: StudioChange[] }) {
+function ChangesTab({
+  changes,
+  fileDiffs,
+}: {
+  changes: StudioChange[]
+  fileDiffs: FileOperation[]
+}) {
   const { t } = useTranslation()
-  if (!changes.length) {
+  if (!changes.length && !fileDiffs.length) {
     return <p className="text-sm text-zinc-500">{t('studio.drawer.changesEmpty')}</p>
   }
   return (
-    <ul className="space-y-2">
-      {changes.map((c) => (
-        <li key={c.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`text-[10px] uppercase ${AREA_COLORS[c.area] ?? 'text-zinc-400'}`}>
-              {areaLabel(c.area, t)}
-            </span>
-            <span className={`rounded-full border px-1.5 py-0.5 text-[9px] ${
-              c.status === 'applied' ? 'border-emerald-500/30 text-emerald-400' :
-              c.status === 'external_required' ? 'border-amber-500/30 text-amber-300' :
-              'border-zinc-600 text-zinc-500'
-            }`}>
-              {t(`studio.drawer.changeStatus.${c.status}`)}
-            </span>
-            {c.versionId && (
-              <span className="text-[9px] text-zinc-600">{t('studio.drawer.versionLinked')}</span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-zinc-200">{c.label}</p>
-          {c.relatedPage && (
-            <p className="text-[10px] text-zinc-600">{t('studio.drawer.page', { page: c.relatedPage })}</p>
-          )}
-          {c.createdAt && (
-            <p className="text-[10px] text-zinc-600">{new Date(c.createdAt).toLocaleString()}</p>
-          )}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-function FilesTab({ files }: { files: ProjectFile[] }) {
-  const { t, i18n } = useTranslation()
-  const [expanded, setExpanded] = useState<string | null>(null)
-  const locale = i18n.language.startsWith('es') ? 'es' : 'en'
-
-  if (!files.length) {
-    return (
-      <div className="space-y-2">
-        <p className="text-sm text-zinc-500">{t('studio.drawer.filesEmpty')}</p>
-        <p className="text-xs text-zinc-600">{t('studio.drawer.filesEmptyHint')}</p>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-2">
-      <p className="text-xs text-zinc-500">{t('studio.drawer.filesHint', { count: files.length })}</p>
-      <ul className="max-h-56 space-y-1 overflow-y-auto">
-        {files.map((f) => {
-          const label = friendlyPartLabel(f.path, locale)
-          const isOpen = expanded === f.path
-          return (
-            <li key={f.path} className="rounded-xl border border-white/[0.06] bg-white/[0.02]">
-              <button
-                type="button"
-                onClick={() => setExpanded(isOpen ? null : f.path)}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-white/5"
-              >
-                <span className="text-zinc-200">{label}</span>
-                <span className="shrink-0 text-[10px] text-zinc-600">
-                  {isOpen ? t('studio.drawer.hideTechnical') : t('studio.drawer.showTechnical')}
+    <div className="space-y-4">
+      {fileDiffs.length > 0 && (
+        <div>
+          <p className="mb-2 text-[10px] uppercase tracking-wide text-zinc-500">{t('studio.diff.title')}</p>
+          <StudioFileDiff diffs={fileDiffs} />
+        </div>
+      )}
+      {changes.length > 0 && (
+        <ul className="space-y-2">
+          {changes.map((c) => (
+            <li key={c.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`text-[10px] uppercase ${AREA_COLORS[c.area] ?? 'text-zinc-400'}`}>
+                  {areaLabel(c.area, t)}
                 </span>
-              </button>
-              {isOpen && (
-                <pre className="max-h-36 overflow-auto border-t border-exist-border px-3 py-2 font-mono text-[10px] leading-relaxed text-zinc-500">
-                  {f.content.length > 2000 ? `${f.content.slice(0, 2000)}\n…` : f.content}
-                </pre>
+                <span className={`rounded-full border px-1.5 py-0.5 text-[9px] ${
+                  c.status === 'applied' ? 'border-emerald-500/30 text-emerald-400' :
+                  c.status === 'external_required' ? 'border-amber-500/30 text-amber-300' :
+                  'border-zinc-600 text-zinc-500'
+                }`}>
+                  {t(`studio.drawer.changeStatus.${c.status}`)}
+                </span>
+                {c.versionId && (
+                  <span className="text-[9px] text-zinc-600">{t('studio.drawer.versionLinked')}</span>
+                )}
+              </div>
+              <p className="mt-1 text-sm text-zinc-200">{c.label}</p>
+              {c.relatedPage && (
+                <p className="text-[10px] text-zinc-600">{t('studio.drawer.page', { page: c.relatedPage })}</p>
+              )}
+              {c.createdAt && (
+                <p className="text-[10px] text-zinc-600">{new Date(c.createdAt).toLocaleString()}</p>
               )}
             </li>
-          )
-        })}
-      </ul>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
@@ -265,22 +238,25 @@ function EnvironmentTab({
   )
 }
 
-function LogsTab({ logs }: { logs: StudioActivity[] }) {
+function LogsTab({
+  activityLog,
+  previewLogs,
+}: {
+  activityLog: StudioActivity[]
+  previewLogs: string[]
+}) {
   const { t } = useTranslation()
-  if (!logs.length) return <p className="text-sm text-zinc-500">{t('studio.drawer.logsEmpty')}</p>
+  const agentLogs = activityLog.map(
+    (log) =>
+      `${new Date(log.timestamp).toLocaleTimeString()} · ${log.status} · ${log.userPrompt.slice(0, 80)}`,
+  )
   return (
-    <ul className="max-h-48 space-y-2 overflow-y-auto">
-      {logs.map((log) => (
-        <li key={log.id} className="rounded-lg border border-exist-border px-3 py-2 text-xs">
-          <span className="text-zinc-600">{new Date(log.timestamp).toLocaleTimeString()}</span>
-          <span className="ml-2 text-zinc-400">{log.status}</span>
-          <p className="mt-1 text-zinc-300">{log.userPrompt.slice(0, 100)}</p>
-          {log.appliedChanges.length > 0 && (
-            <p className="mt-1 text-emerald-400/80">→ {log.appliedChanges.join(', ')}</p>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="space-y-4">
+      <StudioTerminal logs={previewLogs} agentLogs={agentLogs} />
+      {!activityLog.length && !previewLogs.length && (
+        <p className="text-sm text-zinc-500">{t('studio.drawer.logsEmpty')}</p>
+      )}
+    </div>
   )
 }
 
@@ -327,10 +303,13 @@ function LaunchTab({
 interface StudioDrawerProps {
   studio: StudioState
   projectFiles: ProjectFile[]
+  lastFileDiffs: FileOperation[]
+  previewLogs: string[]
   launchScore: number
   launchBlockers: string[]
   activeVersion?: StudioVersion
   githubBusy?: boolean
+  onSaveFile: (path: string, content: string) => void
   onTabChange: (tab: StudioDrawerTab) => void
   onRestoreVersion: (id: string) => void
   onMarkExternalDone: (id: string) => void
@@ -347,10 +326,13 @@ interface StudioDrawerProps {
 export function StudioDrawer({
   studio,
   projectFiles,
+  lastFileDiffs,
+  previewLogs,
   launchScore,
   launchBlockers,
   activeVersion,
   githubBusy = false,
+  onSaveFile,
   onTabChange,
   onRestoreVersion,
   onMarkExternalDone,
@@ -388,8 +370,12 @@ export function StudioDrawer({
         ))}
       </div>
       <div className="exist-studio-chat-scroll max-h-full flex-1 overflow-y-auto px-4 py-4">
-        {studio.drawerTab === 'changes' && <ChangesTab changes={studio.lastChanges} />}
-        {studio.drawerTab === 'files' && <FilesTab files={projectFiles} />}
+        {studio.drawerTab === 'changes' && (
+          <ChangesTab changes={studio.lastChanges} fileDiffs={lastFileDiffs} />
+        )}
+        {studio.drawerTab === 'files' && (
+          <StudioFileEditor files={projectFiles} onSaveFile={onSaveFile} />
+        )}
         {studio.drawerTab === 'versions' && (
           <VersionsTab versions={studio.versions} activeId={studio.activeVersionId} onRestore={onRestoreVersion} />
         )}
@@ -399,7 +385,9 @@ export function StudioDrawer({
         {studio.drawerTab === 'environment' && (
           <EnvironmentTab vars={studio.envVars} onUpdate={onUpdateEnvVar} />
         )}
-        {studio.drawerTab === 'logs' && <LogsTab logs={studio.activityLog} />}
+        {studio.drawerTab === 'logs' && (
+          <LogsTab activityLog={studio.activityLog} previewLogs={previewLogs} />
+        )}
         {studio.drawerTab === 'launch' && (
           <LaunchTab items={studio.launchReadiness} score={launchScore} blockers={launchBlockers} />
         )}

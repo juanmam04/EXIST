@@ -41,7 +41,11 @@ import type { Build } from '../src/types/build.js'
 import type { User } from '../src/types/user.js'
 import { registerGitHubRoutes } from './githubRoutes.js'
 import { registerPreviewRoutes } from './previewRoutes.js'
+import { registerStudioFilesRoutes } from './studioFilesRoutes.js'
+import { registerDeployRoutes } from './deployRoutes.js'
 import { isGitHubConfigured } from './github/config.js'
+import { isVercelDeployConfigured } from './vercelDeploy.js'
+import { runStudioAgent } from './studioAgent.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
@@ -87,6 +91,9 @@ app.get('/api/health', async (_req, res) => {
     db,
     github: isGitHubConfigured(),
     preview: true,
+    studioAgent: Boolean(process.env.ANTHROPIC_API_KEY),
+    cloudFiles: isDbConfigured(),
+    deploy: isVercelDeployConfigured(),
   })
 })
 
@@ -159,6 +166,50 @@ app.post('/api/refine-idea', async (req, res) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Refine idea failed.'
     console.error('[EXIST] Refine idea error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/studio/agent', async (req, res) => {
+  const command = typeof req.body?.command === 'string' ? req.body.command.trim() : ''
+  const language = req.body?.language === 'es' ? 'es' : 'en'
+
+  if (!command) {
+    res.status(400).json({ error: 'command is required.' })
+    return
+  }
+
+  if (command.length > 4000) {
+    res.status(400).json({ error: 'Command is too long. Keep it under 4000 characters.' })
+    return
+  }
+
+  const files = Array.isArray(req.body?.files) ? req.body.files : []
+  if (!files.length) {
+    res.status(400).json({ error: 'At least one project file is required.' })
+    return
+  }
+
+  try {
+    const result = await runStudioAgent({
+      command,
+      language,
+      buildName: typeof req.body?.buildName === 'string' ? req.body.buildName : 'Build',
+      originalIdea: typeof req.body?.originalIdea === 'string' ? req.body.originalIdea : '',
+      productType: typeof req.body?.productType === 'string' ? req.body.productType : undefined,
+      market: typeof req.body?.market === 'string' ? req.body.market : undefined,
+      files: files
+        .filter((f: unknown) => f && typeof f === 'object' && typeof (f as { path?: string }).path === 'string')
+        .map((f: { path: string; content: string }) => ({
+          path: f.path.trim(),
+          content: typeof f.content === 'string' ? f.content : '',
+        })),
+      recentMessages: Array.isArray(req.body?.recentMessages) ? req.body.recentMessages : [],
+    })
+    res.json(result)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Studio agent failed.'
+    console.error('[EXIST] Studio agent error:', message)
     res.status(500).json({ error: message })
   }
 })
@@ -470,6 +521,8 @@ app.post('/api/admin/reset-db', async (req, res) => {
 
 registerGitHubRoutes(app)
 registerPreviewRoutes(app)
+registerStudioFilesRoutes(app)
+registerDeployRoutes(app)
 
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath, { index: false, maxAge: '1h' }))
