@@ -27,9 +27,20 @@ export async function connectGitHub(userId: string, returnTo?: string): Promise<
     })
     if (!res.ok) {
       const ct = res.headers.get('content-type') ?? ''
+      let data: { error?: string } = {}
       if (ct.includes('application/json')) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error((data as { error?: string }).error ?? `GitHub OAuth failed (${res.status})`)
+        data = (await res.json().catch(() => ({}))) as { error?: string }
+      } else {
+        const text = await res.text().catch(() => '')
+        try {
+          data = JSON.parse(text) as { error?: string }
+        } catch {
+          /* not JSON */
+        }
+      }
+      if (data.error) throw new Error(data.error)
+      if (res.status === 404) {
+        throw new Error('GitHub API route not found. Redeploy the app or run npm run dev locally.')
       }
       throw new Error(
         res.status === 401

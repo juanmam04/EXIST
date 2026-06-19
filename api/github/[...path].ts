@@ -1,12 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { applyGitHubHandlerResult, handleGitHubRequest } from '../../server/github/handler.js'
-import { readJsonBody } from '../_lib.js'
-
-function readUserId(req: VercelRequest): string | null {
-  const raw = req.headers['x-user-id']
-  const value = Array.isArray(raw) ? raw[0] : raw
-  return value?.trim() || null
-}
+import { dispatchGitHub, handleGitHubApiError } from './_dispatch.js'
 
 function readSubPath(req: VercelRequest): string {
   const segments = req.query.path
@@ -18,25 +11,16 @@ function readSubPath(req: VercelRequest): string {
   if (pathname.startsWith(prefix)) {
     return pathname.slice(prefix.length).replace(/^\/+/, '')
   }
-  return ''
+
+  // Vercel catch-all: req.url is often relative to the function (e.g. /repos/list)
+  return pathname.replace(/^\/+/, '')
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const subPath = readSubPath(req)
-  const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : readJsonBody(req)
-
   try {
-    const result = await handleGitHubRequest({
-      method: req.method ?? 'GET',
-      path: subPath,
-      userId: readUserId(req),
-      query: req.query as Record<string, string | string[] | undefined>,
-      body,
-    })
-    applyGitHubHandlerResult(res, result)
+    await dispatchGitHub(req, res, subPath)
   } catch (error) {
-    const status = (error as { status?: number }).status ?? 500
-    const message = error instanceof Error ? error.message : 'GitHub request failed'
-    res.status(status).json({ error: message })
+    handleGitHubApiError(res, error)
   }
 }
