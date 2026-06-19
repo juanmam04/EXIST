@@ -6,6 +6,9 @@ import { STUDIO_AGENT_SYSTEM } from './studioAgentPrompt.js'
 
 const MAX_ITERATIONS = 4
 const AGENT_WALL_MS = 52_000
+export const JOB_TICK_WALL_MS = 45_000
+export const JOB_TICK_MAX_ITERATIONS = 3
+export const JOB_MAX_TOTAL_ITERATIONS = 12
 const MAX_READ_CHARS = 14000
 const MAX_FILE_BYTES = 120_000
 
@@ -22,6 +25,12 @@ export interface StudioAgentFileOperation {
   afterContent: string
 }
 
+export interface StudioAgentPreviewError {
+  message: string
+  source?: string
+  file?: string
+}
+
 export interface StudioAgentInput {
   command: string
   language: 'es' | 'en'
@@ -31,6 +40,24 @@ export interface StudioAgentInput {
   market?: string
   files: StudioAgentFile[]
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
+  previewError?: StudioAgentPreviewError
+}
+
+export interface StudioAgentJobStep {
+  id: string
+  type: 'thinking' | 'tool'
+  label: string
+  toolName?: string
+  at: string
+}
+
+export interface SerializableAgentState {
+  original: Record<string, string>
+  working: Record<string, string>
+  messages: Anthropic.MessageParam[]
+  iterations: number
+  lastAssistantText: string
+  initialized: boolean
 }
 
 export interface StudioAgentResult {
@@ -120,6 +147,13 @@ File paths:
 ${pathPreview}${pathMore}
 
 User request: ${input.command}${history}
+${
+  input.previewError ?
+    `\n\nPreview error (fix if the user asks):\n${input.previewError.message}${
+      input.previewError.file ? `\nFile: ${input.previewError.file}` : ''
+    }${input.previewError.source ? `\nSource: ${input.previewError.source}` : ''}`
+  : ''
+}
 
 Use tools to inspect and edit files. Prefer batching: read what you need, then write. When done, summarize briefly.`
 }
@@ -216,36 +250,87 @@ function extractAssistantText(content: Anthropic.ContentBlock[]): string {
     .trim()
 }
 
-export async function runStudioAgent(input: StudioAgentInput): Promise<StudioAgentResult> {
-  if (isLargeScopeRequest(input.command)) {
-    try {
-      const batch = await runStudioAgentBatch(input)
-      if (batch.fileOperations.length > 0) return batch
-    } catch (error) {
-      console.warn('[EXIST] Batch agent failed, falling back to iterative:', error)
-    }
-  }
-  return runStudioAgentIterative(input)
-}
-
-async function runStudioAgentIterative(input: StudioAgentInput): Promise<StudioAgentResult> {
-  const anthropic = getAnthropicClient()
+function fileMapFromInput(input: StudioAgentInput): FileMap {
   const original = new Map<string, string>()
   for (const f of input.files) {
     original.set(normalizePath(f.path), f.content)
   }
+  return original
+}
+
+export function createAgentRunState(input: StudioAgentInput): SerializableAgentState {
+  const original = fileMapFromInput(input)
   const working = new Map(original)
+  return {
+    original: Object.fromEntries(original),
+    working: Object.fromEntries(working),
+    messages: [
+      {
+        role: 'user',
+        content: buildInitialUserMessage(input, original.size, [...original.keys()].sort()),
+      },
+    ],
+    iterations: 0,
+    lastAssistantText: '',
+    initialized: true,
+  }
+}
 
-  const messages: Anthropic.MessageParam[] = [
-    { role: 'user', content: buildInitialUserMessage(input, original.size, [...original.keys()].sort()) },
-  ]
+function toFileMap(record: Record<string, string>): FileMap {
+  return new Map(Object.entries(record))
+}
 
-  let lastAssistantText = ''
-  let iterations = 0
-  const deadline = Date.now() + AGENT_WALL_MS
+function toolStepLabel(name: string, input: Record<string, unknown>, lang: 'es' | 'en'): string {
+  switch (name) {
+    case 'read_file':
+      return lang === 'es' ? `Leyendo ${String(input.path ?? 'archivo')}` : `Reading ${String(input.path ?? 'file')}`
+    case 'write_file':
+      return lang === 'es' ? `Escribiendo ${String(input.path ?? 'archivo')}` : `Writing ${String(input.path ?? 'file')}`
+    case 'delete_file':
+      return lang === 'es' ? `Eliminando ${String(input.path ?? 'archivo')}` : `Deleting ${String(input.path ?? 'file')}`
+    case 'search_files':
+      return lang === 'es' ? `Buscando "${String(input.query ?? '')}"` : `Searching "${String(input.query ?? '')}"`
+    case 'list_files':
+      return lang === 'es' ? 'Listando archivos' : 'Listing files'
+    default:
+      return name
+  }
+}
 
-  while (iterations < MAX_ITERATIONS && Date.now() < deadline) {
+function newStep(type: StudioAgentJobStep['type'], label: string, toolName?: string): StudioAgentJobStep {
+  return {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    type,
+    label,
+    toolName,
+    at: new Date().toISOString(),
+  }
+}
+
+export async function advanceAgentRun(
+  input: StudioAgentInput,
+  state: SerializableAgentState,
+  opts: { maxIterations: number; wallMs: number; maxTotalIterations?: number },
+): Promise<{ state: SerializableAgentState; steps: StudioAgentJobStep[]; done: boolean }> {
+  const anthropic = getAnthropicClient()
+  const original = toFileMap(state.original)
+  const working = toFileMap(state.working)
+  const messages = [...state.messages]
+  let lastAssistantText = state.lastAssistantText
+  let iterations = state.iterations
+  const steps: StudioAgentJobStep[] = []
+  const deadline = Date.now() + opts.wallMs
+  const maxTotal = opts.maxTotalIterations ?? JOB_MAX_TOTAL_ITERATIONS
+  let done = false
+
+  while (iterations < opts.maxIterations && iterations < maxTotal && Date.now() < deadline) {
     iterations += 1
+    steps.push(
+      newStep(
+        'thinking',
+        input.language === 'es' ? 'Analizando tu proyecto…' : 'Analyzing your project…',
+      ),
+    )
 
     const response = await anthropic.messages.create({
       model: ANTHROPIC_MODEL,
@@ -263,7 +348,18 @@ async function runStudioAgentIterative(input: StudioAgentInput): Promise<StudioA
     )
 
     if (response.stop_reason === 'end_turn' || toolUses.length === 0) {
+      done = true
       break
+    }
+
+    for (const tool of toolUses) {
+      steps.push(
+        newStep(
+          'tool',
+          toolStepLabel(tool.name, tool.input as Record<string, unknown>, input.language),
+          tool.name,
+        ),
+      )
     }
 
     const toolResults: Anthropic.ToolResultBlockParam[] = toolUses.map((tool) => ({
@@ -273,11 +369,33 @@ async function runStudioAgentIterative(input: StudioAgentInput): Promise<StudioA
     }))
 
     messages.push({ role: 'user', content: toolResults })
+
+    if (iterations >= maxTotal) {
+      done = true
+      break
+    }
   }
 
+  return {
+    state: {
+      original: state.original,
+      working: Object.fromEntries(working),
+      messages,
+      iterations,
+      lastAssistantText,
+      initialized: true,
+    },
+    steps,
+    done: done || iterations >= maxTotal,
+  }
+}
+
+export function buildAgentResult(input: StudioAgentInput, state: SerializableAgentState): StudioAgentResult {
+  const original = toFileMap(state.original)
+  const working = toFileMap(state.working)
   const fileOperations = diffFiles(original, working)
   const message =
-    lastAssistantText ||
+    state.lastAssistantText ||
     (input.language === 'es' ?
       'Listo. Revisá los cambios en la preview.'
     : 'Done. Review the changes in the preview.')
@@ -298,4 +416,27 @@ async function runStudioAgentIterative(input: StudioAgentInput): Promise<StudioA
     summary: message,
     fileOperations: [],
   }
+}
+
+export async function runStudioAgent(input: StudioAgentInput): Promise<StudioAgentResult> {
+  if (isLargeScopeRequest(input.command)) {
+    try {
+      const batch = await runStudioAgentBatch(input)
+      if (batch.fileOperations.length > 0) return batch
+    } catch (error) {
+      console.warn('[EXIST] Batch agent failed, falling back to iterative:', error)
+    }
+  }
+  return runStudioAgentIterative(input)
+}
+
+async function runStudioAgentIterative(input: StudioAgentInput): Promise<StudioAgentResult> {
+  let state = createAgentRunState(input)
+  const advanced = await advanceAgentRun(input, state, {
+    maxIterations: MAX_ITERATIONS,
+    wallMs: AGENT_WALL_MS,
+    maxTotalIterations: MAX_ITERATIONS,
+  })
+  state = advanced.state
+  return buildAgentResult(input, state)
 }

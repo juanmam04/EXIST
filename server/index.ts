@@ -46,6 +46,12 @@ import { registerDeployRoutes } from './deployRoutes.js'
 import { isGitHubConfigured } from './github/config.js'
 import { isVercelDeployConfigured } from './vercelDeploy.js'
 import { runStudioAgent } from './studioAgent.js'
+import {
+  createStudioAgentJob,
+  getStudioAgentJob,
+  studioAgentJobPublicView,
+  tickStudioAgentJob,
+} from './studioAgentJobs.js'
 import { casualStudioReply, isCasualStudioCommand } from './studioChatGuard.js'
 import { runStudioChat } from './studioChatApi.js'
 import { resolveAgentFiles } from './studioAgentResolve.js'
@@ -241,6 +247,118 @@ app.post('/api/studio/agent', async (req, res) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Studio agent failed.'
     console.error('[EXIST] Studio agent error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/studio/agent/jobs', async (req, res) => {
+  const command = typeof req.body?.command === 'string' ? req.body.command.trim() : ''
+  const language = req.body?.language === 'es' ? 'es' : 'en'
+  const buildId = typeof req.body?.buildId === 'string' ? req.body.buildId.trim() : ''
+  const userIdHeader = req.headers['x-user-id']
+  const userId = (Array.isArray(userIdHeader) ? userIdHeader[0] : userIdHeader)?.trim() ?? ''
+
+  if (!command) {
+    res.status(400).json({ error: 'command is required.' })
+    return
+  }
+
+  if (command.length > 4000) {
+    res.status(400).json({ error: 'Command is too long. Keep it under 4000 characters.' })
+    return
+  }
+
+  if (isCasualStudioCommand(command)) {
+    res.json(casualStudioReply(language))
+    return
+  }
+
+  const inlineFiles = (Array.isArray(req.body?.files) ? req.body.files : [])
+    .filter((f: unknown) => f && typeof f === 'object' && typeof (f as { path?: string }).path === 'string')
+    .map((f: { path: string; content: string }) => ({
+      path: f.path.trim(),
+      content: typeof f.content === 'string' ? f.content : '',
+    }))
+
+  const files = await resolveAgentFiles(buildId, userId, inlineFiles)
+
+  if (!files.length) {
+    res.status(400).json({
+      error: 'No project files found. Open the build again or sync files to the cloud.',
+    })
+    return
+  }
+
+  const previewErrorRaw = req.body?.previewError
+  const previewError =
+    previewErrorRaw &&
+    typeof previewErrorRaw === 'object' &&
+    typeof previewErrorRaw.message === 'string' &&
+    previewErrorRaw.message.trim() ?
+      {
+        message: previewErrorRaw.message.trim().slice(0, 2000),
+        source: typeof previewErrorRaw.source === 'string' ? previewErrorRaw.source.slice(0, 500) : undefined,
+        file: typeof previewErrorRaw.file === 'string' ? previewErrorRaw.file.slice(0, 500) : undefined,
+      }
+    : undefined
+
+  const recentMessages = Array.isArray(req.body?.recentMessages)
+    ? req.body.recentMessages
+        .filter(
+          (m: unknown) =>
+            m &&
+            typeof m === 'object' &&
+            ((m as { role?: string }).role === 'user' || (m as { role?: string }).role === 'assistant') &&
+            typeof (m as { content?: string }).content === 'string',
+        )
+        .map((m: { role: 'user' | 'assistant'; content: string }) => ({
+          role: m.role,
+          content: m.content.slice(0, 2000),
+        }))
+    : []
+
+  try {
+    const job = createStudioAgentJob({
+      command,
+      language,
+      buildName: typeof req.body?.buildName === 'string' ? req.body.buildName : 'Build',
+      originalIdea: typeof req.body?.originalIdea === 'string' ? req.body.originalIdea : '',
+      productType: typeof req.body?.productType === 'string' ? req.body.productType : undefined,
+      market: typeof req.body?.market === 'string' ? req.body.market : undefined,
+      files,
+      recentMessages,
+      previewError,
+    })
+    res.status(202).json(studioAgentJobPublicView(job))
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Studio agent job failed.'
+    console.error('[EXIST] Studio agent job error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.get('/api/studio/agent/jobs/:jobId', async (req, res) => {
+  const jobId = typeof req.params.jobId === 'string' ? req.params.jobId.trim() : ''
+  if (!jobId) {
+    res.status(400).json({ error: 'jobId required' })
+    return
+  }
+
+  try {
+    let job = getStudioAgentJob(jobId)
+    if (!job) {
+      res.status(404).json({ error: 'Job not found or expired.' })
+      return
+    }
+
+    if (job.status === 'running') {
+      job = (await tickStudioAgentJob(job.id)) ?? job
+    }
+
+    res.json(studioAgentJobPublicView(job))
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Studio agent job poll failed.'
+    console.error('[EXIST] Studio agent job poll error:', message)
     res.status(500).json({ error: message })
   }
 })

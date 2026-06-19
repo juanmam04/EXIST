@@ -21,6 +21,7 @@ export interface NormalizedIntent {
 export interface IntentResolveContext {
   preview?: StudioPreviewContext
   memory?: StudioConversationMemory
+  hasProjectFiles?: boolean
 }
 
 function norm(text: string): string {
@@ -91,6 +92,37 @@ function matchImprovePage(c: string): boolean {
     /\b(mejorame|mejorá|mejora|improve)\s+(the\s+)?page\b/.test(c) ||
     /\bmejor[aá]\s+el\s+dise[nñ]o\b/.test(c) ||
     /\bimprove\s+(the\s+)?design\b/.test(c)
+  )
+}
+
+/** Broad "make the whole app better" — common angry/vibe prompts. */
+function matchBroadAppImprove(c: string): boolean {
+  if (matchImprovePage(c) || matchProfessional(c)) return true
+  if (/\b(mejorame|mejorá|mejora|improve)\s+(la\s+)?app\b/.test(c)) return true
+  if (/\b(mejorame|mejorá|mejora|improve)\s+(the\s+)?app\b/.test(c)) return true
+  if (
+    /\b(mejorame|mejorá|mejora|improve)\b/.test(c) &&
+    /\b(mil\s+veces|mucho\s+mejor|todo|toda|completa?|entera?)\b/.test(c)
+  ) {
+    return true
+  }
+  if (
+    /\b(mejorame|mejorá|mejora|improve)\b/.test(c) &&
+    /\b(responsive|celular|mobile|movil|móvil|iphone|android)\b/.test(c)
+  ) {
+    return true
+  }
+  return false
+}
+
+function matchAllPagesNeeded(c: string): boolean {
+  return (
+    /\b(todas?\s+las?\s+)?paginas?\s+necesarias\b/.test(c) ||
+    /\btodas?\s+las?\s+paginas\b/.test(c) ||
+    /\btodas?\s+las?\s+pantallas\b/.test(c) ||
+    /\ball\s+(the\s+)?(needed\s+)?pages\b/.test(c) ||
+    /\b(aplic[aá]|agreg[aá]|gener[aá]|hac[eé])\w*\s+.*\bpaginas\b/.test(c) ||
+    /\b(aplic[aá]|agreg[aá]|gener[aá]|hac[eé])\w*\s+.*\bpantallas\b/.test(c)
   )
 }
 
@@ -248,6 +280,15 @@ export function normalizeStudioIntent(command: string, context?: IntentResolveCo
     return { intent: 'generate_mvp', language, raw }
   }
 
+  if (matchBroadAppImprove(c)) {
+    return { intent: 'improve_current_page_professionally', language, raw }
+  }
+
+  if (matchAllPagesNeeded(c)) {
+    const intent = context?.hasProjectFiles ? 'generate_phase_two' : 'generate_mvp'
+    return { intent, language, raw }
+  }
+
   if (matchInteractiveBackground(c)) {
     return { intent: 'add_interactive_background', language, raw }
   }
@@ -270,10 +311,6 @@ export function normalizeStudioIntent(command: string, context?: IntentResolveCo
 
   if (matchAddAdmin(c)) {
     return { intent: 'add_admin', language, raw }
-  }
-
-  if (matchImprovePage(c) || matchProfessional(c)) {
-    return { intent: 'improve_current_page_professionally', language, raw }
   }
 
   const colorParams = matchAccentColor(c, raw)

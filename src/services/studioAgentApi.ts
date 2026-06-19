@@ -25,6 +25,7 @@ export interface StudioAgentRequest {
   /** Fallback when server cannot load from cloud DB (local dev). */
   files?: { path: string; content: string }[]
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
+  previewError?: { message: string; source?: string; file?: string }
 }
 
 export interface StudioAgentResponse {

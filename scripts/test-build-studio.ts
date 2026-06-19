@@ -6,7 +6,7 @@ import type { StudioIntent, StudioState } from '../src/types/studio'
 import { detectInputLanguage } from '../src/lib/detectLanguage'
 import { appStateEquals } from '../src/services/buildStudio/appStateUtils'
 import { normalizeStudioIntent, unsupportedIntentMessage } from '../src/services/buildStudio/intentNormalizer'
-import { isLocalSupportedIntent } from '../src/services/buildStudio/localIntents'
+import { isReadOnlyLocalIntent } from '../src/services/buildStudio/localIntents'
 import { handleStudioMessage } from '../src/services/buildStudio/handleStudioMessage'
 import { classifyMessage } from '../src/services/buildStudio/messageClassifier'
 import { formatLaunchBlockersMessage } from '../src/services/buildStudio/launchBlockers'
@@ -285,8 +285,8 @@ function testGreetingAndBroadCommands(): void {
   assert(classifyMessage('hola').category === 'greeting', 'hola → greeting')
   assert(classifyMessage('buenas').category === 'greeting', 'buenas → greeting')
   assert(classifyMessage('haceme la app').category === 'build_command', 'haceme la app → build_command')
-  assert(normalizeStudioIntent('haceme la app').intent === 'generate_mvp', 'haceme la app → generate_mvp local')
-  assert(isLocalSupportedIntent('generate_mvp'), 'generate_mvp is local')
+  assert(normalizeStudioIntent('haceme la app').intent === 'generate_mvp', 'haceme la app → generate_mvp')
+  assert(!isReadOnlyLocalIntent('generate_mvp'), 'generate_mvp → AI agent in Cursor mode')
 }
 
 function testIntentNormalizer(): void {
@@ -567,13 +567,12 @@ function testAcceptanceImprovePageProfessionally(): void {
   console.log('\n── Acceptance: "mejorame toda la pagina, que sea profesional" ──')
   const prompt = 'mejorame toda la pagina, que sea profesional'
   const classified = classifyMessage(prompt, [])
-  assert(classified.intent === 'improve_current_page_professionally', 'local intent resolved')
-  assert(isLocalSupportedIntent(classified.intent!), 'local intent skips AI')
+  assert(classified.intent === 'improve_current_page_professionally', 'intent resolved')
 
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
   const route = handleStudioMessage(prompt, { build, studio: state, ctx: buildContextFromBuild(build) })
-  assert(route.kind === 'local_build', 'router → local_build')
+  assert(route.kind === 'ai_build', 'router → ai_build (Cursor mode)')
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   const versionsBefore = state.versions.length
 
@@ -606,8 +605,7 @@ function testAcceptanceInteractiveBackground(): void {
   console.log('\n── Acceptance: "ponele fondo interactivo" ──')
   const prompt = 'ponele fondo interactivo'
   const classified = classifyMessage(prompt, [])
-  assert(classified.intent === 'add_interactive_background', 'local interactive background intent')
-  assert(isLocalSupportedIntent('add_interactive_background'), 'local intent')
+  assert(classified.intent === 'add_interactive_background', 'interactive background intent')
 
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
@@ -796,6 +794,28 @@ function testAcceptanceFixPreviewError(): void {
   }
 }
 
+function testAcceptanceAngryBroadImprove(): void {
+  console.log('\n── Acceptance: broad angry improve (screenshot prompt) ──')
+  const msg =
+    'MEJORAME LA APP MIL VECES MEJOR DE LO QUE ESTA, RESPONSIVE PARA EL CELULAR, APLICALE TODAS LAS PAGINAS NECESARIAS, ETC'
+  const n = normalizeStudioIntent(msg)
+  assert(n.intent === 'improve_current_page_professionally', 'broad improve intent', `got ${n.intent}`)
+
+  const build = salonBuild('test-angry-improve')
+  let state = migrateStudioState(undefined, build)
+  const route = handleStudioMessage(msg, { build, studio: state, ctx: buildContextFromBuild(build) })
+  assert(route.kind === 'ai_build', 'angry broad improve → AI agent')
+
+  state = applyCommand(state, build, 'haceme la app') ?? state
+  const versionsBefore = state.versions.length
+  const next = applyCommand(state, build, msg)
+  assert(next !== null, 'local fallback plan still applies in tests')
+  if (!next) return
+  assert(next.versions.length > versionsBefore, 'version created')
+  const styles = projectFiles.readFile(build.id, 'src/styles.css')
+  assert(Boolean(styles?.content.includes('@media')), 'responsive/mobile styles added')
+}
+
 function testAcceptanceSummarize(): void {
   console.log('\n── Acceptance: "qué cambiaste?" ──')
   const n = normalizeStudioIntent('qué cambiaste?')
@@ -880,6 +900,7 @@ testAcceptanceImproveDesignEscalates()
 testTransactionNoOpOnDuplicate()
 testTransactionNonsense()
 testAcceptanceConversationThread()
+testAcceptanceAngryBroadImprove()
 testAcceptanceFixPreviewError()
 testAcceptanceSummarize()
 void testGitHubConnectAndRepo().then(() => {

@@ -10,6 +10,13 @@
       "maxDuration": 60,
       "memory": 1024
     },
+    "api/studio/agent/jobs.ts": {
+      "maxDuration": 15
+    },
+    "api/studio/agent/jobs/[jobId].ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
     "api/studio/chat.ts": {
       "maxDuration": 30
     },

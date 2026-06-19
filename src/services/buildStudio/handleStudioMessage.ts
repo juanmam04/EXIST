@@ -1,5 +1,5 @@
 import type { Build } from '../../types/build'
-import type { StudioIntent, StudioMessage, StudioState } from '../../types/studio'
+import type { StudioMessage, StudioState } from '../../types/studio'
 import { resolveConversationThread } from '../../lib/conversationThread'
 import { detectInputLanguage } from '../../lib/detectLanguage'
 import type { BuildContext } from '../buildStudio/types'
@@ -18,9 +18,7 @@ import {
   isRestorePreviousVersionIntent,
   normalizeStudioIntent,
   type IntentResolveContext,
-  type NormalizedIntent,
 } from './intentNormalizer'
-import { isLocalSupportedIntent } from './localIntents'
 import type { ChatAgentResponse } from './chatResponses'
 
 export interface StudioMessageContext {
@@ -28,6 +26,7 @@ export interface StudioMessageContext {
   studio: StudioState
   ctx: BuildContext
   recentMessages?: StudioMessage[]
+  hasProjectFiles?: boolean
 }
 
 export type StudioRouteAction =
@@ -35,14 +34,14 @@ export type StudioRouteAction =
   | { kind: 'studio_chat_question'; command: string; language: 'es' | 'en' }
   | { kind: 'informational'; content: string; outcome: 'info' | 'clarification' | 'data_detected' | 'unsupported'; suggestions?: ChatAgentResponse['suggestions'] }
   | { kind: 'restore_version' }
-  | { kind: 'local_build'; command: string; intent: StudioIntent; normalized: NormalizedIntent; ack?: string }
   | { kind: 'ai_build'; command: string }
   | { kind: 'skip'; reason: 'not_build' }
 
-function collectIntentContext(studio: StudioState): IntentResolveContext {
+function collectIntentContext(input: StudioMessageContext): IntentResolveContext {
   return {
-    preview: studio.previewContext,
-    memory: studio.conversationMemory,
+    preview: input.studio.previewContext,
+    memory: input.studio.conversationMemory,
+    hasProjectFiles: input.hasProjectFiles,
   }
 }
 
@@ -73,7 +72,7 @@ export function handleStudioMessage(message: string, input: StudioMessageContext
     return { kind: 'informational', content: '__thread__', outcome: 'info' }
   }
 
-  const intentContext = collectIntentContext(studio)
+  const intentContext = collectIntentContext(input)
   const normalized = normalizeStudioIntent(trimmed, intentContext)
 
   if (isRestorePreviousVersionIntent(normalized)) {
@@ -92,16 +91,7 @@ export function handleStudioMessage(message: string, input: StudioMessageContext
   }
 
   if (thread.kind === 'refine_last_command' && thread.command) {
-    const refinedNormalized = normalizeStudioIntent(thread.command, intentContext)
-    if (isLocalSupportedIntent(refinedNormalized.intent) || refinedNormalized.intent !== 'unknown') {
-      return {
-        kind: 'local_build',
-        command: thread.command,
-        intent: refinedNormalized.intent,
-        normalized: refinedNormalized,
-        ack: thread.ack,
-      }
-    }
+    return { kind: 'ai_build', command: thread.command }
   }
 
   const conversational = resolveConversationalResponse(classified, {
@@ -117,16 +107,7 @@ export function handleStudioMessage(message: string, input: StudioMessageContext
     }
   }
 
-  if (isLocalSupportedIntent(normalized.intent)) {
-    return {
-      kind: 'local_build',
-      command: trimmed,
-      intent: normalized.intent,
-      normalized,
-    }
-  }
-
-  if (looksLikeBuildRequest(trimmed)) {
+  if (looksLikeBuildRequest(trimmed) || normalized.intent !== 'unknown') {
     return { kind: 'ai_build', command: trimmed }
   }
 
@@ -147,7 +128,7 @@ export function handleStudioMessage(message: string, input: StudioMessageContext
 }
 
 export function shouldSkipAiAgent(route: StudioRouteAction): boolean {
-  return route.kind === 'local_build' || route.kind === 'restore_version' || route.kind === 'informational'
+  return route.kind === 'restore_version' || route.kind === 'informational'
 }
 
 export function studioRouteLanguage(message: string): 'es' | 'en' {

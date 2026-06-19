@@ -108,7 +108,7 @@ import {
 import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
-import { runStudioAgentApi } from '../services/studioAgentApi'
+import { runStudioAgentJobApi, latestAgentJobStepLabel } from '../services/studioAgentJobApi'
 import { runStudioChatApi } from '../services/studioChatApi'
 import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
@@ -877,10 +877,13 @@ export function useBuildStudio(build: Build) {
 
       const runId = runControlRef.current.start()
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
-      const studioRoute = handleStudioMessage(trimmed, { build, studio, ctx })
-      const useLocalOnly = studioRoute.kind === 'local_build'
-      const effectiveCommand =
-        studioRoute.kind === 'local_build' ? studioRoute.command : trimmed
+      const effectiveCommand = trimmed
+      const studioRoute = handleStudioMessage(trimmed, {
+        build,
+        studio,
+        ctx,
+        hasProjectFiles: projectFiles.listFiles(build.id).length > 0,
+      })
 
       if (studioRoute.kind === 'restore_version') {
         const targetVersionId =
@@ -1224,7 +1227,7 @@ export function useBuildStudio(build: Build) {
         let engineResult: EnginePromptResult | null = null
         let agentError: string | null = null
 
-        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed) && !useLocalOnly) {
+        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
           persist((prev) => ({
             ...prev,
             messages: prev.messages.map((m) =>
@@ -1244,6 +1247,10 @@ export function useBuildStudio(build: Build) {
             const userId = build.userId?.trim() ?? ''
             const preparedInline = prepareFilesForAgent(projectFileList)
             let agentInlineFiles: typeof preparedInline | undefined = preparedInline
+            const previewError =
+              studio.previewContext?.status === 'error' && studio.previewContext.error ?
+                studio.previewContext.error
+              : studio.conversationMemory?.lastPreviewError
 
             if (userId && STUDIO_CAPABILITIES.cloudFileStorage) {
               try {
@@ -1263,8 +1270,8 @@ export function useBuildStudio(build: Build) {
               console.warn('[EXIST] Build missing userId — agent uses inline files only')
             }
 
-            const agent = await withStudioTimeout(
-              runStudioAgentApi({
+            const agent = await runStudioAgentJobApi(
+              {
                 buildId: build.id,
                 userId,
                 command: trimmed,
@@ -1274,6 +1281,7 @@ export function useBuildStudio(build: Build) {
                 productType: ctx.productType,
                 market: ctx.market,
                 files: agentInlineFiles,
+                previewError,
                 recentMessages: recentForEngine
                   .filter((m) => m.role === 'user' || m.role === 'exist')
                   .slice(-8)
@@ -1281,8 +1289,17 @@ export function useBuildStudio(build: Build) {
                     role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
                     content: m.content,
                   })),
-              }),
-              Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000),
+              },
+              (job) => {
+                const stepLabel = latestAgentJobStepLabel(job.steps)
+                if (!stepLabel) return
+                persist((prev) => ({
+                  ...prev,
+                  messages: prev.messages.map((m) =>
+                    m.id === existMsgId ? { ...m, content: stepLabel } : m,
+                  ),
+                }))
+              },
             )
 
             const agentPlan = buildPlanFromAgentResponse(trimmed, lang, agent)
@@ -1304,15 +1321,6 @@ export function useBuildStudio(build: Build) {
           }
         }
 
-        if (!engineResult && useLocalOnly) {
-          engineResult = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
-            previewRoute: studio.previewRoute,
-            pageIds: studio.appState.pages.map((p) => p.id),
-            build,
-            studio,
-          })
-        }
-
         if (!engineResult) {
           if (agentError && hasProjectFiles) {
             const localFallback = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
@@ -1321,20 +1329,20 @@ export function useBuildStudio(build: Build) {
               build,
               studio,
             })
-            if (localFallback?.outcome === 'proposed' || localFallback?.outcome === 'clarification') {
+            if (localFallback?.outcome === 'proposed') {
               engineResult = localFallback
               agentError = null
             }
           }
 
-          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed) && !useLocalOnly) {
+          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
             engineResult = {
               outcome: 'info',
               message:
                 agentError ??
                 (lang === 'es'
-                  ? 'No pude completar tu pedido ahora. Probá con una pantalla concreta (ej. "mejorá el Home").'
-                  : 'Could not complete your request right now. Try one screen (e.g. "improve the Home page").'),
+                  ? 'No pude completar tu pedido ahora. Probá de nuevo en un momento.'
+                  : 'Could not complete your request right now. Try again in a moment.'),
             }
           } else if (!engineResult) {
             engineResult = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {

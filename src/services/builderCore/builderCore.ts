@@ -85,6 +85,7 @@ export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult 
   const normalized = normalizeStudioIntent(effectivePrompt, {
     preview: studio.previewContext,
     memory: studio.conversationMemory,
+    hasProjectFiles: context.hasProjectFiles,
   })
   const responseLang = classified.language === 'es' ? 'es' : 'en'
 
