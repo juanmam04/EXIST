@@ -10,8 +10,14 @@ function readUserId(req: VercelRequest): string | null {
 
 function readSubPath(req: VercelRequest): string {
   const segments = req.query.path
-  if (Array.isArray(segments)) return segments.join('/')
-  if (typeof segments === 'string') return segments
+  if (Array.isArray(segments) && segments.length > 0) return segments.join('/')
+  if (typeof segments === 'string' && segments) return segments
+
+  const pathname = (req.url ?? '').split('?')[0] ?? ''
+  const prefix = '/api/github'
+  if (pathname.startsWith(prefix)) {
+    return pathname.slice(prefix.length).replace(/^\/+/, '')
+  }
   return ''
 }
 
