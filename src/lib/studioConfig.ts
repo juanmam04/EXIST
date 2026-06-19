@@ -6,6 +6,7 @@ const viteEnv =
     : ({} as ImportMetaEnv)
 
 export const STUDIO_CONSTRUCTION_STEP_MS = Number(viteEnv.VITE_STUDIO_CONSTRUCTION_STEP_MS ?? 520)
+export const STUDIO_RUN_TIMEOUT_MS = Number(viteEnv.VITE_STUDIO_RUN_TIMEOUT_MS ?? 90_000)
 
 export const STUDIO_CAPABILITIES = {
   projectFiles: true,

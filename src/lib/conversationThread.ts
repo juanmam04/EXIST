@@ -74,6 +74,20 @@ function hasRecentBuildContext(messages: StudioMessage[]): boolean {
   )
 }
 
+/** Short confirmations that should apply a pending plan (e.g. "dale hacelo", "sí aplicá"). */
+export function isConfirmApplyCommand(text: string): boolean {
+  const c = norm(text)
+  const words = c.split(/\s+/).filter(Boolean)
+  if (!words.length || words.length > 5) return false
+  return (
+    /^(dale(\s+(hacelo|hazlo|aplic[aá]|aplica))?|hacelo|hazlo|aplic[aá]|aplica|confirmo|confirmar|de acuerdo|perfecto|listo)$/.test(
+      c,
+    ) ||
+    /^(ok|okay|yes|yep|do it|go ahead|apply)$/.test(c) ||
+    /^(s[ií]|si)(\s+(hacelo|hazlo|aplic[aá]|aplica|dale))?$/.test(c)
+  )
+}
+
 export function findLastUserCommand(messages: StudioMessage[]): string | undefined {
   const userMsgs = [...messages].reverse().filter((m) => m.role === 'user')
   for (const m of userMsgs) {

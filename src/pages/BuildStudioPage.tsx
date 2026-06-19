@@ -19,6 +19,7 @@ import { SaveChangesModal } from '../components/studio/SaveChangesModal'
 import { PreviewOnlyBadge } from '../components/studio/PreviewOnlyBadge'
 import { isRepoConnected } from '../lib/githubStudioState'
 import { requiresGitHubForDeploy } from '../lib/githubRequirements'
+import { isConfirmApplyCommand } from '../lib/conversationThread'
 import { useTranslation } from 'react-i18next'
 
 function BuildStudioContent({ build }: { build: Build }) {
@@ -114,12 +115,24 @@ function BuildStudioContent({ build }: { build: Build }) {
 
   const handleSend = async () => {
     const cmd = input.trim()
-    if (!cmd || busy) return
+    if (!cmd) return
+    if (studio.pendingProposal && isConfirmApplyCommand(cmd)) {
+      setInput('')
+      if (busy) stopConstruction()
+      await applyProposal(studio.pendingProposal, { force: true })
+      return
+    }
+    if (busy) return
     setInput('')
     await sendCommand(cmd, { autoApply: true })
   }
 
   const handleQuickCommand = async (cmd: string) => {
+    if (studio.pendingProposal && isConfirmApplyCommand(cmd)) {
+      if (busy) stopConstruction()
+      await applyProposal(studio.pendingProposal, { force: true })
+      return
+    }
     if (busy) return
     await sendCommand(cmd, { autoApply: true })
   }

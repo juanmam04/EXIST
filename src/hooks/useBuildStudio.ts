@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { STUDIO_CONSTRUCTION_STEP_MS } from '../lib/studioConfig'
+import { STUDIO_CONSTRUCTION_STEP_MS, STUDIO_RUN_TIMEOUT_MS } from '../lib/studioConfig'
 import { createStudioRunControl, StudioRunCancelled } from '../lib/studioRunControl'
 import {
   deleteStudioChat,
@@ -141,6 +141,24 @@ async function constructionPause(
   ms = STUDIO_CONSTRUCTION_STEP_MS,
 ): Promise<void> {
   await pause(ms, runId)
+}
+
+class StudioRunTimeout extends Error {
+  override name = 'StudioRunTimeout'
+}
+
+async function withStudioTimeout<T>(promise: Promise<T>, ms = STUDIO_RUN_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new StudioRunTimeout()), ms)
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 export function useBuildStudio(build: Build) {
@@ -401,9 +419,10 @@ export function useBuildStudio(build: Build) {
         }))
       }
 
+      let activity: BuildActivity | null | undefined = startActivity ?? liveActivity
+
       try {
         setThinking(true)
-        let activity = startActivity ?? liveActivity
         if (activity) {
           syncWorkingMessage(activity)
           const { plan: planDesc } = planActivityDescriptions(plan, ctx, lang)
@@ -687,8 +706,41 @@ export function useBuildStudio(build: Build) {
         }
         return true
       } catch (e) {
-        if (e instanceof StudioRunCancelled) return false
-        throw e
+        if (e instanceof StudioRunCancelled) {
+          clearConstruction()
+          setThinking(false)
+          return false
+        }
+        clearConstruction()
+        setThinking(false)
+        const errorText =
+          e instanceof StudioRunTimeout
+            ? lang === 'es'
+              ? 'Se cortó el tiempo de espera. Probá de nuevo.'
+              : 'Timed out. Please try again.'
+            : lang === 'es'
+              ? 'Algo falló al armar los cambios.'
+              : 'Something failed while building your changes.'
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: prev.messages.map((m) =>
+            m.id === existMessageId && m.status === 'running'
+              ? {
+                  ...m,
+                  content: errorText,
+                  status: 'completed' as const,
+                  outcome: 'failed_to_apply' as const,
+                  messageType: 'assistant_error' as const,
+                }
+              : m,
+          ),
+        }))
+        if (activity) {
+          persistActivity(failApplyTransactionActivity(activity, lang))
+        }
+        setFeedback(errorText)
+        return false
       }
     },
     [build.id, build.name, build.originalIdea, clearConstruction, ctx, liveActivity, persist, persistActivity, setConstructionPhase, studio],
@@ -999,12 +1051,14 @@ export function useBuildStudio(build: Build) {
             ),
             pendingProposal: proposal,
           }))
-          await applyPlanWithProgress(proposal, plan, {
-            existMessageId: existMsgId,
-            runId,
-            rollbackVersionId,
-            activity: commandActivity,
-          })
+          await withStudioTimeout(
+            applyPlanWithProgress(proposal, plan, {
+              existMessageId: existMsgId,
+              runId,
+              rollbackVersionId,
+              activity: commandActivity,
+            }),
+          )
           return proposal
         }
 
@@ -1060,17 +1114,52 @@ export function useBuildStudio(build: Build) {
         persistActivity(pauseBuildActivityForApproval(commandActivity, lang))
         return proposal
       } catch (e) {
-        if (e instanceof StudioRunCancelled) return null
-        throw e
+        if (e instanceof StudioRunCancelled) {
+          clearConstruction()
+          setThinking(false)
+          return null
+        }
+        clearConstruction()
+        setThinking(false)
+        const errorText =
+          e instanceof StudioRunTimeout
+            ? lang === 'es'
+              ? 'Se cortó el tiempo de espera. Probá de nuevo.'
+              : 'Timed out. Please try again.'
+            : lang === 'es'
+              ? 'No pude terminar ese pedido. Probá de nuevo.'
+              : 'Could not finish that request. Try again.'
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: prev.messages.map((m) =>
+            m.id === existMsgId && m.status === 'running'
+              ? {
+                  ...m,
+                  content: errorText,
+                  status: 'completed' as const,
+                  outcome: 'failed_to_apply' as const,
+                  messageType: 'assistant_error' as const,
+                }
+              : m,
+          ),
+          pendingProposal: prev.pendingProposal,
+        }))
+        if (liveActivity?.status === 'running') {
+          persistActivity(cancelBuildActivity(liveActivity, lang, 'error'))
+        }
+        setFeedback(errorText)
+        return null
       }
     },
     [applyPlanWithProgress, build.id, build.name, build.originalIdea, busy, clearConstruction, ctx, liveActivity, persist, persistActivity, setConstructionPhase, studio.messages, studio.versions, studio.previewRoute, studio.appState.pages, studio.buildMode, studio.githubConnection, studio.repoConnection],
   )
 
   const applyProposal = useCallback(
-    async (proposal?: StudioProposal) => {
+    async (proposal?: StudioProposal, options?: { force?: boolean }) => {
       const p = proposal ?? studio.pendingProposal
-      if (!p || p.readOnly || busy) return
+      if (!p || p.readOnly) return
+      if (!options?.force && busy) return
 
       const plan = resolvePlan(p)
       if (!plan) {
@@ -1087,6 +1176,11 @@ export function useBuildStudio(build: Build) {
       const runId = runControlRef.current.start()
       const rollbackVersionId = studio.activeVersionId
       const lang = p.language
+
+      if (options?.force) {
+        clearConstruction()
+        setThinking(false)
+      }
 
       const activity = createBuildActivity(existMessageId, p.command, lang)
       setLiveActivity(activity)
@@ -1110,12 +1204,14 @@ export function useBuildStudio(build: Build) {
         ),
       }))
 
-      await applyPlanWithProgress(p, plan, {
-        existMessageId,
-        runId,
-        rollbackVersionId,
-        activity,
-      })
+      await withStudioTimeout(
+        applyPlanWithProgress(p, plan, {
+          existMessageId,
+          runId,
+          rollbackVersionId,
+          activity,
+        }),
+      )
     },
     [applyPlanWithProgress, busy, resolvePlan, studio.activeVersionId, studio.messages, studio.pendingProposal],
   )
