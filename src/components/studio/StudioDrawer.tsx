@@ -317,6 +317,7 @@ interface StudioDrawerProps {
   onCreatePr: () => void
   onConnectGitHub: () => void
   onDisconnectGitHub: () => void
+  onRefreshGitHub?: () => void
   onCreateRepo: () => void
   onUseExistingRepo: () => void
   onCommitMain: () => void
@@ -340,6 +341,7 @@ export function StudioDrawer({
   onCreatePr,
   onConnectGitHub,
   onDisconnectGitHub,
+  onRefreshGitHub,
   onCreateRepo,
   onUseExistingRepo,
   onCommitMain,
@@ -398,6 +400,7 @@ export function StudioDrawer({
             busy={githubBusy}
             onConnectGitHub={onConnectGitHub}
             onDisconnectGitHub={onDisconnectGitHub}
+            onRefreshGitHub={onRefreshGitHub}
             onCreateRepo={onCreateRepo}
             onUseExistingRepo={onUseExistingRepo}
             onCreatePr={onCreatePr}

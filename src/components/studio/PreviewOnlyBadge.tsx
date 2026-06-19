@@ -4,8 +4,7 @@ import { isPreviewOnly } from '../../lib/githubStudioState'
 
 export function PreviewOnlyBadge({ studio }: { studio: StudioState }) {
   const { t } = useTranslation()
-  if (!isPreviewOnly(studio) && studio.buildMode !== 'unset') return null
-  if (studio.buildMode === 'real_build') return null
+  if (!isPreviewOnly(studio)) return null
 
   return (
     <span

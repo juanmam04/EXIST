@@ -193,8 +193,6 @@ export function useBuildStudio(build: Build) {
     [ctx.language],
   )
 
-  const githubHydratedRef = useRef<string | null>(null)
-
   useEffect(() => {
     setGitHubUserIdProvider(() => build.userId)
   }, [build.userId])
@@ -215,25 +213,75 @@ export function useBuildStudio(build: Build) {
     [build, locale, updateBuild],
   )
 
-  /** Sync GitHub connection from server when studio opens (survives reload / remote merge). */
+  const syncGitHubFromServer = useCallback(
+    async (options?: { openSetup?: boolean; strict?: boolean }) => {
+      const userId = build.userId?.trim()
+      if (!userId) {
+        setFeedback(
+          locale === 'es'
+            ? 'Iniciá sesión en EXIST antes de conectar GitHub.'
+            : 'Sign in to EXIST before connecting GitHub.',
+        )
+        return null
+      }
+      setGithubBusy(true)
+      try {
+        const connection = await fetchGitHubConnection(userId, { strict: options?.strict })
+        if (!connection.connected) {
+          setFeedback(
+            locale === 'es'
+              ? 'No hay conexión activa con GitHub en el servidor. Volvé a vincular tu cuenta.'
+              : 'No active GitHub connection on the server. Link your account again.',
+          )
+          return null
+        }
+        persist((prev) => ({ ...prev, ...studioAfterGitHubConnect(connection) }))
+        if (options?.openSetup) setGithubSetupOpen(true)
+        setFeedback(
+          locale === 'es'
+            ? `GitHub conectado como @${connection.githubUser ?? 'usuario'}.`
+            : `GitHub connected as @${connection.githubUser ?? 'user'}.`,
+        )
+        return connection
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : ''
+        setFeedback(
+          locale === 'es'
+            ? msg
+              ? `No pude leer GitHub: ${msg}`
+              : 'No pude leer la conexión de GitHub.'
+            : msg
+              ? `Could not read GitHub: ${msg}`
+              : 'Could not read GitHub connection.',
+        )
+        return null
+      } finally {
+        setGithubBusy(false)
+      }
+    },
+    [build.userId, locale, persist],
+  )
+
+  /** Sync GitHub from server when studio opens or local state is disconnected. */
   useEffect(() => {
     if (!STUDIO_CAPABILITIES.realGitHub) return
     const userId = build.userId?.trim()
-    if (!userId || githubHydratedRef.current === userId) return
+    if (!userId) return
+    if (studio.githubConnection.connected && !studio.githubConnection.isMock) return
 
-    void fetchGitHubConnection(userId)
-      .then((connection) => {
-        githubHydratedRef.current = userId
-        if (!connection.connected) return
-        persist((prev) => {
-          if (prev.githubConnection.connected && !prev.githubConnection.isMock) return prev
-          return { ...prev, ...studioAfterGitHubConnect(connection) }
-        })
+    void fetchGitHubConnection(userId).then((connection) => {
+      if (!connection.connected) return
+      persist((prev) => {
+        if (prev.githubConnection.connected && !prev.githubConnection.isMock) return prev
+        return { ...prev, ...studioAfterGitHubConnect(connection) }
       })
-      .catch(() => {
-        githubHydratedRef.current = userId
-      })
-  }, [build.userId, persist])
+    })
+  }, [
+    build.userId,
+    persist,
+    studio.githubConnection.connected,
+    studio.githubConnection.isMock,
+  ])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -266,7 +314,6 @@ export function useBuildStudio(build: Build) {
             cleanUrl()
             return
           }
-          githubHydratedRef.current = userId
           persist((prev) => ({ ...prev, ...studioAfterGitHubConnect(connection) }))
           setGithubSetupOpen(true)
           setFeedback(
@@ -1614,6 +1661,10 @@ export function useBuildStudio(build: Build) {
     }
   }, [build.userId, locale, persist, studio])
 
+  const handleRefreshGitHub = useCallback(() => {
+    void syncGitHubFromServer({ openSetup: true, strict: true })
+  }, [syncGitHubFromServer])
+
   const handlePreviewOnly = useCallback(() => {
     persist({ ...studio, ...studioAfterPreviewOnly() })
     setGithubSetupOpen(false)
@@ -1894,6 +1945,7 @@ export function useBuildStudio(build: Build) {
     createGitHubPr,
     connectRepoMock,
     handleConnectGitHub,
+    handleRefreshGitHub,
     handlePreviewOnly,
     handleCreateRepo,
     handleConnectExistingRepo,

@@ -43,6 +43,7 @@ function BuildStudioContent({ build }: { build: Build }) {
     markExternalDone,
     createGitHubPr,
     handleConnectGitHub,
+    handleRefreshGitHub,
     handlePreviewOnly,
     handleCreateRepo,
     handleConnectExistingRepo,
@@ -248,6 +249,7 @@ function BuildStudioContent({ build }: { build: Build }) {
                 onUpdateEnvVar={updateEnvVar}
                 onCreatePr={() => void createGitHubPr()}
                 onConnectGitHub={() => void handleConnectGitHub()}
+                onRefreshGitHub={() => void handleRefreshGitHub()}
                 onDisconnectGitHub={() => void disconnectGitHubAccount()}
                 onCreateRepo={() => openGitHubSetup()}
                 onUseExistingRepo={() => openGitHubSetup()}

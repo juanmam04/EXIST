@@ -1,4 +1,5 @@
 import type { Build } from '../types/build'
+import type { StudioState } from '../types/studio'
 
 function pickNewer(a: Build, b: Build): Build {
   return new Date(a.updatedAt).getTime() >= new Date(b.updatedAt).getTime() ? a : b
@@ -7,28 +8,32 @@ function pickNewer(a: Build, b: Build): Build {
 /** Keep local GitHub connection when remote sync would drop it. */
 function mergeBuildPair(local: Build, remote: Build): Build {
   const base = pickNewer(local, remote)
-  const localGh = local.workspace?.studio?.githubConnection
+  const localGh = local.workspace.studio?.githubConnection
   if (!localGh?.connected || localGh.isMock) return base
 
-  const baseGh = base.workspace?.studio?.githubConnection
+  const baseGh = base.workspace.studio?.githubConnection
   if (baseGh?.connected && !baseGh.isMock) return base
 
   const localStudio = local.workspace.studio
   const baseStudio = base.workspace.studio
+  if (!localStudio || !baseStudio) return base
+
+  const studio: StudioState = {
+    ...baseStudio,
+    githubConnection: localGh,
+    gitSync:
+      localStudio.gitSync.status !== 'no_github_connected'
+        ? localStudio.gitSync
+        : baseStudio.gitSync,
+    repoConnection: localStudio.repoConnection ?? baseStudio.repoConnection,
+    buildMode: localStudio.buildMode !== 'unset' ? localStudio.buildMode : baseStudio.buildMode,
+  }
+
   return {
     ...base,
     workspace: {
       ...base.workspace,
-      studio: {
-        ...baseStudio,
-        githubConnection: localGh,
-        gitSync:
-          localStudio.gitSync?.status !== 'no_github_connected'
-            ? localStudio.gitSync
-            : baseStudio.gitSync,
-        repoConnection: localStudio.repoConnection ?? baseStudio.repoConnection,
-        buildMode: localStudio.buildMode !== 'unset' ? localStudio.buildMode : baseStudio.buildMode,
-      },
+      studio,
     },
   }
 }

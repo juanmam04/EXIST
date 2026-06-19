@@ -741,7 +741,7 @@ function normalizeGitHubStudioState(partial: Partial<StudioState>): {
       status: 'no_github_connected',
       openPrs: [],
       unsyncedVersionIds: gitSync.unsyncedVersionIds ?? [],
-      isMock: false,
+      isMock: true,
     }
     return {
       githubConnection,

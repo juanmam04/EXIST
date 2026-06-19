@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
@@ -49,8 +50,15 @@ function normalizePath(filePath: string): string {
   return filePath.replace(/\\/g, '/').replace(/^\//, '')
 }
 
+function previewWorkRoot(): string {
+  if (process.env.VERCEL === '1') {
+    return path.join(os.tmpdir(), 'exist-preview-work')
+  }
+  return path.join(PACKAGE_ROOT, '.preview-work')
+}
+
 async function writeProjectToTemp(files: Record<string, string>): Promise<{ dir: string; entry: string }> {
-  const previewRoot = path.join(PACKAGE_ROOT, '.preview-work')
+  const previewRoot = previewWorkRoot()
   await fs.mkdir(previewRoot, { recursive: true })
   const dir = await fs.mkdtemp(path.join(previewRoot, 'run-'))
   for (const [filePath, content] of Object.entries(files)) {
@@ -68,6 +76,7 @@ async function writeProjectToTemp(files: Record<string, string>): Promise<{ dir:
 }
 
 function hasNodeModulesVendor(): boolean {
+  if (process.env.VERCEL === '1') return false
   return existsSync(path.join(PACKAGE_ROOT, 'node_modules', 'react', 'package.json'))
 }
 

@@ -53,6 +53,7 @@ interface SourceControlPanelProps {
   busy?: boolean
   onConnectGitHub: () => void
   onDisconnectGitHub: () => void
+  onRefreshGitHub?: () => void
   onCreateRepo: () => void
   onUseExistingRepo: () => void
   onCreatePr: () => void
@@ -66,6 +67,7 @@ export function SourceControlPanel({
   busy = false,
   onConnectGitHub,
   onDisconnectGitHub,
+  onRefreshGitHub,
   onCreateRepo,
   onUseExistingRepo,
   onCreatePr,
@@ -88,9 +90,15 @@ export function SourceControlPanel({
         )}
       </div>
 
-      {!gitSync.isMock && STUDIO_CAPABILITIES.realGitHub && (
+      {!gitSync.isMock && STUDIO_CAPABILITIES.realGitHub && connected && !githubConnection.isMock && (
         <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs leading-relaxed text-emerald-200">
-          {t('studio.github.realModeBanner')}
+          {t('studio.github.realModeBanner', { user: githubConnection.githubUser ?? '' })}
+        </div>
+      )}
+
+      {STUDIO_CAPABILITIES.realGitHub && !connected && (
+        <div className="rounded-lg border border-zinc-600/40 bg-zinc-900/40 px-3 py-2 text-xs leading-relaxed text-zinc-400">
+          {t('studio.github.realModeAvailable')}
         </div>
       )}
 
@@ -132,9 +140,16 @@ export function SourceControlPanel({
         ) : (
           <div className="mt-2 space-y-2">
             <p className="text-sm text-zinc-400">{t('studio.github.accountDisconnected')}</p>
-            <Button size="sm" disabled={busy} onClick={onConnectGitHub}>
-              {t('studio.github.linkGitHub')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={busy} onClick={onConnectGitHub}>
+                {t('studio.github.linkGitHub')}
+              </Button>
+              {STUDIO_CAPABILITIES.realGitHub && onRefreshGitHub && (
+                <Button size="sm" variant="secondary" disabled={busy} onClick={onRefreshGitHub}>
+                  {t('studio.github.refreshConnection')}
+                </Button>
+              )}
+            </div>
           </div>
         )}
       </div>
