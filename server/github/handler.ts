@@ -13,6 +13,7 @@ import {
 } from './client.js'
 import { isGitHubConfigured } from './config.js'
 import { decodeOAuthState } from './oauthState.js'
+import { isGitHubTokenStoragePersistent } from './tokenStore.js'
 
 export interface GitHubHandlerRequest {
   method: string
@@ -48,7 +49,14 @@ export async function handleGitHubRequest(req: GitHubHandlerRequest): Promise<Gi
   const body = readBodyRecord(req.body)
 
   if (path === 'status' && method === 'GET') {
-    return { kind: 'json', status: 200, body: { configured: isGitHubConfigured() } }
+    return {
+      kind: 'json',
+      status: 200,
+      body: {
+        configured: isGitHubConfigured(),
+        persistentStorage: isGitHubTokenStoragePersistent(),
+      },
+    }
   }
 
   if (path === 'connection' && method === 'GET') {

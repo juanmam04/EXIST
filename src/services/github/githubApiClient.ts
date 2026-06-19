@@ -16,11 +16,11 @@ export function isRealGitHubEnabled(): boolean {
   return STUDIO_CAPABILITIES.realGitHub
 }
 
-export async function fetchGitHubStatus(): Promise<{ configured: boolean }> {
+export async function fetchGitHubStatus(): Promise<{ configured: boolean; persistentStorage?: boolean }> {
   try {
     const res = await fetch(apiUrl('/api/github/status'))
     if (!res.ok) return { configured: false }
-    return (await res.json()) as { configured: boolean }
+    return (await res.json()) as { configured: boolean; persistentStorage?: boolean }
   } catch {
     return { configured: false }
   }

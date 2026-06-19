@@ -4,6 +4,8 @@ export {
   connectGitHub,
   disconnectGitHub,
   fetchGitHubConnection,
+  consumeGitHubOAuthPendingUserId,
+  markGitHubOAuthPending,
   getGitHubConnection,
   refreshGitHubToken,
   defaultGitHubConnection,

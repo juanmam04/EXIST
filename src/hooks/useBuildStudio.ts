@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { STUDIO_CONSTRUCTION_STEP_MS, STUDIO_RUN_TIMEOUT_MS } from '../lib/studioConfig'
+import { STUDIO_CONSTRUCTION_STEP_MS, STUDIO_RUN_TIMEOUT_MS, STUDIO_CAPABILITIES } from '../lib/studioConfig'
 import { createStudioRunControl, StudioRunCancelled } from '../lib/studioRunControl'
 import {
   deleteStudioChat,
@@ -90,8 +90,10 @@ import {
   createPrFromVersion,
   commitVersionToMain,
   fetchGitHubConnection,
+  consumeGitHubOAuthPendingUserId,
   setGitHubUserIdProvider,
 } from '../services/github'
+import { fetchGitHubStatus } from '../services/github/githubApiClient'
 import { needsGitHubGate, requiresGitHubForExport } from '../lib/githubRequirements'
 import {
   gitSyncAfterApply,
@@ -191,6 +193,8 @@ export function useBuildStudio(build: Build) {
     [ctx.language],
   )
 
+  const githubHydratedRef = useRef<string | null>(null)
+
   useEffect(() => {
     setGitHubUserIdProvider(() => build.userId)
   }, [build.userId])
@@ -211,6 +215,26 @@ export function useBuildStudio(build: Build) {
     [build, locale, updateBuild],
   )
 
+  /** Sync GitHub connection from server when studio opens (survives reload / remote merge). */
+  useEffect(() => {
+    if (!STUDIO_CAPABILITIES.realGitHub) return
+    const userId = build.userId?.trim()
+    if (!userId || githubHydratedRef.current === userId) return
+
+    void fetchGitHubConnection(userId)
+      .then((connection) => {
+        githubHydratedRef.current = userId
+        if (!connection.connected) return
+        persist((prev) => {
+          if (prev.githubConnection.connected && !prev.githubConnection.isMock) return prev
+          return { ...prev, ...studioAfterGitHubConnect(connection) }
+        })
+      })
+      .catch(() => {
+        githubHydratedRef.current = userId
+      })
+  }, [build.userId, persist])
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     const githubResult = params.get('github')
@@ -223,27 +247,45 @@ export function useBuildStudio(build: Build) {
       window.history.replaceState({}, '', next)
     }
 
+    const resolveOAuthUserId = (): string => {
+      return consumeGitHubOAuthPendingUserId() ?? build.userId?.trim() ?? ''
+    }
+
     if (githubResult === 'connected') {
-      void fetchGitHubConnection(build.userId)
+      const userId = resolveOAuthUserId()
+      if (!userId) return
+
+      void fetchGitHubConnection(userId, { strict: true })
         .then((connection) => {
           if (!connection.connected) {
             setFeedback(
               locale === 'es'
-                ? 'GitHub autorizó pero no guardó la conexión. Probá de nuevo.'
-                : 'GitHub authorized but the connection was not saved. Try again.',
+                ? 'GitHub autorizó pero no guardó la conexión. Configurá DATABASE_URL en Vercel.'
+                : 'GitHub authorized but the connection was not saved. Set DATABASE_URL on Vercel.',
             )
             cleanUrl()
             return
           }
+          githubHydratedRef.current = userId
           persist((prev) => ({ ...prev, ...studioAfterGitHubConnect(connection) }))
           setGithubSetupOpen(true)
-          cleanUrl()
-        })
-        .catch(() => {
           setFeedback(
             locale === 'es'
-              ? 'Volviste de GitHub pero no pude leer la conexión. Probá de nuevo.'
-              : 'Returned from GitHub but could not read the connection. Try again.',
+              ? `GitHub conectado como @${connection.githubUser ?? 'usuario'}.`
+              : `GitHub connected as @${connection.githubUser ?? 'user'}.`,
+          )
+          cleanUrl()
+        })
+        .catch((e: unknown) => {
+          const msg = e instanceof Error ? e.message : ''
+          setFeedback(
+            locale === 'es'
+              ? msg
+                ? `No pude leer la conexión de GitHub: ${msg}`
+                : 'Volviste de GitHub pero no pude leer la conexión.'
+              : msg
+                ? `Could not read GitHub connection: ${msg}`
+                : 'Returned from GitHub but could not read the connection.',
           )
           cleanUrl()
         })
@@ -252,7 +294,13 @@ export function useBuildStudio(build: Build) {
 
     if (githubResult === 'error') {
       const reason = params.get('reason')
-      setFeedback(reason ? `GitHub: ${decodeURIComponent(reason)}` : 'No se pudo conectar GitHub.')
+      setFeedback(
+        reason
+          ? `GitHub: ${decodeURIComponent(reason)}`
+          : locale === 'es'
+            ? 'No se pudo conectar GitHub.'
+            : 'Could not connect GitHub.',
+      )
       cleanUrl()
     }
   }, [build.userId, locale, persist])
@@ -1517,10 +1565,36 @@ export function useBuildStudio(build: Build) {
     }
     setGithubBusy(true)
     try {
-      if (studio.githubConnection.connected && studio.githubConnection.isMock) {
-        persist((prev) => ({ ...prev, ...studioAfterGitHubDisconnect(defaultGitHubConnection()) }))
+      if (STUDIO_CAPABILITIES.realGitHub) {
+        const status = await fetchGitHubStatus()
+        if (!status.configured) {
+          setFeedback(
+            locale === 'es'
+              ? 'GitHub OAuth no está configurado en el servidor (GITHUB_CLIENT_ID / SECRET).'
+              : 'GitHub OAuth is not configured on the server (GITHUB_CLIENT_ID / SECRET).',
+          )
+          return
+        }
+        if (status.persistentStorage === false) {
+          setFeedback(
+            locale === 'es'
+              ? 'Falta DATABASE_URL en el servidor. GitHub no puede guardar la conexión en producción.'
+              : 'DATABASE_URL is missing on the server. GitHub cannot persist connections in production.',
+          )
+          return
+        }
       }
-      const result = await connectGitHub(build.userId)
+
+      if (studio.githubConnection.connected && studio.githubConnection.isMock) {
+        await new Promise<void>((resolve) => {
+          persist((prev) => {
+            resolve()
+            return { ...prev, ...studioAfterGitHubDisconnect(defaultGitHubConnection()) }
+          })
+        })
+      }
+
+      const result = await connectGitHub(build.userId, window.location.href)
       if (result === 'redirecting') return
       persist({ ...studio, ...studioAfterGitHubConnect(result) })
       setGithubSetupOpen(true)

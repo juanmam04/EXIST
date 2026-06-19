@@ -87,6 +87,10 @@ export async function connectUserFromCode(userId: string, code: string): Promise
     scopes: scope.split(',').map((s) => s.trim()).filter(Boolean),
     connectedAt: new Date().toISOString(),
   })
+  const verified = await connectionForUser(userId)
+  if (!verified.connected) {
+    throw new Error('GitHub authorized but the token could not be stored. Check DATABASE_URL on Vercel.')
+  }
   return user
 }
 

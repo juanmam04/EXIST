@@ -1,21 +1,42 @@
 import type { GitHubConnection } from '../../types/github'
 import { STUDIO_CAPABILITIES } from '../../lib/studioConfig'
 import { getApiBase } from '../../lib/appUrl'
+import { ghApi, setGitHubUserIdProvider } from './githubApiClient'
+
+export { setGitHubUserIdProvider }
+
+const OAUTH_USER_KEY = 'exist-github-oauth-user'
 
 function apiUrl(path: string): string {
   const base = getApiBase()
   return `${base}${path.startsWith('/') ? path : `/${path}`}`
 }
-import { ghApi, setGitHubUserIdProvider } from './githubApiClient'
-
-export { setGitHubUserIdProvider }
 
 function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
 
+export function markGitHubOAuthPending(userId: string): void {
+  try {
+    sessionStorage.setItem(OAUTH_USER_KEY, userId)
+  } catch {
+    /* private mode */
+  }
+}
+
+export function consumeGitHubOAuthPendingUserId(): string | null {
+  try {
+    const value = sessionStorage.getItem(OAUTH_USER_KEY)
+    if (value) sessionStorage.removeItem(OAUTH_USER_KEY)
+    return value?.trim() || null
+  } catch {
+    return null
+  }
+}
+
 export async function connectGitHub(userId: string, returnTo?: string): Promise<GitHubConnection | 'redirecting'> {
   if (STUDIO_CAPABILITIES.realGitHub) {
+    markGitHubOAuthPending(userId)
     const res = await fetch(apiUrl('/api/github/oauth/url'), {
       method: 'POST',
       headers: {
@@ -26,6 +47,11 @@ export async function connectGitHub(userId: string, returnTo?: string): Promise<
       body: JSON.stringify({ returnTo: returnTo ?? window.location.href }),
     })
     if (!res.ok) {
+      try {
+        sessionStorage.removeItem(OAUTH_USER_KEY)
+      } catch {
+        /* ignore */
+      }
       const ct = res.headers.get('content-type') ?? ''
       let data: { error?: string } = {}
       if (ct.includes('application/json')) {
@@ -68,17 +94,31 @@ export async function connectGitHub(userId: string, returnTo?: string): Promise<
   }
 }
 
-export async function fetchGitHubConnection(userId: string): Promise<GitHubConnection> {
+export async function fetchGitHubConnection(
+  userId: string,
+  options?: { strict?: boolean },
+): Promise<GitHubConnection> {
   if (!STUDIO_CAPABILITIES.realGitHub) return defaultGitHubConnection()
+  if (!userId?.trim()) {
+    if (options?.strict) throw new Error('Missing user id for GitHub connection')
+    return defaultGitHubConnection()
+  }
+
   try {
     const res = await fetch(apiUrl('/api/github/connection'), {
       headers: { 'X-User-Id': userId },
       credentials: 'include',
     })
-    if (!res.ok) return defaultGitHubConnection()
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      const message = data.error ?? `GitHub connection check failed (${res.status})`
+      if (options?.strict) throw new Error(message)
+      return defaultGitHubConnection()
+    }
     const data = (await res.json()) as GitHubConnection
     return { ...data, isMock: false }
-  } catch {
+  } catch (e) {
+    if (options?.strict) throw e instanceof Error ? e : new Error('GitHub connection check failed')
     return defaultGitHubConnection()
   }
 }
@@ -105,7 +145,7 @@ export function getGitHubConnection(stored: GitHubConnection | undefined): GitHu
 }
 
 export async function refreshGitHubToken(userId: string): Promise<GitHubConnection> {
-  return fetchGitHubConnection(userId)
+  return fetchGitHubConnection(userId, { strict: false })
 }
 
 export function defaultGitHubConnection(): GitHubConnection {

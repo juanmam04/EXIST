@@ -4,6 +4,35 @@ function pickNewer(a: Build, b: Build): Build {
   return new Date(a.updatedAt).getTime() >= new Date(b.updatedAt).getTime() ? a : b
 }
 
+/** Keep local GitHub connection when remote sync would drop it. */
+function mergeBuildPair(local: Build, remote: Build): Build {
+  const base = pickNewer(local, remote)
+  const localGh = local.workspace?.studio?.githubConnection
+  if (!localGh?.connected || localGh.isMock) return base
+
+  const baseGh = base.workspace?.studio?.githubConnection
+  if (baseGh?.connected && !baseGh.isMock) return base
+
+  const localStudio = local.workspace.studio
+  const baseStudio = base.workspace.studio
+  return {
+    ...base,
+    workspace: {
+      ...base.workspace,
+      studio: {
+        ...baseStudio,
+        githubConnection: localGh,
+        gitSync:
+          localStudio.gitSync?.status !== 'no_github_connected'
+            ? localStudio.gitSync
+            : baseStudio.gitSync,
+        repoConnection: localStudio.repoConnection ?? baseStudio.repoConnection,
+        buildMode: localStudio.buildMode !== 'unset' ? localStudio.buildMode : baseStudio.buildMode,
+      },
+    },
+  }
+}
+
 /** Merge remote DB builds with local cache — never drop local-only builds. */
 export function mergeRemoteBuilds(
   localAll: Build[],
@@ -19,7 +48,7 @@ export function mergeRemoteBuilds(
 
   for (const remoteBuild of remote) {
     const local = localForUser.find((b) => b.id === remoteBuild.id)
-    mergedForUser.push(local ? pickNewer(local, remoteBuild) : remoteBuild)
+    mergedForUser.push(local ? mergeBuildPair(local, remoteBuild) : remoteBuild)
     handled.add(remoteBuild.id)
   }
 
