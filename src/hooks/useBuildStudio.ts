@@ -973,6 +973,7 @@ export function useBuildStudio(build: Build) {
         const hasProjectFiles = projectFileList.length > 0
 
         let engineResult: EnginePromptResult | null = null
+        let agentError: string | null = null
 
         if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles) {
           commandActivity = advanceBuildActivity(
@@ -1000,7 +1001,7 @@ export function useBuildStudio(build: Build) {
                     content: m.content,
                   })),
               }),
-              Math.min(STUDIO_RUN_TIMEOUT_MS, 75_000),
+              Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000),
             )
 
             const agentPlan = buildPlanFromAgentResponse(trimmed, lang, agent)
@@ -1017,17 +1018,55 @@ export function useBuildStudio(build: Build) {
               }
             }
           } catch (agentErr) {
-            console.warn('[EXIST] Studio AI agent failed, falling back to rule engine:', agentErr)
+            console.warn('[EXIST] Studio AI agent failed:', agentErr)
+            agentError = agentErr instanceof Error ? agentErr.message : String(agentErr)
           }
         }
 
         if (!engineResult) {
-          engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
-            previewRoute: studio.previewRoute,
-            pageIds: studio.appState.pages.map((p) => p.id),
-            build,
-            studio,
-          })
+          if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles) {
+            engineResult = {
+              outcome: 'failed_to_apply',
+              message:
+                agentError ??
+                (lang === 'es'
+                  ? 'El agente de IA no pudo completar tu pedido. Revisá que ANTHROPIC_API_KEY esté configurada en el servidor y probá de nuevo.'
+                  : 'The AI agent could not complete your request. Check ANTHROPIC_API_KEY on the server and try again.'),
+            }
+          } else {
+            engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
+              previewRoute: studio.previewRoute,
+              pageIds: studio.appState.pages.map((p) => p.id),
+              build,
+              studio,
+            })
+          }
+        }
+
+        if (!engineResult) {
+          clearConstruction()
+          setThinking(false)
+          const errorText =
+            lang === 'es'
+              ? 'No pude procesar ese pedido. Probá de nuevo.'
+              : 'Could not process that request. Try again.'
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: errorText,
+                    status: 'completed' as const,
+                    outcome: 'failed_to_apply' as const,
+                    messageType: 'assistant_error' as const,
+                  }
+                : m,
+            ),
+          }))
+          persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
+          return null
         }
 
         if (engineResult.outcome !== 'proposed') {
@@ -1086,9 +1125,8 @@ export function useBuildStudio(build: Build) {
 
         const shouldAutoApply =
           Boolean(options?.autoApply) &&
-          proposal.canAutoApply &&
-          !proposal.requiresConfirmation &&
-          !proposal.readOnly
+          !proposal.readOnly &&
+          (plan.intent === 'llm_agent' || (proposal.canAutoApply && !proposal.requiresConfirmation))
 
         if (shouldAutoApply) {
           const gate = needsGitHubGate(

@@ -1,7 +1,7 @@
 import { STUDIO_RUN_TIMEOUT_MS } from '../lib/studioConfig'
 import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
 
-const AGENT_FETCH_TIMEOUT_MS = Math.min(STUDIO_RUN_TIMEOUT_MS, 75_000)
+const AGENT_FETCH_TIMEOUT_MS = Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000)
 
 export interface StudioAgentFileOperation {
   type: 'create' | 'update' | 'delete'

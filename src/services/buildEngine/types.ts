@@ -46,7 +46,7 @@ export interface EngineApplyResult {
 }
 
 export interface EnginePromptResult {
-  outcome: 'proposed' | 'clarification' | 'data_detected' | 'info' | 'read_only'
+  outcome: 'proposed' | 'clarification' | 'data_detected' | 'info' | 'read_only' | 'failed_to_apply'
   message: string
   plan?: BuildPlan
   suggestions?: { id: string; label: string; command: string }[]

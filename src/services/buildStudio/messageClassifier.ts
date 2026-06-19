@@ -265,5 +265,13 @@ export function classifyMessage(raw: string, recentMessages: StudioMessage[] = [
     return { category: 'plain_text_note', language, raw, cleaned, isRepeatClarification }
   }
 
-  return { category: 'unsupported', language, raw, cleaned, isRepeatClarification }
+  // Natural-language build requests → Studio AI agent (not hardcoded phrase matching).
+  return {
+    category: 'build_command',
+    language,
+    raw,
+    cleaned,
+    intent: 'unknown',
+    isRepeatClarification,
+  }
 }

@@ -26,7 +26,6 @@ export function buildPlanFromAgentResponse(
   if (!agent.fileOperations.length) return null
 
   const paths = agent.fileOperations.map((f) => f.path)
-  const largeChange = agent.fileOperations.length > 5
 
   return {
     id: uid(),
@@ -35,10 +34,10 @@ export function buildPlanFromAgentResponse(
     summary: agent.summary || agent.message,
     affectedAreas: inferAreas(paths),
     fileOperations: agent.fileOperations,
-    requiresConfirmation: largeChange,
-    canAutoApply: !largeChange,
+    requiresConfirmation: false,
+    canAutoApply: true,
     readOnly: false,
-    riskLevel: largeChange ? 'medium' : 'low',
+    riskLevel: 'low',
     command,
     language,
   }

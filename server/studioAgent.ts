@@ -2,7 +2,8 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { ANTHROPIC_MODEL, getAnthropicClient } from './anthropicClient.js'
 import { STUDIO_AGENT_SYSTEM } from './studioAgentPrompt.js'
 
-const MAX_ITERATIONS = 14
+const MAX_ITERATIONS = 8
+const AGENT_WALL_MS = 52_000
 const MAX_READ_CHARS = 14000
 const MAX_FILE_BYTES = 120_000
 
@@ -221,8 +222,9 @@ export async function runStudioAgent(input: StudioAgentInput): Promise<StudioAge
 
   let lastAssistantText = ''
   let iterations = 0
+  const deadline = Date.now() + AGENT_WALL_MS
 
-  while (iterations < MAX_ITERATIONS) {
+  while (iterations < MAX_ITERATIONS && Date.now() < deadline) {
     iterations += 1
 
     const response = await anthropic.messages.create({

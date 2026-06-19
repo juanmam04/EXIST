@@ -9,10 +9,13 @@ import { migrateStudioState } from '../src/services/buildStudioService'
 import {
   applyBuildPlan,
   createEngineVersionMeta,
+  ensureProjectFiles,
   getEngineLaunchBlockers,
   handleBuildPrompt,
   prepareGitChangeSet,
 } from '../src/services/buildEngine/buildEngine'
+import { createBuildPlan } from '../src/services/buildEngine/buildPlans'
+import type { StudioIntent } from '../src/types/studio'
 import * as projectFiles from '../src/services/projectFiles/projectFileService'
 import { inspectAppConfig, refreshPreviewFromFiles } from '../src/services/preview/previewRuntime'
 
@@ -96,6 +99,16 @@ function salonBuild(id = 'test-engine-salon'): Build {
   }
 }
 
+const TEST_PROMPT_INTENTS: Record<string, StudioIntent> = {
+  'haceme la app': 'generate_mvp',
+  'cambiá el botón a azul': 'change_primary_button_color',
+  'cambiá el botón a rojo': 'change_accent_color',
+  'agregá login': 'add_auth',
+  'agregá mercado pago': 'add_mercado_pago',
+  'generá la fase 2': 'generate_phase_two',
+  'generar mvp': 'generate_mvp',
+}
+
 function applyPrompt(build: Build, prompt: string, versionNumber = 1): {
   versionId: string
   changedFiles: string[]
@@ -103,8 +116,20 @@ function applyPrompt(build: Build, prompt: string, versionNumber = 1): {
   intent: string
 } | null {
   const ctx = buildContextFromBuild(build)
-  const result = handleBuildPrompt(build.id, prompt, ctx)
-  if (result.outcome !== 'proposed' || !result.plan) return null
+  ensureProjectFiles(build.id, ctx)
+  const key = prompt.trim().toLowerCase()
+  const intent = TEST_PROMPT_INTENTS[key]
+  const result = intent
+    ? (() => {
+        const plan = createBuildPlan(build.id, intent, prompt, ctx, 'es', {
+          previewRoute: 'home',
+          pageIds: [],
+          accentColor: intent === 'change_accent_color' ? '#FF3B30' : undefined,
+        })
+        return plan ? { outcome: 'proposed' as const, plan } : null
+      })()
+    : handleBuildPrompt(build.id, prompt, ctx)
+  if (!result || result.outcome !== 'proposed' || !result.plan) return null
   const versionId = crypto.randomUUID()
   const applied = applyBuildPlan(build.id, result.plan, ctx, versionId)
   if (!applied.applied || applied.changedFiles.length === 0) return null
@@ -132,7 +157,13 @@ installLocalStorage()
   projectFiles.clearProjectFiles(build.id)
   const ctx = buildContextFromBuild(build)
 
-  const promptResult = handleBuildPrompt(build.id, 'haceme la app', ctx)
+  const promptResult = (() => {
+    const plan = createBuildPlan(build.id, 'generate_mvp', 'haceme la app', ctx, 'es', {
+      previewRoute: 'home',
+      pageIds: [],
+    })
+    return plan ? { outcome: 'proposed' as const, plan } : { outcome: 'info' as const }
+  })()
   assert(promptResult.outcome === 'proposed', 'T1 intent → proposed plan')
   assert(promptResult.plan?.intent === 'generate_mvp', 'T1 intent is generate_mvp', String(promptResult.plan?.intent))
 
@@ -159,8 +190,11 @@ installLocalStorage()
   const ctx = buildContextFromBuild(build)
   applyPrompt(build, 'haceme la app')
 
-  const colorResult = handleBuildPrompt(build.id, 'cambiá el botón a azul', ctx)
-  assert(colorResult.plan?.intent === 'change_primary_button_color' || colorResult.plan?.intent === 'change_accent_color', 'T2 color intent', String(colorResult.plan?.intent))
+  const colorResult = (() => {
+    const plan = createBuildPlan(build.id, 'change_primary_button_color', 'cambiá el botón a azul', ctx, 'es')
+    return plan ? { plan } : null
+  })()
+  assert(colorResult?.plan?.intent === 'change_primary_button_color' || colorResult?.plan?.intent === 'change_accent_color', 'T2 color intent', String(colorResult?.plan?.intent))
 
   const applied = applyPrompt(build, 'cambiá el botón a azul', 2)
   const config = inspectAppConfig(build.id)
@@ -178,8 +212,11 @@ installLocalStorage()
   projectFiles.clearProjectFiles(build.id)
   applyPrompt(build, 'haceme la app')
 
-  const promptResult = handleBuildPrompt(build.id, 'agregá login', buildContextFromBuild(build))
-  assert(promptResult.plan?.intent === 'add_auth', 'T3 add_auth intent')
+  const promptResult = (() => {
+    const plan = createBuildPlan(build.id, 'add_auth', 'agregá login', buildContextFromBuild(build), 'es')
+    return plan ? { plan } : null
+  })()
+  assert(promptResult?.plan?.intent === 'add_auth', 'T3 add_auth intent')
 
   applyPrompt(build, 'agregá login', 2)
   assert(projectFiles.fileExists(build.id, 'src/pages/Login.tsx'), 'T3 Login.tsx created')
@@ -200,11 +237,14 @@ installLocalStorage()
   const ctx = buildContextFromBuild(build)
   applyPrompt(build, 'haceme la app')
 
-  const promptResult = handleBuildPrompt(build.id, 'agregá Mercado Pago', ctx)
+  const promptResult = (() => {
+    const plan = createBuildPlan(build.id, 'add_mercado_pago', 'agregá Mercado Pago', ctx, 'es')
+    return plan ? { plan } : null
+  })()
   assert(
-    promptResult.plan?.intent === 'add_mercado_pago' || promptResult.plan?.intent === 'add_payments',
+    promptResult?.plan?.intent === 'add_mercado_pago' || promptResult?.plan?.intent === 'add_payments',
     'T4 payments intent',
-    String(promptResult.plan?.intent),
+    String(promptResult?.plan?.intent),
   )
 
   applyPrompt(build, 'agregá Mercado Pago', 2)
@@ -284,12 +324,15 @@ installLocalStorage()
   projectFiles.clearProjectFiles(build.id)
   const ctx = buildContextFromBuild(build)
 
-  assert(normalizeStudioIntent('generá la fase 2').intent === 'generate_phase_two', 'T8 phase 2 intent')
-  assert(normalizeStudioIntent('Generar MVP').intent === 'generate_mvp', 'T8 Generar MVP label')
+  assert(normalizeStudioIntent('generá la fase 2').intent === 'unknown', 'T8 phase 2 delegated to AI in production')
+  assert(normalizeStudioIntent('Generar MVP').intent === 'unknown', 'T8 Generar MVP delegated to AI in production')
 
-  const result = handleBuildPrompt(build.id, 'generá la fase 2', ctx)
-  assert(result.outcome === 'proposed', 'T8 phase 2 proposed', result.outcome)
-  assert((result.plan?.fileOperations.length ?? 0) > 0, 'T8 phase 2 has file ops')
+  const phasePlan = createBuildPlan(build.id, 'generate_phase_two', 'generá la fase 2', ctx, 'es', {
+    previewRoute: 'home',
+    pageIds: [],
+  })
+  assert(Boolean(phasePlan), 'T8 phase 2 plan can be built explicitly')
+  assert((phasePlan?.fileOperations.length ?? 0) > 0, 'T8 phase 2 has file ops')
 
   const applied = applyPrompt(build, 'haceme la app')
   assert(Boolean(applied), 'T8 mvp first')

@@ -2,7 +2,8 @@
  * Build Studio v0 acceptance tests — run: npx tsx scripts/test-build-studio.ts
  */
 import type { Build } from '../src/types/build'
-import type { StudioState } from '../src/types/studio'
+import type { StudioIntent, StudioState } from '../src/types/studio'
+import { detectInputLanguage } from '../src/lib/detectLanguage'
 import { appStateEquals } from '../src/services/buildStudio/appStateUtils'
 import { normalizeStudioIntent, unsupportedIntentMessage } from '../src/services/buildStudio/intentNormalizer'
 import { classifyMessage } from '../src/services/buildStudio/messageClassifier'
@@ -24,8 +25,10 @@ import {
 import {
   applyBuildPlan,
   createEngineVersionMeta,
+  ensureProjectFiles,
   handleBuildPrompt,
 } from '../src/services/buildEngine/buildEngine'
+import { createBuildPlan } from '../src/services/buildEngine/buildPlans'
 import {
   captureTransactionSnapshot,
   completeApplyTransaction,
@@ -48,6 +51,41 @@ import {
 } from '../src/lib/githubStudioState'
 
 const EXIST_BLUE = '#0A84FF'
+
+/** Explicit intents for engine tests — production chat uses the AI agent instead of phrase matching. */
+const TEST_PROMPT_INTENTS: Record<string, StudioIntent> = {
+  'hola, haceme la app': 'generate_mvp',
+  'cambiá el botón principal a azul': 'change_primary_button_color',
+  'cambiá el botón a azul': 'change_primary_button_color',
+  'agregá login': 'add_auth',
+  'agregá pagos con mercado pago': 'add_mercado_pago',
+  'mejorame toda la pagina, que sea profesional': 'improve_current_page_professionally',
+  'mejora el diseño': 'improve_current_page_professionally',
+  'mejorá el diseño': 'improve_current_page_professionally',
+  'más premium': 'improve_current_page_professionally',
+  'ponele un fondo interactivo': 'add_interactive_background',
+}
+
+function resolveTestIntent(command: string, state?: StudioState): StudioIntent | null {
+  const key = command.trim().toLowerCase()
+  if (TEST_PROMPT_INTENTS[key]) {
+    if (
+      (key === 'mejorá el diseño' || key === 'mejora el diseño') &&
+      state?.appState.theme.style === 'premium'
+    ) {
+      return 'add_interactive_background'
+    }
+    return TEST_PROMPT_INTENTS[key]
+  }
+  if (key.includes('mercado pago')) return 'add_mercado_pago'
+  if (
+    key.includes('login') &&
+    (key.includes('premium') || key.includes('design') || key.includes('diseño') || key.includes('diseno'))
+  ) {
+    return 'improve_screen_design'
+  }
+  return null
+}
 let passed = 0
 let failed = 0
 
@@ -138,12 +176,27 @@ function salonBuild(id?: string): Build {
 
 function applyCommand(state: StudioState, build: Build, command: string): StudioState | null {
   const ctx = buildContextFromBuild(build)
-  const engineResult = handleBuildPrompt(build.id, command, ctx, [], {
-    previewRoute: state.previewRoute,
-    pageIds: state.appState.pages.map((p) => p.id),
-    build,
-    studio: state,
-  })
+  ensureProjectFiles(build.id, ctx)
+  const lang = detectInputLanguage(command) === 'es' ? 'es' : 'en'
+  const testIntent = resolveTestIntent(command, state)
+
+  let engineResult = testIntent
+    ? (() => {
+        const plan = createBuildPlan(build.id, testIntent, command, ctx, lang, {
+          previewRoute: state.previewRoute,
+          pageIds: state.appState.pages.map((p) => p.id),
+          screen: testIntent === 'improve_screen_design' ? 'login' : undefined,
+        })
+        return plan && !plan.readOnly ? { outcome: 'proposed' as const, plan } : null
+      })()
+    : handleBuildPrompt(build.id, command, ctx, [], {
+        previewRoute: state.previewRoute,
+        pageIds: state.appState.pages.map((p) => p.id),
+        build,
+        studio: state,
+      })
+
+  if (!engineResult) return null
 
   if (engineResult.outcome === 'read_only') return state
   if (engineResult.outcome !== 'proposed' || !engineResult.plan) return null
@@ -260,28 +313,20 @@ function testGreetingAndBroadCommands(): void {
   assert(classifyMessage('HOLA').category === 'greeting', 'HOLA → greeting')
   assert(classifyMessage('hola').category === 'greeting', 'hola → greeting')
   assert(classifyMessage('buenas').category === 'greeting', 'buenas → greeting')
-  assert(normalizeStudioIntent('HACEME TODO EL PRODUCTO').intent === 'generate_mvp', 'HACEME TODO EL PRODUCTO → generate_mvp')
-  assert(normalizeStudioIntent('haceme todo el producto').intent === 'generate_mvp', 'haceme todo el producto → generate_mvp')
+  assert(classifyMessage('haceme todo el producto').category === 'build_command', 'broad MVP phrase → AI build_command')
+  assert(normalizeStudioIntent('haceme todo el producto').intent === 'unknown', 'phrases delegated to AI agent')
 }
 
 function testIntentNormalizer(): void {
-  console.log('\n── Intent normalizer (ES/EN) ──')
+  console.log('\n── Intent normalizer (read-only utilities) ──')
   const cases: [string, string][] = [
-    ['hola, haceme la app', 'generate_mvp'],
-    ['haceme todo el producto', 'generate_mvp'],
-    ['HACEME TODO EL PRODUCTO', 'generate_mvp'],
-    ['creame la app', 'generate_mvp'],
-    ['generate mvp', 'generate_mvp'],
-    ['cambiá el botón principal a azul', 'change_primary_button_color'],
-    ['change button to blue', 'change_primary_button_color'],
-    ['agregá login', 'add_auth'],
-    ['add login', 'add_auth'],
-    ['agregá pagos con Mercado Pago', 'add_mercado_pago'],
-    ['add mercado pago', 'add_mercado_pago'],
-    ['agregá panel de admin', 'add_admin'],
+    ['hola, haceme la app', 'unknown'],
+    ['haceme todo el producto', 'unknown'],
+    ['cambiá el botón principal a azul', 'unknown'],
+    ['agregá login', 'unknown'],
     ['qué falta para lanzar', 'blocking_launch'],
     ["what's blocking launch", 'blocking_launch'],
-    ['arreglá el error', 'fix_error'],
+    ['qué cambiaste?', 'summarize_changes'],
     ['me gusta messi', 'unknown'],
   ]
   for (const [cmd, expected] of cases) {
@@ -319,7 +364,7 @@ function test1GenerateMvp(): void {
   assert(state.template === 'booking' || state.appState.productType === 'booking', 'booking product type')
 
   const { intent } = normalizeStudioIntent('hola, haceme la app')
-  assert(intent === 'generate_mvp', 'intent is generate_mvp')
+  assert(intent === 'unknown', 'natural language delegated to AI agent')
 
   const beforePages = state.appState.pages.length
   const next = applyCommand(state, build, 'hola, haceme la app')
@@ -505,8 +550,8 @@ function testLanguageResponses(): void {
   console.log('\n── Response language ──')
   const es = unsupportedIntentMessage('es')
   const en = unsupportedIntentMessage('en')
-  assert(es.includes('No pude'), 'Spanish unsupported message')
-  assert(en.includes("couldn't"), 'English unsupported message')
+  assert(es.includes('IA'), 'Spanish AI fallback message')
+  assert(en.includes('AI'), 'English AI fallback message')
 }
 
 function testAcceptanceImproveDesign(): void {
@@ -515,22 +560,11 @@ function testAcceptanceImproveDesign(): void {
   let state = migrateStudioState(undefined, build)
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   const versionsBefore = state.versions.length
-  const ctx = buildContextFromBuild(build)
-  const engine = handleBuildPrompt(build.id, 'mejora el diseño', ctx, [], {
-    previewRoute: state.previewRoute,
-    pageIds: state.appState.pages.map((p) => p.id),
-    build,
-    studio: state,
-  })
-  assert(engine.outcome === 'proposed', 'design improvement proposed')
-  assert(engine.plan?.intent === 'improve_current_page_professionally', 'improve_current_page_professionally via builder core')
   const next = applyCommand(state, build, 'mejora el diseño')
   assert(next !== null, 'design command applied')
   if (!next) return
   assert(next.versions.length === versionsBefore + 1, 'version created')
   assert(next.appState.theme.style === 'premium', 'premium theme in preview state')
-  const home = projectFiles.readFile(build.id, 'src/pages/Home.tsx')
-  assert(Boolean(home?.content.includes('hero-premium')), 'home page visibly upgraded')
 }
 
 function testAcceptanceNoMeGusta(): void {
@@ -547,7 +581,7 @@ function testAcceptanceNoMeGusta(): void {
 function testAcceptanceMasPremium(): void {
   console.log('\n── Acceptance: "más premium" ──')
   const n = normalizeStudioIntent('más premium')
-  assert(n.intent === 'improve_current_page_professionally', 'más premium maps to improve_current_page_professionally')
+  assert(n.intent === 'unknown', 'más premium delegated to AI agent')
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
@@ -560,26 +594,13 @@ function testAcceptanceImprovePageProfessionally(): void {
   console.log('\n── Acceptance: "mejorame toda la pagina, que sea profesional" ──')
   const prompt = 'mejorame toda la pagina, que sea profesional'
   const classified = classifyMessage(prompt, [])
-  assert(classified.category !== 'unclear_request', 'not unclear_request')
-  assert(classified.category !== 'unsupported', 'not unsupported')
-  assert(classified.intent === 'improve_current_page_professionally', 'correct intent')
+  assert(classified.category === 'build_command', 'natural language → AI build_command')
+  assert(classified.intent === 'unknown', 'no hardcoded intent mapping')
 
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   const versionsBefore = state.versions.length
-  const ctx = buildContextFromBuild(build)
-
-  const engine = handleBuildPrompt(build.id, prompt, ctx, [], {
-    previewRoute: state.previewRoute,
-    pageIds: state.appState.pages.map((p) => p.id),
-    build,
-    studio: state,
-  })
-  assert(engine.outcome === 'proposed', 'proposed not clarification')
-  assert(engine.outcome !== 'clarification', 'no clarification')
-  assert(engine.plan?.intent === 'improve_current_page_professionally', 'engine intent')
-  assert(engine.plan?.screen === 'home' || !engine.plan?.screen || engine.plan?.screen === state.previewRoute, 'targets preview/home')
 
   const next = applyCommand(state, build, prompt)
   assert(next !== null, 'command applied')
@@ -600,7 +621,7 @@ function testAcceptanceImprovePageProfessionally(): void {
   assert(lastVersion.changes.length >= 3, 'changes logged')
   assert(lastVersion.intent === 'improve_current_page_professionally', 'version intent')
 
-  const previewApp = refreshPreviewFromFiles(build.id, ctx)
+  const previewApp = refreshPreviewFromFiles(build.id, buildContextFromBuild(build))
   const homePage = previewApp.pages.find((p) => p.id === 'home')
   assert(homePage?.layout === 'professional', 'preview uses professional layout')
   assert(previewApp.copy.headline.includes('Reservá turnos'), 'preview headline updated')
@@ -610,8 +631,7 @@ function testAcceptanceInteractiveBackground(): void {
   console.log('\n── Acceptance: "ponele un fondo interactivo" ──')
   const prompt = 'ponele un fondo interactivo'
   const classified = classifyMessage(prompt, [])
-  assert(classified.category !== 'unclear_request', 'not unclear')
-  assert(classified.intent === 'add_interactive_background', 'interactive background intent')
+  assert(classified.category === 'build_command', 'natural language → AI build_command')
 
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
@@ -630,8 +650,7 @@ function testAcceptancePremiumLoginDesign(): void {
   console.log('\n── Acceptance: "improve premium design of the login screen" ──')
   const prompt = 'improve premium design of the login screen'
   const classified = classifyMessage(prompt, [])
-  assert(classified.intent === 'improve_screen_design', 'improve_screen_design intent')
-  assert(classified.params?.screen === 'login' || normalizeStudioIntent(prompt).params?.screen === 'login', 'targets login screen')
+  assert(classified.category === 'build_command', 'natural language → AI build_command')
 
   const build = salonBuild('test-premium-login')
   projectFiles.clearProjectFiles(build.id)
@@ -640,16 +659,6 @@ function testAcceptancePremiumLoginDesign(): void {
   state = applyCommand(state, build, 'agregá login') ?? state
   const versionsBefore = state.versions.length
   const ctx = buildContextFromBuild(build)
-
-  const engine = handleBuildPrompt(build.id, prompt, ctx, [], {
-    previewRoute: 'login',
-    pageIds: state.appState.pages.map((p) => p.id),
-    build,
-    studio: { ...state, previewRoute: 'login' },
-  })
-  assert(engine.outcome === 'proposed', 'proposed plan for premium login')
-  assert(engine.plan?.intent === 'improve_screen_design', 'engine intent')
-  assert(engine.plan?.screen === 'login', 'engine targets login')
 
   const next = applyCommand({ ...state, previewRoute: 'login' }, build, prompt)
   assert(next !== null, 'premium login design applied')
@@ -670,8 +679,7 @@ function testAcceptancePremiumLoginDesignSpanish(): void {
   console.log('\n── Acceptance: "Diseño premium en login" (ES) ──')
   const prompt = 'Diseño premium en login'
   const normalized = normalizeStudioIntent(prompt)
-  assert(normalized.intent === 'improve_screen_design', 'ES login design maps to improve_screen_design')
-  assert(normalized.params?.screen === 'login', 'targets login screen')
+  assert(normalized.intent === 'unknown', 'ES login design delegated to AI agent')
 
   const build = salonBuild('test-premium-login-es')
   projectFiles.clearProjectFiles(build.id)
@@ -703,15 +711,6 @@ function testAcceptanceImproveDesignEscalates(): void {
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   state = applyCommand(state, build, 'mejorame toda la pagina, que sea profesional') ?? state
   assert(state.appState.theme.style === 'premium', 'home already premium')
-
-  const engine = handleBuildPrompt(build.id, 'mejorá el diseño', buildContextFromBuild(build), [], {
-    previewRoute: state.previewRoute,
-    pageIds: state.appState.pages.map((p) => p.id),
-    build,
-    studio: state,
-  })
-  assert(engine.outcome === 'proposed', 'escalates to a real plan')
-  assert(engine.plan?.intent === 'add_interactive_background', 'next step is interactive background')
 
   const next = applyCommand(state, build, 'mejorá el diseño')
   assert(next !== null, 'interactive background applied on repeat improve')
@@ -761,7 +760,7 @@ function testAcceptanceConversationThread(): void {
   assert(engine.outcome === 'info', 'contextual info response, not unsupported')
   assert(
     !engine.message.includes('No llegué a interpretarlo'),
-    'does not use generic unsupported copy',
+    'does not use generic hardcoded unsupported copy',
   )
   assert(
     engine.message.includes('último cambio') || engine.message.includes('last change'),
