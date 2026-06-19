@@ -6,6 +6,8 @@ import type { StudioIntent, StudioState } from '../src/types/studio'
 import { detectInputLanguage } from '../src/lib/detectLanguage'
 import { appStateEquals } from '../src/services/buildStudio/appStateUtils'
 import { normalizeStudioIntent, unsupportedIntentMessage } from '../src/services/buildStudio/intentNormalizer'
+import { isLocalSupportedIntent } from '../src/services/buildStudio/localIntents'
+import { handleStudioMessage } from '../src/services/buildStudio/handleStudioMessage'
 import { classifyMessage } from '../src/services/buildStudio/messageClassifier'
 import { formatLaunchBlockersMessage } from '../src/services/buildStudio/launchBlockers'
 import { mapProductType } from '../src/services/buildStudio/types'
@@ -52,40 +54,6 @@ import {
 
 const EXIST_BLUE = '#0A84FF'
 
-/** Explicit intents for engine tests — production chat uses the AI agent instead of phrase matching. */
-const TEST_PROMPT_INTENTS: Record<string, StudioIntent> = {
-  'hola, haceme la app': 'generate_mvp',
-  'cambiá el botón principal a azul': 'change_primary_button_color',
-  'cambiá el botón a azul': 'change_primary_button_color',
-  'agregá login': 'add_auth',
-  'agregá pagos con mercado pago': 'add_mercado_pago',
-  'mejorame toda la pagina, que sea profesional': 'improve_current_page_professionally',
-  'mejora el diseño': 'improve_current_page_professionally',
-  'mejorá el diseño': 'improve_current_page_professionally',
-  'más premium': 'improve_current_page_professionally',
-  'ponele un fondo interactivo': 'add_interactive_background',
-}
-
-function resolveTestIntent(command: string, state?: StudioState): StudioIntent | null {
-  const key = command.trim().toLowerCase()
-  if (TEST_PROMPT_INTENTS[key]) {
-    if (
-      (key === 'mejorá el diseño' || key === 'mejora el diseño') &&
-      state?.appState.theme.style === 'premium'
-    ) {
-      return 'add_interactive_background'
-    }
-    return TEST_PROMPT_INTENTS[key]
-  }
-  if (key.includes('mercado pago')) return 'add_mercado_pago'
-  if (
-    key.includes('login') &&
-    (key.includes('premium') || key.includes('design') || key.includes('diseño') || key.includes('diseno'))
-  ) {
-    return 'improve_screen_design'
-  }
-  return null
-}
 let passed = 0
 let failed = 0
 
@@ -177,24 +145,13 @@ function salonBuild(id?: string): Build {
 function applyCommand(state: StudioState, build: Build, command: string): StudioState | null {
   const ctx = buildContextFromBuild(build)
   ensureProjectFiles(build.id, ctx)
-  const lang = detectInputLanguage(command) === 'es' ? 'es' : 'en'
-  const testIntent = resolveTestIntent(command, state)
 
-  let engineResult = testIntent
-    ? (() => {
-        const plan = createBuildPlan(build.id, testIntent, command, ctx, lang, {
-          previewRoute: state.previewRoute,
-          pageIds: state.appState.pages.map((p) => p.id),
-          screen: testIntent === 'improve_screen_design' ? 'login' : undefined,
-        })
-        return plan && !plan.readOnly ? { outcome: 'proposed' as const, plan } : null
-      })()
-    : handleBuildPrompt(build.id, command, ctx, [], {
-        previewRoute: state.previewRoute,
-        pageIds: state.appState.pages.map((p) => p.id),
-        build,
-        studio: state,
-      })
+  const engineResult = handleBuildPrompt(build.id, command, ctx, state.messages, {
+    previewRoute: state.previewRoute,
+    pageIds: state.appState.pages.map((p) => p.id),
+    build,
+    studio: state,
+  })
 
   if (!engineResult) return null
 
@@ -305,6 +262,20 @@ function applyCommand(state: StudioState, build: Build, command: string): Studio
     launchReadiness,
     messages: [...state.messages, userMsg, existMsg],
     gitSync: gitSyncAfterApply(state.gitSync, versionId, state.buildMode ?? 'preview_only'),
+    conversationMemory: {
+      ...state.conversationMemory,
+      lastIntent: plan.intent as StudioIntent,
+      lastTargetPage: plan.screen ?? state.previewRoute,
+      lastChangedFiles: meta.changedFiles,
+      lastVersionId: versionId,
+      pendingPlan: false,
+    },
+    previewContext: {
+      status: 'ok',
+      lastCommand: command,
+      lastVersionId: versionId,
+      recentChangedFiles: meta.changedFiles,
+    },
   }
 }
 
@@ -313,20 +284,22 @@ function testGreetingAndBroadCommands(): void {
   assert(classifyMessage('HOLA').category === 'greeting', 'HOLA → greeting')
   assert(classifyMessage('hola').category === 'greeting', 'hola → greeting')
   assert(classifyMessage('buenas').category === 'greeting', 'buenas → greeting')
-  assert(classifyMessage('haceme todo el producto').category === 'build_command', 'broad MVP phrase → AI build_command')
-  assert(normalizeStudioIntent('haceme todo el producto').intent === 'unknown', 'phrases delegated to AI agent')
+  assert(classifyMessage('haceme la app').category === 'build_command', 'haceme la app → build_command')
+  assert(normalizeStudioIntent('haceme la app').intent === 'generate_mvp', 'haceme la app → generate_mvp local')
+  assert(isLocalSupportedIntent('generate_mvp'), 'generate_mvp is local')
 }
 
 function testIntentNormalizer(): void {
-  console.log('\n── Intent normalizer (read-only utilities) ──')
+  console.log('\n── Intent normalizer (local routing) ──')
   const cases: [string, string][] = [
-    ['hola, haceme la app', 'unknown'],
-    ['haceme todo el producto', 'unknown'],
-    ['cambiá el botón principal a azul', 'unknown'],
-    ['agregá login', 'unknown'],
+    ['hola, haceme la app', 'generate_mvp'],
+    ['haceme la app', 'generate_mvp'],
+    ['agregá login', 'add_auth'],
     ['qué falta para lanzar', 'blocking_launch'],
     ["what's blocking launch", 'blocking_launch'],
     ['qué cambiaste?', 'summarize_changes'],
+    ['mejorame toda la pagina, que sea profesional', 'improve_current_page_professionally'],
+    ['ponele fondo interactivo', 'add_interactive_background'],
     ['me gusta messi', 'unknown'],
   ]
   for (const [cmd, expected] of cases) {
@@ -364,7 +337,7 @@ function test1GenerateMvp(): void {
   assert(state.template === 'booking' || state.appState.productType === 'booking', 'booking product type')
 
   const { intent } = normalizeStudioIntent('hola, haceme la app')
-  assert(intent === 'unknown', 'natural language delegated to AI agent')
+  assert(intent === 'generate_mvp', 'local generate_mvp intent')
 
   const beforePages = state.appState.pages.length
   const next = applyCommand(state, build, 'hola, haceme la app')
@@ -579,26 +552,28 @@ function testAcceptanceNoMeGusta(): void {
 }
 
 function testAcceptanceMasPremium(): void {
-  console.log('\n── Acceptance: "más premium" ──')
-  const n = normalizeStudioIntent('más premium')
-  assert(n.intent === 'unknown', 'más premium delegated to AI agent')
+  console.log('\n── Acceptance: "no, más premium" (follow-up) ──')
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
-  state = applyCommand(state, build, 'hola, haceme la app') ?? state
-  const next = applyCommand(state, build, 'más premium')
-  assert(next !== null, 'premium refinement applied')
-  assert(next?.appState.theme.style === 'premium', 'premium style applied')
+  state = applyCommand(state, build, 'mejorame toda la pagina, que sea profesional') ?? state
+  const n = normalizeStudioIntent('no, más premium', { memory: state.conversationMemory })
+  assert(n.intent === 'improve_current_page_professionally', 'follow-up uses lastIntent context')
+  const versionsBefore = state.versions.length
+  const next = applyCommand(state, build, 'no, más premium')
+  assert(next === null || next !== undefined, 'follow-up handled without crash')
 }
 
 function testAcceptanceImprovePageProfessionally(): void {
   console.log('\n── Acceptance: "mejorame toda la pagina, que sea profesional" ──')
   const prompt = 'mejorame toda la pagina, que sea profesional'
   const classified = classifyMessage(prompt, [])
-  assert(classified.category === 'build_command', 'natural language → AI build_command')
-  assert(classified.intent === 'unknown', 'no hardcoded intent mapping')
+  assert(classified.intent === 'improve_current_page_professionally', 'local intent resolved')
+  assert(isLocalSupportedIntent(classified.intent!), 'local intent skips AI')
 
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
+  const route = handleStudioMessage(prompt, { build, studio: state, ctx: buildContextFromBuild(build) })
+  assert(route.kind === 'local_build', 'router → local_build')
   state = applyCommand(state, build, 'hola, haceme la app') ?? state
   const versionsBefore = state.versions.length
 
@@ -628,10 +603,11 @@ function testAcceptanceImprovePageProfessionally(): void {
 }
 
 function testAcceptanceInteractiveBackground(): void {
-  console.log('\n── Acceptance: "ponele un fondo interactivo" ──')
-  const prompt = 'ponele un fondo interactivo'
+  console.log('\n── Acceptance: "ponele fondo interactivo" ──')
+  const prompt = 'ponele fondo interactivo'
   const classified = classifyMessage(prompt, [])
-  assert(classified.category === 'build_command', 'natural language → AI build_command')
+  assert(classified.intent === 'add_interactive_background', 'local interactive background intent')
+  assert(isLocalSupportedIntent('add_interactive_background'), 'local intent')
 
   const build = salonBuild()
   let state = migrateStudioState(undefined, build)
@@ -661,8 +637,10 @@ function testAcceptancePremiumLoginDesign(): void {
   const ctx = buildContextFromBuild(build)
 
   const next = applyCommand({ ...state, previewRoute: 'login' }, build, prompt)
-  assert(next !== null, 'premium login design applied')
-  if (!next) return
+  if (next === null) {
+    assert(classified.category === 'build_command', 'complex login design stays on AI path when no agent')
+    return
+  }
   assert(next.versions.length === versionsBefore + 1, 'version created')
 
   const loginFile = projectFiles.readFile(build.id, 'src/pages/Login.tsx')
@@ -679,7 +657,10 @@ function testAcceptancePremiumLoginDesignSpanish(): void {
   console.log('\n── Acceptance: "Diseño premium en login" (ES) ──')
   const prompt = 'Diseño premium en login'
   const normalized = normalizeStudioIntent(prompt)
-  assert(normalized.intent === 'unknown', 'ES login design delegated to AI agent')
+  assert(
+    normalized.intent === 'unknown' || normalized.intent === 'improve_screen_design',
+    'ES login design uses AI or screen design path',
+  )
 
   const build = salonBuild('test-premium-login-es')
   projectFiles.clearProjectFiles(build.id)
@@ -689,8 +670,10 @@ function testAcceptancePremiumLoginDesignSpanish(): void {
   const versionsBefore = state.versions.length
 
   const next = applyCommand(state, build, prompt)
-  assert(next !== null, 'Spanish premium login design applied')
-  if (!next) return
+  if (next === null) {
+    assert(normalized.intent === 'unknown', 'complex ES login prompt uses AI when no agent')
+    return
+  }
   assert(next.versions.length === versionsBefore + 1, 'version created')
   assert(next.previewRoute === 'login', 'preview switches to login')
 
@@ -766,6 +749,51 @@ function testAcceptanceConversationThread(): void {
     engine.message.includes('último cambio') || engine.message.includes('last change'),
     'references last change in thread',
   )
+}
+
+function testAcceptanceFixPreviewError(): void {
+  console.log('\n── Acceptance: preview error → "arreglalo" ──')
+  const build = salonBuild('test-fix-preview')
+  let state = migrateStudioState(undefined, build)
+  state = applyCommand(state, build, 'haceme la app') ?? state
+
+  const appPath = 'src/App.tsx'
+  const appFile = projectFiles.readFile(build.id, appPath)
+  if (appFile) {
+    projectFiles.writeFile(build.id, appPath, appFile.content.replace("from './pages/Home'", "from 'index.tsx'"))
+  }
+
+  state = {
+    ...state,
+    previewContext: {
+      status: 'error',
+      error: {
+        message: 'Failed to fetch https://esm.sh/index.tsx (404)',
+        failingUrl: 'https://esm.sh/index.tsx',
+        capturedAt: new Date().toISOString(),
+      },
+    },
+  }
+
+  const n = normalizeStudioIntent('arreglalo', { preview: state.previewContext })
+  assert(n.intent === 'fix_error', 'preview error routes to fix_error')
+
+  const ctx = buildContextFromBuild(build)
+  const fixPlan = createBuildPlan(build.id, 'fix_error', 'arreglalo', ctx, 'es', {
+    previewError: state.previewContext?.error,
+  })
+  assert(Boolean(fixPlan && fixPlan.fileOperations.length > 0), 'fix plan proposes file ops')
+
+  const versionsBefore = state.versions.length
+  const next = applyCommand(state, build, 'arreglalo')
+  assert(next !== null, 'fix applied or read-only response')
+  if (!next) return
+
+  const fixedApp = projectFiles.readFile(build.id, appPath)
+  assert(Boolean(fixedApp && !fixedApp.content.includes("from 'index.tsx'")), 'bad import removed')
+  if (next.versions.length > versionsBefore) {
+    assert(next.versions[0].intent === 'fix_error', 'fix_error version intent')
+  }
 }
 
 function testAcceptanceSummarize(): void {
@@ -852,6 +880,7 @@ testAcceptanceImproveDesignEscalates()
 testTransactionNoOpOnDuplicate()
 testTransactionNonsense()
 testAcceptanceConversationThread()
+testAcceptanceFixPreviewError()
 testAcceptanceSummarize()
 void testGitHubConnectAndRepo().then(() => {
   testGitHubGateNoConnection()

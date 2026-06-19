@@ -54,6 +54,10 @@ export function resolveBuilderIntent(
     intent = 'generate_mvp'
   }
 
+  if (intent === 'fix_error' && context.studio.previewContext?.error) {
+    params.previewError = context.studio.previewContext.error
+  }
+
   if (intent === 'generate_mvp' || intent === 'improve_current_page_professionally') {
     return {
       intent,

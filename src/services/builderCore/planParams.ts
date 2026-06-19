@@ -6,4 +6,5 @@ export interface BuilderPlanParams {
   url?: string
   previewRoute?: string
   pageIds?: string[]
+  previewError?: import('../../types/studio').StudioPreviewError | null
 }

@@ -7,9 +7,11 @@ interface StudioBrowserPreviewProps {
   files: PreviewBundleFiles
   bundleKey: string
   title: string
+  onPreviewError?: (error: { message: string; stack?: string; failingUrl?: string; failingFile?: string }) => void
+  onPreviewOk?: () => void
 }
 
-export function StudioBrowserPreview({ files, bundleKey, title }: StudioBrowserPreviewProps) {
+export function StudioBrowserPreview({ files, bundleKey, title, onPreviewError, onPreviewOk }: StudioBrowserPreviewProps) {
   const { t } = useTranslation()
   const [srcDoc, setSrcDoc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -26,23 +28,26 @@ export function StudioBrowserPreview({ files, bundleKey, title }: StudioBrowserP
         if (cancelled) return
         if (!result.ok || !result.html) {
           setError(result.error ?? t('studio.livePreview.cloudBundleFailed'))
+          onPreviewError?.({ message: result.error ?? t('studio.livePreview.cloudBundleFailed') })
           setLoading(false)
           return
         }
         setSrcDoc(result.html)
+        onPreviewOk?.()
         setLoading(false)
       })
       .catch((e: unknown) => {
         if (cancelled) return
         const message = e instanceof Error ? e.message : t('studio.livePreview.cloudBundleFailed')
         setError(message)
+        onPreviewError?.({ message, stack: e instanceof Error ? e.stack : undefined })
         setLoading(false)
       })
 
     return () => {
       cancelled = true
     }
-  }, [bundleKey, files, title, t])
+  }, [bundleKey, files, title, t, onPreviewError, onPreviewOk])
 
   if (loading) {
     return (

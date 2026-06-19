@@ -19,6 +19,7 @@ import type {
   StudioIntent,
   StudioProposal,
   StudioState,
+  StudioPreviewError,
 } from '../types/studio'
 import {
   buildContextFromBuild,
@@ -122,6 +123,7 @@ import {
   resolveConversationalResponse,
   shouldInvokeBuildAgent,
 } from '../services/buildStudio/studioMessageRouter'
+import { handleStudioMessage } from '../services/buildStudio/handleStudioMessage'
 import type { EnginePromptResult } from '../services/buildEngine/types'
 import type { FileOperation } from '../services/buildEngine/types'
 import {
@@ -800,6 +802,21 @@ export function useBuildStudio(build: Build) {
                   ? 'home'
                   : plan.screen
                 : previewRouteAfterPlan(plan, prev.previewRoute),
+          conversationMemory: {
+            ...prev.conversationMemory,
+            lastIntent: plan.intent as StudioIntent,
+            lastTargetPage: plan.screen ?? prev.previewRoute,
+            lastChangedFiles: txOutcome.transaction.changedFiles,
+            lastChangedAreas: plan.affectedAreas,
+            lastVersionId: versionId,
+            pendingPlan: false,
+          },
+          previewContext: {
+            status: 'ok',
+            lastCommand: p.command,
+            lastVersionId: versionId,
+            recentChangedFiles: txOutcome.transaction.changedFiles,
+          },
         }
       })
 
@@ -860,6 +877,71 @@ export function useBuildStudio(build: Build) {
 
       const runId = runControlRef.current.start()
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+      const studioRoute = handleStudioMessage(trimmed, { build, studio, ctx })
+      const useLocalOnly = studioRoute.kind === 'local_build'
+      const effectiveCommand =
+        studioRoute.kind === 'local_build' ? studioRoute.command : trimmed
+
+      if (studioRoute.kind === 'restore_version') {
+        const targetVersionId =
+          studio.conversationMemory?.lastVersionId ??
+          studio.versions.find((v) => v.id !== studio.activeVersionId)?.id
+        const userMsg: StudioMessage = {
+          id: uid(),
+          role: 'user',
+          content: trimmed,
+          command: trimmed,
+          messageType: 'user_message',
+          createdAt: new Date().toISOString(),
+        }
+        if (targetVersionId) {
+          const restored = restoreVersion(studio, targetVersionId, build.id, ctx)
+          const vNum = restored.versions.find((v) => v.id === targetVersionId)?.number
+          persist({
+            ...restored,
+            messages: [
+              ...studio.messages,
+              userMsg,
+              {
+                id: uid(),
+                role: 'exist' as const,
+                content:
+                  lang === 'es'
+                    ? `Restauré la versión v${vNum ?? ''}.`
+                    : `Restored version v${vNum ?? ''}.`,
+                outcome: 'applied' as const,
+                messageType: 'assistant_result' as const,
+                status: 'completed' as const,
+                versionId: targetVersionId,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+            lastChanges: restored.versions.find((v) => v.id === targetVersionId)?.changes ?? [],
+            drawerTab: 'versions',
+          })
+        } else {
+          persist((prev) => ({
+            ...prev,
+            messages: [
+              ...prev.messages,
+              userMsg,
+              {
+                id: uid(),
+                role: 'exist' as const,
+                content:
+                  lang === 'es'
+                    ? 'No hay una versión anterior para restaurar.'
+                    : 'No previous version to restore.',
+                outcome: 'info' as const,
+                messageType: 'assistant_clarification' as const,
+                status: 'completed' as const,
+                createdAt: new Date().toISOString(),
+              },
+            ],
+          }))
+        }
+        return null
+      }
 
       // Saludos / chat corto — respuesta instantánea, sin agente ni spinner de build.
       if (isInstantChatMessage(trimmed)) {
@@ -1142,7 +1224,7 @@ export function useBuildStudio(build: Build) {
         let engineResult: EnginePromptResult | null = null
         let agentError: string | null = null
 
-        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
+        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed) && !useLocalOnly) {
           persist((prev) => ({
             ...prev,
             messages: prev.messages.map((m) =>
@@ -1222,9 +1304,18 @@ export function useBuildStudio(build: Build) {
           }
         }
 
+        if (!engineResult && useLocalOnly) {
+          engineResult = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
+            previewRoute: studio.previewRoute,
+            pageIds: studio.appState.pages.map((p) => p.id),
+            build,
+            studio,
+          })
+        }
+
         if (!engineResult) {
           if (agentError && hasProjectFiles) {
-            const localFallback = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
+            const localFallback = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
               previewRoute: studio.previewRoute,
               pageIds: studio.appState.pages.map((p) => p.id),
               build,
@@ -1236,7 +1327,7 @@ export function useBuildStudio(build: Build) {
             }
           }
 
-          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
+          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed) && !useLocalOnly) {
             engineResult = {
               outcome: 'info',
               message:
@@ -1246,7 +1337,7 @@ export function useBuildStudio(build: Build) {
                   : 'Could not complete your request right now. Try one screen (e.g. "improve the Home page").'),
             }
           } else if (!engineResult) {
-            engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
+            engineResult = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
               previewRoute: studio.previewRoute,
               pageIds: studio.appState.pages.map((p) => p.id),
               build,
@@ -1736,6 +1827,38 @@ export function useBuildStudio(build: Build) {
     [persist, studio],
   )
 
+  const reportPreviewError = useCallback(
+    (error: Omit<StudioPreviewError, 'capturedAt'>) => {
+      const captured: StudioPreviewError = { ...error, capturedAt: new Date().toISOString() }
+      persist((prev) => ({
+        ...prev,
+        previewContext: {
+          status: 'error',
+          error: captured,
+          lastCommand: prev.conversationMemory?.lastIntent,
+          lastVersionId: prev.conversationMemory?.lastVersionId ?? prev.activeVersionId,
+          recentChangedFiles: prev.conversationMemory?.lastChangedFiles,
+        },
+        conversationMemory: {
+          ...prev.conversationMemory,
+          lastPreviewError: captured,
+        },
+      }))
+    },
+    [persist],
+  )
+
+  const clearPreviewError = useCallback(() => {
+    persist((prev) => ({
+      ...prev,
+      previewContext: {
+        ...prev.previewContext,
+        status: 'ok',
+        error: undefined,
+      },
+    }))
+  }, [persist])
+
   const updateEnvVar = useCallback(
     (id: string, value: string) => {
       const envVars = studio.envVars.map((v) =>
@@ -2198,6 +2321,8 @@ export function useBuildStudio(build: Build) {
     setDrawerTab,
     setPreviewRoute,
     setDeviceMode,
+    reportPreviewError,
+    clearPreviewError,
     updateEnvVar,
     markExternalDone,
     createGitHubPr,

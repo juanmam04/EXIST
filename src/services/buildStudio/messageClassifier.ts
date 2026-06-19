@@ -139,6 +139,12 @@ function isGreeting(c: string): boolean {
 
 function isPlainNote(c: string): boolean {
   if (isGreeting(c)) return false
+  if (
+    /\barreglalo\b|\barreglala\b|\bfix\s+it\b|\bno\s+anda\b/.test(c) ||
+    /\bvolv[eé]\s+(al\s+)?anterior\b/.test(c)
+  ) {
+    return false
+  }
   const words = c.split(/\s+/).filter(Boolean)
   return words.length <= 2 && !/\b(add|agrega|genera|hace|cambia|build|make|haceme|creame|construi|armame)\b/.test(c)
 }
@@ -265,7 +271,7 @@ export function classifyMessage(raw: string, recentMessages: StudioMessage[] = [
     return { category: 'plain_text_note', language, raw, cleaned, isRepeatClarification }
   }
 
-  // Natural-language build requests → Studio AI agent (not hardcoded phrase matching).
+  // Natural-language build requests → Studio AI agent when not matched locally.
   return {
     category: 'build_command',
     language,

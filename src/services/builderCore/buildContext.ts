@@ -9,7 +9,15 @@ export function assembleBuilderContext(
   build: Build,
   studio: Pick<
     StudioState,
-    'previewRoute' | 'appState' | 'versions' | 'messages' | 'githubConnection' | 'buildMode' | 'gitSync'
+    | 'previewRoute'
+    | 'appState'
+    | 'versions'
+    | 'messages'
+    | 'githubConnection'
+    | 'buildMode'
+    | 'gitSync'
+    | 'previewContext'
+    | 'conversationMemory'
   >,
   recentMessages: StudioMessage[] = [],
 ): BuilderContext {

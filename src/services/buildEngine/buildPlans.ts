@@ -39,6 +39,8 @@ import {
   FEATURE_SPECS,
   patchAppRoutes,
 } from './buildPlanHelpers'
+import { buildPreviewErrorFix } from '../buildStudio/previewErrorFix'
+import type { StudioPreviewError } from '../../types/studio'
 
 const EXIST_BLUE = '#0A84FF'
 
@@ -99,6 +101,7 @@ export function createBuildPlan(
     screen?: string
     previewRoute?: string
     pageIds?: string[]
+    previewError?: StudioPreviewError | null
   },
 ): BuildPlan | null {
   const configContent = readOrEmpty(buildId, 'src/config/appConfig.ts')
@@ -508,13 +511,21 @@ export function createBuildPlan(
         canAutoApply: true,
       })
     case 'fix_error': {
-      const beforeConfig = configContent || serializeAppConfig(config)
-      const afterConfig = updateAppConfigField(beforeConfig, { theme: { ...config.theme, style: config.theme.style === 'premium' ? 'premium' : 'default' } })
-      ops.push(op('update', 'src/config/appConfig.ts', 'Validated project config', afterConfig, beforeConfig))
-      return finalizePlan(intent, command, language, ops, {
+      const fix = buildPreviewErrorFix(buildId, params?.previewError ?? null, language)
+      if (fix.fixed && fix.ops.length > 0) {
+        ops.push(...fix.ops)
+        return finalizePlan(intent, command, language, ops, {
+          title: language === 'es' ? 'Corregir error de preview' : 'Fix preview error',
+          summary: fix.summary,
+          canAutoApply: true,
+          affectedAreas: ['UI'],
+        })
+      }
+      return finalizePlan(intent, command, language, [], {
+        readOnly: true,
         title: language === 'es' ? 'Corregir errores' : 'Fix errors',
-        summary: language === 'es' ? 'Proyecto validado' : 'Project validated',
-        canAutoApply: true,
+        summary: fix.summary,
+        canAutoApply: false,
       })
     }
     case 'blocking_launch':

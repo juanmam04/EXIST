@@ -76,6 +76,8 @@ function BuildStudioContent({ build }: { build: Build }) {
     activeBuildActivity,
     activityOpen,
     setActivityOpen,
+    reportPreviewError,
+    clearPreviewError,
   } = useBuildStudio(build)
 
   const [input, setInput] = useState('')
@@ -230,6 +232,8 @@ function BuildStudioContent({ build }: { build: Build }) {
                   constructionVersion={construction?.versionNumber}
                   onDeviceChange={setDeviceMode}
                   onRefresh={() => setRefreshKey((k) => k + 1)}
+                  onPreviewError={reportPreviewError}
+                  onPreviewOk={clearPreviewError}
                 />
               </div>
             }

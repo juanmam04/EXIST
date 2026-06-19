@@ -100,7 +100,18 @@ export interface StudioPromptContext {
   previewRoute?: string
   pageIds?: string[]
   build?: Build
-  studio?: Pick<StudioState, 'previewRoute' | 'appState' | 'versions' | 'messages' | 'githubConnection' | 'buildMode' | 'gitSync'>
+  studio?: Pick<
+    StudioState,
+    | 'previewRoute'
+    | 'appState'
+    | 'versions'
+    | 'messages'
+    | 'githubConnection'
+    | 'buildMode'
+    | 'gitSync'
+    | 'previewContext'
+    | 'conversationMemory'
+  >
 }
 
 export function handleBuildPrompt(

@@ -205,7 +205,7 @@ function layoutTsx(): string {
 `
 }
 
-function homePage(config: AppConfigModel, sections: string[]): string {
+function homePage(config: AppConfigModel, sections: string[], sectionBodies?: string[]): string {
   const locale = config.locale
   return `import { appConfig } from '../config/appConfig'
 import { Button } from '../components/Button'
@@ -220,7 +220,12 @@ export function Home() {
         <Button>{appConfig.copy.primaryCta}</Button>
       </section>
       <section className="features">
-        ${sections.map((s) => `<div className="card"><h3>${s}</h3><p>${locale === 'es' ? 'Vista previa del flujo' : 'Flow preview'}</p></div>`).join('\n        ')}
+        ${sections
+          .map(
+            (s, i) =>
+              `<div className="card"><h3>${s}</h3><p>${sectionBodies?.[i] ?? (locale === 'es' ? 'Vista previa del flujo' : 'Flow preview')}</p></div>`,
+          )
+          .join('\n        ')}
       </section>
     </div>
   )
@@ -445,11 +450,28 @@ export function generateMvpFiles(ctx: BuildContext): ScaffoldFile[] {
   const sections =
     booking
       ? locale === 'es'
-        ? ['Hero con agenda', 'Cómo funciona', 'Reservar turno', 'Para el dueño del negocio']
-        : ['Hero with scheduling', 'How it works', 'Book appointment', 'For business owners']
+        ? ['Reservá sin llamadas', 'Elegí horario en segundos', 'Agenda del día', 'Panel para peluquerías']
+        : ['Book without phone tag', 'Pick a time in seconds', "Today's schedule", 'Salon owner panel']
       : locale === 'es'
         ? ['Propuesta de valor', 'Cómo funciona', 'CTA principal']
         : ['Value proposition', 'How it works', 'Primary CTA']
+
+  const sectionBodies =
+    booking
+      ? locale === 'es'
+        ? [
+            'Reservá turnos sin llamadas ni mensajes eternos',
+            'Tus clientes eligen horario en segundos',
+            'Horarios disponibles y turnos del día en un vistazo',
+            'Panel para peluquerías: disponibilidad y clientes',
+          ]
+        : [
+            'Book appointments without calls or endless messages',
+            'Clients pick a time slot in seconds',
+            'Available slots and daily appointments at a glance',
+            'Salon panel: availability and clients',
+          ]
+      : undefined
 
   const navItems: AppConfigModel['navItems'] = [
     { id: 'home', label: locale === 'es' ? 'Inicio' : 'Home', path: '/' },
@@ -469,7 +491,7 @@ export function generateMvpFiles(ctx: BuildContext): ScaffoldFile[] {
 
   const files: ScaffoldFile[] = [
     { path: 'src/config/appConfig.ts', content: serializeAppConfig(config) },
-    { path: 'src/pages/Home.tsx', content: homePage(config, sections) },
+    { path: 'src/pages/Home.tsx', content: homePage(config, sections, sectionBodies) },
     { path: 'src/styles.css', content: stylesCss(config.theme.accentColor) },
   ]
 

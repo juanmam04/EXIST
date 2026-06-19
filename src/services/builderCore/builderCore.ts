@@ -8,7 +8,8 @@ import {
   planToProposal,
 } from '../buildEngine/buildEngine'
 import { createBuildPlan } from '../buildEngine/buildPlans'
-import { classifyPrompt, normalizeIntent } from '../buildEngine/intentNormalizer'
+import { classifyPrompt } from '../buildEngine/intentNormalizer'
+import { normalizeStudioIntent } from '../buildStudio/intentNormalizer'
 import { buildAgentResponse, buildCommandSuggestions, ignoreAckResponse } from '../buildStudio/chatResponses'
 import { detectInputLanguage } from '../../lib/detectLanguage'
 import { resolvePromptWithContext } from '../../lib/studioConversationContext'
@@ -81,7 +82,10 @@ export function handleBuilderMessage(input: BuilderMessageInput): BuilderResult 
   const resolved = threadResolved ?? resolvePromptWithContext(message, recentMessages)
   const effectivePrompt = resolved.text
   const classified = classifyPrompt(effectivePrompt, recentMessages)
-  const normalized = normalizeIntent(effectivePrompt)
+  const normalized = normalizeStudioIntent(effectivePrompt, {
+    preview: studio.previewContext,
+    memory: studio.conversationMemory,
+  })
   const responseLang = classified.language === 'es' ? 'es' : 'en'
 
   const contextPrefix =

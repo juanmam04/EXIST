@@ -406,6 +406,57 @@ export interface StudioGitSync {
   isMock: boolean
 }
 
+export interface StudioPreviewError {
+  message: string
+  stack?: string
+  failingUrl?: string
+  failingFile?: string
+  capturedAt: string
+}
+
+export type StudioPreviewStatus = 'idle' | 'loading' | 'ok' | 'error'
+
+export interface StudioPreviewContext {
+  status: StudioPreviewStatus
+  error?: StudioPreviewError
+  lastCommand?: string
+  lastVersionId?: string
+  recentChangedFiles?: string[]
+}
+
+export interface StudioConversationMemory {
+  lastIntent?: StudioIntent
+  lastTargetPage?: string
+  lastChangedFiles?: string[]
+  lastChangedAreas?: ChangeArea[]
+  lastVersionId?: string
+  pendingPlan?: boolean
+  lastPreviewError?: StudioPreviewError
+  userStylePreferences?: string[]
+  rejectedChanges?: string[]
+}
+
+/** Persisted product brief — created once at build/studio init */
+export interface StudioProductBrief {
+  productName: string
+  productCategory: string
+  targetUsers: string[]
+  coreProblem: string
+  productPromise: string
+  primaryUserFlow: string
+  secondaryUserFlow: string
+  mvpScreens: string[]
+  phaseTwoScreens: string[]
+  notInV1: string[]
+  requiredModules: string[]
+  recommendedModules: string[]
+  designDirection: string
+  copyDirection: string
+  market: string
+  language: 'es' | 'en'
+  currency?: string
+}
+
 export interface StudioState {
   template: StudioTemplate
   appState: GeneratedApp
@@ -431,6 +482,9 @@ export interface StudioState {
   deviceMode: 'desktop' | 'mobile'
   drawerTab: StudioDrawerTab
   lastChanges: StudioChange[]
+  productBrief?: StudioProductBrief
+  previewContext?: StudioPreviewContext
+  conversationMemory?: StudioConversationMemory
 }
 
 export const STUDIO_TEMPLATES: { id: StudioTemplate; label: string }[] = [

@@ -44,7 +44,15 @@ export interface BuilderContext {
   productBrief: ProductBrief
   studio: Pick<
     StudioState,
-    'previewRoute' | 'appState' | 'versions' | 'messages' | 'githubConnection' | 'buildMode' | 'gitSync'
+    | 'previewRoute'
+    | 'appState'
+    | 'versions'
+    | 'messages'
+    | 'githubConnection'
+    | 'buildMode'
+    | 'gitSync'
+    | 'previewContext'
+    | 'conversationMemory'
   >
   previewRoute: string
   pageIds: string[]
@@ -79,7 +87,15 @@ export interface BuilderMessageInput {
   build: Build
   studio: Pick<
     StudioState,
-    'previewRoute' | 'appState' | 'versions' | 'messages' | 'githubConnection' | 'buildMode' | 'gitSync'
+    | 'previewRoute'
+    | 'appState'
+    | 'versions'
+    | 'messages'
+    | 'githubConnection'
+    | 'buildMode'
+    | 'gitSync'
+    | 'previewContext'
+    | 'conversationMemory'
   >
   recentMessages?: StudioMessage[]
 }

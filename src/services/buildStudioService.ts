@@ -7,6 +7,7 @@ import type {
   LaunchReadinessItem,
   StudioChange,
   StudioEnvVar,
+  StudioProductBrief,
   StudioProposal,
   StudioState,
   StudioTemplate,
@@ -21,6 +22,7 @@ import { defaultGitHubConnection, normalizeGitHubConnection } from './github/git
 import { STUDIO_CAPABILITIES } from '../lib/studioConfig'
 import { migrateSourceControlStatus } from '../types/github'
 import { createEmptyChatThread, normalizeStudioChats } from '../lib/studioChatThreads'
+import { getOrCreateProductBrief, type ProductBrief } from './builderCore/productBrain'
 
 export type { BuildContext } from './buildStudio/types'
 export { buildContextFromBuild } from './buildStudio/types'
@@ -616,9 +618,24 @@ function studioLocale(build: Build): 'es' | 'en' {
   return lang?.toLowerCase().startsWith('span') ? 'es' : 'en'
 }
 
+function productBriefToStudio(brief: ProductBrief): StudioProductBrief {
+  return { ...brief }
+}
+
+function ensureStudioProductBrief(build: Build, partial?: StudioProductBrief): StudioProductBrief {
+  if (partial?.productName && partial.mvpScreens?.length) return partial
+  return productBriefToStudio(getOrCreateProductBrief(build))
+}
+
 function finalizeStudioState(build: Build, state: Partial<StudioState> & Pick<StudioState, 'template' | 'appState' | 'versions' | 'activeVersionId'>): StudioState {
   const locale = studioLocale(build)
-  const synced = syncStudioWithFiles(build, state as StudioState)
+  const withBrief: Partial<StudioState> = {
+    ...state,
+    productBrief: ensureStudioProductBrief(build, state.productBrief),
+    previewContext: state.previewContext ?? { status: 'idle' },
+    conversationMemory: state.conversationMemory ?? {},
+  }
+  const synced = syncStudioWithFiles(build, withBrief as StudioState)
   return normalizeStudioChats(synced, locale)
 }
 

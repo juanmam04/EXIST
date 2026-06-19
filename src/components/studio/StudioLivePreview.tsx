@@ -35,6 +35,8 @@ interface StudioLivePreviewProps {
   constructionVersion?: number
   onDeviceChange: (mode: 'desktop' | 'mobile') => void
   onRefresh: () => void
+  onPreviewError?: (error: { message: string; stack?: string; failingUrl?: string; failingFile?: string }) => void
+  onPreviewOk?: () => void
 }
 
 function resolveLocalErrorMessage(
@@ -66,6 +68,8 @@ export function StudioLivePreview({
   constructionVersion,
   onDeviceChange,
   onRefresh,
+  onPreviewError,
+  onPreviewOk,
 }: StudioLivePreviewProps) {
   const { t } = useTranslation()
   const ctx = useMemo(() => buildContextFromBuild(build), [build])
@@ -325,6 +329,8 @@ export function StudioLivePreview({
                 files={sandpackFiles!}
                 bundleKey={bundleKey}
                 title={t('studio.livePreview.frameTitle', { name: build.name })}
+                onPreviewError={onPreviewError}
+                onPreviewOk={onPreviewOk}
               />
             </Suspense>
           </div>
