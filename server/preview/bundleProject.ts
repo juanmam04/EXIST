@@ -1,11 +1,39 @@
+import { existsSync } from 'node:fs'
+import fs from 'node:fs/promises'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 
-const EXIST_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const require = createRequire(import.meta.url)
+// Side-effect imports so Vercel NFT traces these packages into the serverless function.
+import 'react'
+import 'react/jsx-runtime'
+import 'react-dom'
+import 'react-dom/client'
+import 'react-router-dom'
+
 const ENTRY = 'index.tsx'
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url))
+const GENERATED_VENDOR = path.join(MODULE_DIR, 'generated', 'vendor.mjs')
+
+const VENDOR_ALIASES = {
+  react: GENERATED_VENDOR,
+  'react/jsx-runtime': GENERATED_VENDOR,
+  'react-dom': GENERATED_VENDOR,
+  'react-dom/client': GENERATED_VENDOR,
+  'react-router-dom': GENERATED_VENDOR,
+} as const
+
+function findPackageRoot(): string {
+  const candidates = [process.cwd(), path.resolve(MODULE_DIR, '../..'), '/var/task']
+  for (const root of candidates) {
+    if (existsSync(path.join(root, 'node_modules', 'react', 'package.json'))) {
+      return root
+    }
+  }
+  return candidates[1]
+}
+
+const PACKAGE_ROOT = findPackageRoot()
 
 export interface PreviewBundleInput {
   /** Flat paths: `App.tsx`, `pages/Home.tsx`, `index.tsx`, … */
@@ -21,51 +49,31 @@ function normalizePath(filePath: string): string {
   return filePath.replace(/\\/g, '/').replace(/^\//, '')
 }
 
-function resolveRelative(importer: string, spec: string): string {
-  const baseParts = normalizePath(importer).split('/').slice(0, -1)
-  for (const seg of spec.split('/')) {
-    if (!seg || seg === '.') continue
-    if (seg === '..') baseParts.pop()
-    else baseParts.push(seg)
+async function writeProjectToTemp(files: Record<string, string>): Promise<{ dir: string; entry: string }> {
+  const previewRoot = path.join(PACKAGE_ROOT, '.preview-work')
+  await fs.mkdir(previewRoot, { recursive: true })
+  const dir = await fs.mkdtemp(path.join(previewRoot, 'run-'))
+  for (const [filePath, content] of Object.entries(files)) {
+    const normalized = normalizePath(filePath)
+    const full = path.join(dir, normalized)
+    await fs.mkdir(path.dirname(full), { recursive: true })
+    await fs.writeFile(full, content, 'utf8')
   }
-  return baseParts.join('/')
-}
-
-function resolveProjectFile(filePath: string, files: Record<string, string>): string | null {
-  const base = normalizePath(filePath)
-  const candidates = [
-    base,
-    `${base}.tsx`,
-    `${base}.ts`,
-    `${base}.jsx`,
-    `${base}.js`,
-    `${base}.css`,
-    `${base}.json`,
-    `${base}/index.tsx`,
-    `${base}/index.ts`,
-  ]
-  for (const candidate of candidates) {
-    if (files[candidate] !== undefined) return candidate
+  const entry = path.join(dir, ENTRY)
+  if (!existsSync(entry)) {
+    await fs.rm(dir, { recursive: true, force: true })
+    throw new Error('Missing index.tsx entry for preview bundle')
   }
-  return null
+  return { dir, entry }
 }
 
-function resolveNodeModule(spec: string): string {
-  return require.resolve(spec, { paths: [EXIST_ROOT] })
-}
-
-function loaderFor(filePath: string): esbuild.Loader {
-  if (filePath.endsWith('.tsx')) return 'tsx'
-  if (filePath.endsWith('.ts')) return 'ts'
-  if (filePath.endsWith('.jsx')) return 'jsx'
-  if (filePath.endsWith('.css')) return 'css'
-  if (filePath.endsWith('.json')) return 'json'
-  return 'js'
+function hasNodeModulesVendor(): boolean {
+  return existsSync(path.join(PACKAGE_ROOT, 'node_modules', 'react', 'package.json'))
 }
 
 /**
- * Bundle a generated EXIST project for iframe preview using real node_modules (React 19, RRD 7).
- * Runs on the server — same dependency graph as the local Vite preview.
+ * Bundle a generated EXIST project into a single ESM script for iframe preview.
+ * Resolves React from node_modules when present; otherwise aliases to build-time vendor.mjs.
  */
 export async function bundlePreviewProject(input: PreviewBundleInput): Promise<PreviewBundleOutput> {
   const fileMap: Record<string, string> = {}
@@ -73,88 +81,50 @@ export async function bundlePreviewProject(input: PreviewBundleInput): Promise<P
     fileMap[normalizePath(filePath)] = content
   }
 
-  if (!fileMap[ENTRY]) {
-    throw new Error('Missing index.tsx entry for preview bundle')
+  const { dir, entry } = await writeProjectToTemp(fileMap)
+
+  try {
+    const useVendorAlias =
+      process.env.EXIST_PREVIEW_FORCE_VENDOR === '1' || !hasNodeModulesVendor()
+    if (useVendorAlias && !existsSync(GENERATED_VENDOR)) {
+      throw new Error(
+        'Preview vendor missing: run npm run build:preview-vendor before deploy.',
+      )
+    }
+
+    const nodeModules = path.join(PACKAGE_ROOT, 'node_modules')
+    const outdir = path.join(dir, '.esbuild-out')
+    const result = await esbuild.build({
+      absWorkingDir: dir,
+      nodePaths: [nodeModules],
+      entryPoints: [entry],
+      outdir,
+      bundle: true,
+      write: false,
+      format: 'esm',
+      target: 'es2020',
+      jsx: 'automatic',
+      logLevel: 'silent',
+      ...(useVendorAlias ? { alias: VENDOR_ALIASES } : {}),
+    })
+
+    if (result.errors.length > 0) {
+      throw new Error(result.errors.map((e) => e.text).join('\n'))
+    }
+
+    let js = ''
+    let css = ''
+    for (const file of result.outputFiles) {
+      if (file.path.endsWith('.css')) css += file.text
+      else js += file.text
+    }
+
+    if (!js.trim()) throw new Error('Preview bundle produced no JavaScript output')
+
+    return { js: js.trim(), css }
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {})
   }
-
-  const plugin: esbuild.Plugin = {
-    name: 'exist-preview-project',
-    setup(build) {
-      build.onResolve({ filter: /^\/?index\.tsx$/ }, () => ({
-        path: ENTRY,
-        namespace: 'exist-project',
-      }))
-
-      build.onResolve({ filter: /.*/ }, (args) => {
-        if (args.namespace === 'exist-project' && !args.path.startsWith('.')) {
-          try {
-            return { path: resolveNodeModule(args.path), namespace: 'file' }
-          } catch {
-            return { errors: [{ text: `Cannot resolve package "${args.path}"` }] }
-          }
-        }
-
-        if (args.path.startsWith('.')) {
-          const importer = args.importer ? normalizePath(args.importer) : ENTRY
-          const resolved = resolveRelative(importer, args.path)
-          const hit = resolveProjectFile(resolved, fileMap)
-          if (hit) return { path: hit, namespace: 'exist-project' }
-          if (args.namespace === 'exist-project') {
-            return { errors: [{ text: `Cannot resolve "${args.path}" from ${importer}` }] }
-          }
-        }
-
-        return undefined
-      })
-
-      build.onLoad({ filter: /.*/, namespace: 'exist-project' }, (args) => {
-        const contents = fileMap[args.path]
-        if (contents === undefined) {
-          return { errors: [{ text: `Missing project file: ${args.path}` }] }
-        }
-        if (args.path.endsWith('.css')) {
-          return {
-            contents: `const css = ${JSON.stringify(contents)};
-if (typeof document !== 'undefined') {
-  const el = document.createElement('style');
-  el.textContent = css;
-  document.head.appendChild(el);
-}
-export default css;`,
-            loader: 'js',
-          }
-        }
-        return { contents, loader: loaderFor(args.path) }
-      })
-    },
-  }
-
-  const result = await esbuild.build({
-    absWorkingDir: EXIST_ROOT,
-    entryPoints: [ENTRY],
-    bundle: true,
-    write: false,
-    format: 'esm',
-    target: 'es2020',
-    jsx: 'automatic',
-    plugins: [plugin],
-    logLevel: 'silent',
-  })
-
-  if (result.errors.length > 0) {
-    throw new Error(result.errors.map((e) => e.text).join('\n'))
-  }
-
-  let js = ''
-  let css = ''
-  for (const file of result.outputFiles) {
-    if (file.path.endsWith('.css')) css += file.text
-    else js += file.text
-  }
-
-  if (!js) throw new Error('Preview bundle produced no JavaScript output')
-
-  return { js, css }
 }
 
 export function buildPreviewHtml(js: string, css: string, title: string): string {

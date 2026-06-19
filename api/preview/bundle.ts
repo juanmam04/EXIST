@@ -1,4 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+// Traced by Vercel NFT so react packages ship inside this serverless function.
+import 'react'
+import 'react/jsx-runtime'
+import 'react-dom/client'
+import 'react-router-dom'
 import { readJsonBody, handleApiError, methodNotAllowed } from '../_lib.js'
 import { bundlePreviewProject, buildPreviewHtml } from '../../server/preview/bundleProject.js'
 

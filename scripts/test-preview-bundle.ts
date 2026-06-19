@@ -107,5 +107,24 @@ installLocalStorage()
   assert(html.includes('exist-preview-error'), 'T1 HTML has error overlay')
 }
 
+// T2: Vercel-style fallback — no node_modules, pre-built vendor alias
+{
+  process.env.EXIST_PREVIEW_FORCE_VENDOR = '1'
+  const build = salonBuild('preview-t2')
+  projectFiles.clearProjectFiles(build.id)
+  const ctx = buildContextFromBuild(build)
+  const promptResult = handleBuildPrompt(build.id, 'haceme la app', ctx)
+  applyBuildPlan(build.id, promptResult.plan!, ctx, crypto.randomUUID())
+
+  const bundle = buildPreviewBundle(build.id, ctx, 'home')
+  assert(bundle !== null, 'T2 preview bundle built')
+
+  const files = previewFilesToRecord(bundle!)
+  const { js } = await bundlePreviewProject({ files })
+  assert(js.length > 500, 'T2 vendor-alias bundle non-trivial', `len=${js.length}`)
+  assert(js.includes('createRoot'), 'T2 vendor-alias bundle mounts React')
+  delete process.env.EXIST_PREVIEW_FORCE_VENDOR
+}
+
 console.log(`\n${passed} passed, ${failed} failed\n`)
 process.exit(failed > 0 ? 1 : 0)
