@@ -216,9 +216,14 @@ function ExistBubble({
                 {t('studio.chat.applied')}
               </span>
             )}
-            {message.outcome === 'failed_to_apply' && (
+            {message.outcome === 'failed_to_apply' && message.result?.transaction?.status === 'no_op' && (
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[9px] font-medium text-amber-400">
                 {t('studio.transaction.noOp')}
+              </span>
+            )}
+            {message.messageType === 'assistant_error' && message.outcome === 'failed_to_apply' && (
+              <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[9px] font-medium text-red-400">
+                {t('studio.transaction.failed')}
               </span>
             )}
             {isRolledBack && (

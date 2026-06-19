@@ -16,9 +16,20 @@ export function getAppOrigin(): string {
   return ''
 }
 
-/** True when running Vite dev server */
+/** True only on localhost during Vite dev — never true on Vercel/production hosts. */
 export function isLocalDev(): boolean {
+  if (import.meta.env.PROD) return false
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname
+    if (host !== 'localhost' && host !== '127.0.0.1') return false
+  }
   return import.meta.env.DEV
+}
+
+export function isProductionHost(): boolean {
+  if (typeof window === 'undefined') return import.meta.env.PROD
+  const host = window.location.hostname
+  return host !== 'localhost' && host !== '127.0.0.1'
 }
 
 /** API base URL — empty = same origin (Vercel /api routes or dev proxy) */

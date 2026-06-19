@@ -1,5 +1,6 @@
 import { STUDIO_RUN_TIMEOUT_MS } from '../lib/studioConfig'
-import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
+import { apiNetworkErrorMessage, apiStudioAgentErrorMessage, apiUrl } from '../lib/api'
+import i18n from '../i18n/index'
 
 const AGENT_FETCH_TIMEOUT_MS = Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000)
 
@@ -38,19 +39,23 @@ export async function runStudioAgentApi(body: StudioAgentRequest): Promise<Studi
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(AGENT_FETCH_TIMEOUT_MS),
     })
-  } catch {
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'TimeoutError') {
+      throw new Error(i18n.t('errors.agentTimeout'))
+    }
     throw new Error(apiNetworkErrorMessage())
   }
 
   const data = (await res.json().catch(() => null)) as StudioAgentResponse | { error?: string } | null
 
   if (!res.ok) {
-    const msg = data && 'error' in data && data.error ? data.error : apiBadResponseMessage()
+    const serverMsg = data && 'error' in data && data.error ? data.error : ''
+    const msg = serverMsg || apiStudioAgentErrorMessage(res.status)
     throw new Error(msg)
   }
 
   if (!data || !('outcome' in data)) {
-    throw new Error(apiBadResponseMessage())
+    throw new Error(apiStudioAgentErrorMessage(res.status))
   }
 
   return data

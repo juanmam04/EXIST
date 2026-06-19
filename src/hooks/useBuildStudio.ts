@@ -109,6 +109,7 @@ import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
 import { runStudioAgentApi } from '../services/studioAgentApi'
+import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
 import type { EnginePromptResult } from '../services/buildEngine/types'
 import type { FileOperation } from '../services/buildEngine/types'
@@ -992,7 +993,7 @@ export function useBuildStudio(build: Build) {
                 originalIdea: build.originalIdea,
                 productType: ctx.productType,
                 market: ctx.market,
-                files: projectFileList,
+                files: prepareFilesForAgent(projectFileList),
                 recentMessages: recentForEngine
                   .filter((m) => m.role === 'user' || m.role === 'exist')
                   .slice(-8)
@@ -1074,9 +1075,12 @@ export function useBuildStudio(build: Build) {
             engineResult.outcome === 'read_only'
               ? getEngineLaunchBlockers(build.id, studio, ctx, lang)
               : engineResult.message
-          const msgType = outcomeToMessageType(
-            engineResult.outcome === 'read_only' ? 'info' : engineResult.outcome,
-          )
+          const msgType =
+            engineResult.outcome === 'read_only'
+              ? outcomeToMessageType('info')
+              : engineResult.outcome === 'failed_to_apply'
+                ? 'assistant_error'
+                : outcomeToMessageType(engineResult.outcome)
 
           persist((prev) => ({
             ...prev,
