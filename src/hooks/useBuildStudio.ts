@@ -113,7 +113,10 @@ import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentP
 import {
   classifyStudioInput,
   conversationalOutcomeToEngine,
+  instantChatResponse,
+  isInstantChatMessage,
   isLaunchReadOnlyQuery,
+  looksLikeBuildRequest,
   resolveConversationalResponse,
   shouldInvokeBuildAgent,
 } from '../services/buildStudio/studioMessageRouter'
@@ -855,6 +858,38 @@ export function useBuildStudio(build: Build) {
       const runId = runControlRef.current.start()
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
 
+      // Saludos / chat corto — respuesta instantánea, sin agente ni spinner de build.
+      if (isInstantChatMessage(trimmed)) {
+        const chat = instantChatResponse(trimmed, lang)
+        const userMsg: StudioMessage = {
+          id: uid(),
+          role: 'user',
+          content: trimmed,
+          command: trimmed,
+          messageType: 'user_message',
+          createdAt: new Date().toISOString(),
+        }
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: uid(),
+              role: 'exist' as const,
+              content: chat.content,
+              outcome: conversationalOutcomeToEngine(chat),
+              messageType: 'assistant_clarification' as const,
+              status: 'completed' as const,
+              suggestions: chat.suggestions,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }))
+        return null
+      }
+
       const thread = resolveConversationThread(trimmed, studio.messages)
       if (thread.kind === 'summarize_last' || thread.kind === 'challenge_last_apply') {
         const challenge =
@@ -961,6 +996,32 @@ export function useBuildStudio(build: Build) {
               messageType: 'assistant_clarification' as const,
               status: 'completed' as const,
               suggestions: conversational.suggestions,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }))
+        return null
+      }
+
+      if (!looksLikeBuildRequest(trimmed)) {
+        const chat =
+          conversational ??
+          instantChatResponse(trimmed, lang)
+        const chatOutcome = conversationalOutcomeToEngine(chat)
+        persist((prev) => ({
+          ...prev,
+          status: 'ready',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: uid(),
+              role: 'exist' as const,
+              content: chat.content,
+              outcome: chatOutcome,
+              messageType: 'assistant_clarification' as const,
+              status: 'completed' as const,
+              suggestions: chat.suggestions,
               createdAt: new Date().toISOString(),
             },
           ],

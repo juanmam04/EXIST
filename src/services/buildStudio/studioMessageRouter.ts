@@ -1,7 +1,51 @@
 import type { StudioMessage } from '../../types/studio'
 import { classifyMessage, type ClassifiedMessage } from './messageClassifier'
-import { buildAgentResponse, ignoreAckResponse, type ChatAgentResponse } from './chatResponses'
+import {
+  buildAgentResponse,
+  greetingResponse,
+  ignoreAckResponse,
+  type ChatAgentResponse,
+} from './chatResponses'
 import type { StudioChatOutcome } from '../../types/studio'
+
+function norm(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+}
+
+const BUILD_HINT_RE =
+  /\b(mejor|mejora|hace|hacé|crea|creá|genera|generá|agrega|agregá|añade|añadí|add|cambia|cambiá|build|make|fix|arregl|responsive|mobile|celular|pagina|página|pantalla|diseño|diseno|login|auth|mvp|app|landing|hero|boton|botón|profesional|premium|agregar|construi|construí|implement|quita|elimina|borra|bug|error|git|push|deploy)\b/
+
+/** Saludos y mensajes cortos — nunca invocar el agente de código. */
+export function isInstantChatMessage(raw: string): boolean {
+  const c = norm(raw).replace(/[!?.¡¿]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (!c) return true
+  if (BUILD_HINT_RE.test(c)) return false
+  if (
+    /^(hola|hey|hi|hello|buenas|saludos|howdy|que tal|hola que tal)$/.test(c)
+  ) {
+    return true
+  }
+  const words = c.split(/\s+/).filter(Boolean)
+  if (words.length <= 2) return true
+  return false
+}
+
+/** Pedidos que merecen agente con herramientas (editar archivos). */
+export function looksLikeBuildRequest(raw: string): boolean {
+  if (isInstantChatMessage(raw)) return false
+  const c = norm(raw)
+  return BUILD_HINT_RE.test(c) && c.length >= 6
+}
+
+export function instantChatResponse(raw: string, _lang: 'es' | 'en'): ChatAgentResponse {
+  const classified = classifyMessage(raw, [])
+  if (classified.category === 'greeting') return greetingResponse(classified)
+  return buildAgentResponse(classified) ?? greetingResponse({ ...classified, category: 'greeting' })
+}
 
 /** Categories that should invoke the coding agent (tools + file edits). */
 const BUILD_AGENT_CATEGORIES = new Set<ClassifiedMessage['category']>([

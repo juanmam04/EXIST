@@ -46,6 +46,7 @@ import { registerDeployRoutes } from './deployRoutes.js'
 import { isGitHubConfigured } from './github/config.js'
 import { isVercelDeployConfigured } from './vercelDeploy.js'
 import { runStudioAgent } from './studioAgent.js'
+import { casualStudioReply, isCasualStudioCommand } from './studioChatGuard.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
@@ -181,6 +182,11 @@ app.post('/api/studio/agent', async (req, res) => {
 
   if (command.length > 4000) {
     res.status(400).json({ error: 'Command is too long. Keep it under 4000 characters.' })
+    return
+  }
+
+  if (isCasualStudioCommand(command)) {
+    res.json(casualStudioReply(language))
     return
   }
 

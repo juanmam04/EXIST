@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { listCloudBuildFiles } from '../../server/buildFilesRepository.js'
 import { isDbConfigured } from '../../server/db.js'
+import { casualStudioReply, isCasualStudioCommand } from '../../server/studioChatGuard.js'
 import { runStudioAgent, type StudioAgentFile } from '../../server/studioAgent.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../_lib.js'
 import { readUserId } from '../_userId.js'
@@ -81,6 +82,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (command.length > 4000) {
     res.status(400).json({ error: 'Command is too long. Keep it under 4000 characters.' })
+    return
+  }
+
+  if (isCasualStudioCommand(command)) {
+    res.status(200).json(casualStudioReply(language))
     return
   }
 
