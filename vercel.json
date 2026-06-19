@@ -9,6 +9,16 @@
     "api/studio/agent.ts": {
       "maxDuration": 60,
       "memory": 1024
+    },
+    "api/studio/chat.ts": {
+      "maxDuration": 30
+    },
+    "api/studio/files/[buildId].ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
+    "api/studio/files/[buildId]/snapshots.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]

@@ -1,8 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { listCloudBuildFiles } from '../../server/buildFilesRepository.js'
-import { isDbConfigured } from '../../server/db.js'
-import { casualStudioReply, isCasualStudioCommand } from '../../server/studioChatGuard.js'
+import { resolveAgentFiles } from '../../server/studioAgentResolve.js'
 import { runStudioAgent, type StudioAgentFile } from '../../server/studioAgent.js'
+import { casualStudioReply, isCasualStudioCommand } from '../../server/studioChatGuard.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../_lib.js'
 import { readUserId } from '../_userId.js'
 
@@ -34,23 +33,12 @@ function readRecentMessages(value: unknown): { role: 'user' | 'assistant'; conte
     .map((m) => ({ role: m.role, content: m.content.slice(0, 2000) }))
 }
 
-async function resolveAgentFiles(
+async function resolveAgentFilesFromRequest(
   req: VercelRequest,
   buildId: string,
   inlineFiles: StudioAgentFile[],
 ): Promise<StudioAgentFile[]> {
-  const userId = readUserId(req)
-  if (buildId && userId && isDbConfigured()) {
-    try {
-      const cloud = await listCloudBuildFiles(buildId, userId)
-      if (cloud.length > 0) {
-        return cloud.map((f) => ({ path: f.path, content: f.content }))
-      }
-    } catch (error) {
-      console.warn('[EXIST] Studio agent: cloud file load failed, using inline files:', error)
-    }
-  }
-  return inlineFiles
+  return resolveAgentFiles(buildId, readUserId(req), inlineFiles)
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -91,19 +79,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const inlineFiles = readFiles(body.files)
-  const files = await resolveAgentFiles(req, buildId, inlineFiles)
+  const files = await resolveAgentFilesFromRequest(req, buildId, inlineFiles)
 
   if (files.length === 0) {
     res.status(400).json({
-      error: isDbConfigured()
-        ? 'No project files found. Open the build again or sync files to the cloud.'
-        : 'At least one project file is required.',
+      error: 'No project files found. Open the build again or sync files to the cloud.',
     })
-    return
-  }
-
-  if (files.length > 80) {
-    res.status(400).json({ error: 'Too many files in one request.' })
     return
   }
 
@@ -127,7 +108,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '1mb',
+      sizeLimit: '4mb',
     },
   },
   maxDuration: 60,

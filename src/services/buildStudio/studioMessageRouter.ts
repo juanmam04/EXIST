@@ -17,7 +17,18 @@ function norm(text: string): string {
 }
 
 const BUILD_HINT_RE =
-  /\b(mejor|mejora|hace|hacé|crea|creá|genera|generá|agrega|agregá|añade|añadí|add|cambia|cambiá|build|make|fix|arregl|responsive|mobile|celular|pagina|página|pantalla|diseño|diseno|login|auth|mvp|app|landing|hero|boton|botón|profesional|premium|agregar|construi|construí|implement|quita|elimina|borra|bug|error|git|push|deploy)\b/
+  /\b(mejor|mejora|mejorar|hace|hacé|crea|creá|genera|generá|agrega|agregá|añade|añadí|add|cambia|cambiá|build|make|fix|arregl|responsive|mobile|celular|pagina|página|pantalla|diseño|diseno|login|auth|mvp|landing|hero|boton|botón|profesional|premium|agregar|construi|construí|implement|quita|elimina|borra|bug|error|git|push|deploy|redesign|rediseno|todo el|toda la|todos los|todas las|whole|entire|falte|falta agregar)\b/
+
+/** Product questions — chat with LLM, no code agent. */
+export function isStudioChatQuestion(raw: string): boolean {
+  const c = norm(raw)
+  if (BUILD_HINT_RE.test(c) && !/\b(qu[eé]\s*opinas|what do you think|como lo ves|cómo lo ves|tu opini[oó]n|te parece)\b/.test(c)) {
+    return false
+  }
+  return /\b(qu[eé]\s*opinas|what do you think|como lo ves|cómo lo ves|tu opini[oó]n|te parece|review|feedback|analiz|evalu|qu[eé]\s*falta|que falta|what'?s missing|tiene sentido|worth it)\b/.test(
+    c,
+  )
+}
 
 /** Saludos y mensajes cortos — nunca invocar el agente de código. */
 export function isInstantChatMessage(raw: string): boolean {

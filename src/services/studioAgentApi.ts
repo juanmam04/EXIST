@@ -2,8 +2,8 @@ import { STUDIO_RUN_TIMEOUT_MS } from '../lib/studioConfig'
 import { apiNetworkErrorMessage, apiStudioAgentErrorMessage, apiUrl } from '../lib/api'
 import i18n from '../i18n/index'
 
-/** Slightly under Vercel's 60s function limit. */
-const AGENT_FETCH_TIMEOUT_MS = Math.min(STUDIO_RUN_TIMEOUT_MS, 58_000)
+/** Slightly under Vercel's 60s function limit. Batch agent uses ~52s server-side. */
+const AGENT_FETCH_TIMEOUT_MS = Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000)
 
 export interface StudioAgentFileOperation {
   type: 'create' | 'update' | 'delete'

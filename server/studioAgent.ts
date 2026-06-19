@@ -1,9 +1,11 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { ANTHROPIC_MODEL, getAnthropicClient } from './anthropicClient.js'
+import { runStudioAgentBatch } from './studioAgentBatch.js'
+import { isLargeScopeRequest } from './studioAgentScope.js'
 import { STUDIO_AGENT_SYSTEM } from './studioAgentPrompt.js'
 
-const MAX_ITERATIONS = 6
-const AGENT_WALL_MS = 57_000
+const MAX_ITERATIONS = 4
+const AGENT_WALL_MS = 52_000
 const MAX_READ_CHARS = 14000
 const MAX_FILE_BYTES = 120_000
 
@@ -95,7 +97,7 @@ function normalizePath(path: string): string {
   return path.replace(/^\/+/, '').replace(/\\/g, '/')
 }
 
-function buildInitialUserMessage(input: StudioAgentInput, fileCount: number): string {
+function buildInitialUserMessage(input: StudioAgentInput, fileCount: number, paths: string[]): string {
   const history =
     input.recentMessages?.length ?
       `\n\nRecent conversation:\n${input.recentMessages
@@ -104,6 +106,9 @@ function buildInitialUserMessage(input: StudioAgentInput, fileCount: number): st
         .join('\n')}`
     : ''
 
+  const pathPreview = paths.slice(0, 40).join('\n')
+  const pathMore = paths.length > 40 ? `\n… and ${paths.length - 40} more` : ''
+
   return `Build: ${input.buildName}
 Product idea: ${input.originalIdea}
 ${input.productType ? `Product type: ${input.productType}` : ''}
@@ -111,9 +116,12 @@ ${input.market ? `Market: ${input.market}` : ''}
 Language: ${input.language === 'es' ? 'Spanish' : 'English'}
 Project files: ${fileCount}
 
+File paths:
+${pathPreview}${pathMore}
+
 User request: ${input.command}${history}
 
-Use tools to inspect and edit files. When done, summarize changes briefly.`
+Use tools to inspect and edit files. Prefer batching: read what you need, then write. When done, summarize briefly.`
 }
 
 function runTool(
@@ -209,6 +217,18 @@ function extractAssistantText(content: Anthropic.ContentBlock[]): string {
 }
 
 export async function runStudioAgent(input: StudioAgentInput): Promise<StudioAgentResult> {
+  if (isLargeScopeRequest(input.command)) {
+    try {
+      const batch = await runStudioAgentBatch(input)
+      if (batch.fileOperations.length > 0) return batch
+    } catch (error) {
+      console.warn('[EXIST] Batch agent failed, falling back to iterative:', error)
+    }
+  }
+  return runStudioAgentIterative(input)
+}
+
+async function runStudioAgentIterative(input: StudioAgentInput): Promise<StudioAgentResult> {
   const anthropic = getAnthropicClient()
   const original = new Map<string, string>()
   for (const f of input.files) {
@@ -217,7 +237,7 @@ export async function runStudioAgent(input: StudioAgentInput): Promise<StudioAge
   const working = new Map(original)
 
   const messages: Anthropic.MessageParam[] = [
-    { role: 'user', content: buildInitialUserMessage(input, original.size) },
+    { role: 'user', content: buildInitialUserMessage(input, original.size, [...original.keys()].sort()) },
   ]
 
   let lastAssistantText = ''
@@ -229,7 +249,7 @@ export async function runStudioAgent(input: StudioAgentInput): Promise<StudioAge
 
     const response = await anthropic.messages.create({
       model: ANTHROPIC_MODEL,
-      max_tokens: 4096,
+      max_tokens: 8192,
       system: STUDIO_AGENT_SYSTEM,
       tools: TOOLS,
       messages,

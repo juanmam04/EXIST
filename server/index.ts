@@ -47,6 +47,8 @@ import { isGitHubConfigured } from './github/config.js'
 import { isVercelDeployConfigured } from './vercelDeploy.js'
 import { runStudioAgent } from './studioAgent.js'
 import { casualStudioReply, isCasualStudioCommand } from './studioChatGuard.js'
+import { runStudioChat } from './studioChatApi.js'
+import { resolveAgentFiles } from './studioAgentResolve.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
@@ -174,6 +176,9 @@ app.post('/api/refine-idea', async (req, res) => {
 app.post('/api/studio/agent', async (req, res) => {
   const command = typeof req.body?.command === 'string' ? req.body.command.trim() : ''
   const language = req.body?.language === 'es' ? 'es' : 'en'
+  const buildId = typeof req.body?.buildId === 'string' ? req.body.buildId.trim() : ''
+  const userIdHeader = req.headers['x-user-id']
+  const userId = (Array.isArray(userIdHeader) ? userIdHeader[0] : userIdHeader)?.trim() ?? ''
 
   if (!command) {
     res.status(400).json({ error: 'command is required.' })
@@ -190,11 +195,36 @@ app.post('/api/studio/agent', async (req, res) => {
     return
   }
 
-  const files = Array.isArray(req.body?.files) ? req.body.files : []
+  const inlineFiles = (Array.isArray(req.body?.files) ? req.body.files : [])
+    .filter((f: unknown) => f && typeof f === 'object' && typeof (f as { path?: string }).path === 'string')
+    .map((f: { path: string; content: string }) => ({
+      path: f.path.trim(),
+      content: typeof f.content === 'string' ? f.content : '',
+    }))
+
+  const files = await resolveAgentFiles(buildId, userId, inlineFiles)
+
   if (!files.length) {
-    res.status(400).json({ error: 'At least one project file is required.' })
+    res.status(400).json({
+      error: 'No project files found. Open the build again or sync files to the cloud.',
+    })
     return
   }
+
+  const recentMessages = Array.isArray(req.body?.recentMessages)
+    ? req.body.recentMessages
+        .filter(
+          (m: unknown) =>
+            m &&
+            typeof m === 'object' &&
+            ((m as { role?: string }).role === 'user' || (m as { role?: string }).role === 'assistant') &&
+            typeof (m as { content?: string }).content === 'string',
+        )
+        .map((m: { role: 'user' | 'assistant'; content: string }) => ({
+          role: m.role,
+          content: m.content.slice(0, 2000),
+        }))
+    : []
 
   try {
     const result = await runStudioAgent({
@@ -204,18 +234,39 @@ app.post('/api/studio/agent', async (req, res) => {
       originalIdea: typeof req.body?.originalIdea === 'string' ? req.body.originalIdea : '',
       productType: typeof req.body?.productType === 'string' ? req.body.productType : undefined,
       market: typeof req.body?.market === 'string' ? req.body.market : undefined,
-      files: files
-        .filter((f: unknown) => f && typeof f === 'object' && typeof (f as { path?: string }).path === 'string')
-        .map((f: { path: string; content: string }) => ({
-          path: f.path.trim(),
-          content: typeof f.content === 'string' ? f.content : '',
-        })),
-      recentMessages: Array.isArray(req.body?.recentMessages) ? req.body.recentMessages : [],
+      files,
+      recentMessages,
     })
     res.json(result)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Studio agent failed.'
     console.error('[EXIST] Studio agent error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/studio/chat', async (req, res) => {
+  const command = typeof req.body?.command === 'string' ? req.body.command.trim() : ''
+  const language = req.body?.language === 'es' ? 'es' : 'en'
+
+  if (!command) {
+    res.status(400).json({ error: 'command is required.' })
+    return
+  }
+
+  try {
+    const result = await runStudioChat({
+      command,
+      language,
+      buildName: typeof req.body?.buildName === 'string' ? req.body.buildName : 'Build',
+      originalIdea: typeof req.body?.originalIdea === 'string' ? req.body.originalIdea : '',
+      productType: typeof req.body?.productType === 'string' ? req.body.productType : undefined,
+      market: typeof req.body?.market === 'string' ? req.body.market : undefined,
+    })
+    res.json(result)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Studio chat failed.'
+    console.error('[EXIST] Studio chat error:', message)
     res.status(500).json({ error: message })
   }
 })

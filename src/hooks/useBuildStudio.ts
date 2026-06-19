@@ -108,6 +108,7 @@ import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
 import { runStudioAgentApi } from '../services/studioAgentApi'
+import { runStudioChatApi } from '../services/studioChatApi'
 import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
 import {
@@ -116,6 +117,7 @@ import {
   instantChatResponse,
   isInstantChatMessage,
   isLaunchReadOnlyQuery,
+  isStudioChatQuestion,
   looksLikeBuildRequest,
   resolveConversationalResponse,
   shouldInvokeBuildAgent,
@@ -123,6 +125,7 @@ import {
 import type { EnginePromptResult } from '../services/buildEngine/types'
 import type { FileOperation } from '../services/buildEngine/types'
 import {
+  fetchCloudFiles,
   hydrateProjectFilesFromCloud,
   syncProjectFilesToCloud,
 } from '../services/projectFiles/projectFileCloud'
@@ -890,6 +893,81 @@ export function useBuildStudio(build: Build) {
         return null
       }
 
+      if (isStudioChatQuestion(trimmed) && !looksLikeBuildRequest(trimmed)) {
+        const userMsg: StudioMessage = {
+          id: uid(),
+          role: 'user',
+          content: trimmed,
+          command: trimmed,
+          messageType: 'user_message',
+          createdAt: new Date().toISOString(),
+        }
+        const existMsgId = uid()
+        setThinking(true)
+        persist((prev) => ({
+          ...prev,
+          status: 'thinking',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: existMsgId,
+              role: 'exist' as const,
+              content: lang === 'es' ? 'Pensando…' : 'Thinking…',
+              messageType: 'assistant_understanding' as const,
+              status: 'running' as const,
+              linkedUserMessageId: userMsg.id,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }))
+        try {
+          const chat = await runStudioChatApi({
+            command: trimmed,
+            language: lang,
+            buildName: build.name,
+            originalIdea: build.originalIdea,
+            productType: ctx.productType,
+            market: ctx.market,
+          })
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: chat.message,
+                    outcome: 'info' as const,
+                    messageType: 'assistant_clarification' as const,
+                    status: 'completed' as const,
+                  }
+                : m,
+            ),
+          }))
+        } catch (chatErr) {
+          const errMsg = chatErr instanceof Error ? chatErr.message : String(chatErr)
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: errMsg,
+                    outcome: 'info' as const,
+                    messageType: 'assistant_error' as const,
+                    status: 'completed' as const,
+                  }
+                : m,
+            ),
+          }))
+        } finally {
+          setThinking(false)
+        }
+        return null
+      }
+
       const thread = resolveConversationThread(trimmed, studio.messages)
       if (thread.kind === 'summarize_last' || thread.kind === 'challenge_last_apply') {
         const challenge =
@@ -1082,13 +1160,25 @@ export function useBuildStudio(build: Build) {
 
           try {
             const userId = build.userId?.trim() ?? ''
-            let cloudSynced = false
+            const preparedInline = prepareFilesForAgent(projectFileList)
+            let agentInlineFiles: typeof preparedInline | undefined = preparedInline
+
             if (userId && STUDIO_CAPABILITIES.cloudFileStorage) {
               try {
-                cloudSynced = await syncProjectFilesToCloud(build.id, userId)
+                const cloudSynced = await syncProjectFilesToCloud(build.id, userId)
+                if (cloudSynced) {
+                  const verified = await fetchCloudFiles(build.id, userId)
+                  if (verified.length > 0) {
+                    agentInlineFiles = undefined
+                  }
+                }
               } catch (syncErr) {
                 console.warn('[EXIST] Cloud file sync before agent failed:', syncErr)
               }
+            }
+
+            if (!userId.trim() && STUDIO_CAPABILITIES.cloudFileStorage) {
+              console.warn('[EXIST] Build missing userId — agent uses inline files only')
             }
 
             const agent = await withStudioTimeout(
@@ -1101,8 +1191,7 @@ export function useBuildStudio(build: Build) {
                 originalIdea: build.originalIdea,
                 productType: ctx.productType,
                 market: ctx.market,
-                // Fallback en body solo si el sync a DB falló (payload recortado).
-                files: cloudSynced ? undefined : prepareFilesForAgent(projectFileList),
+                files: agentInlineFiles,
                 recentMessages: recentForEngine
                   .filter((m) => m.role === 'user' || m.role === 'exist')
                   .slice(-8)
@@ -1111,7 +1200,7 @@ export function useBuildStudio(build: Build) {
                     content: m.content,
                   })),
               }),
-              Math.min(STUDIO_RUN_TIMEOUT_MS, 58_000),
+              Math.min(STUDIO_RUN_TIMEOUT_MS, 55_000),
             )
 
             const agentPlan = buildPlanFromAgentResponse(trimmed, lang, agent)
@@ -1134,14 +1223,27 @@ export function useBuildStudio(build: Build) {
         }
 
         if (!engineResult) {
-          if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
+          if (agentError && hasProjectFiles) {
+            const localFallback = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {
+              previewRoute: studio.previewRoute,
+              pageIds: studio.appState.pages.map((p) => p.id),
+              build,
+              studio,
+            })
+            if (localFallback?.outcome === 'proposed' || localFallback?.outcome === 'clarification') {
+              engineResult = localFallback
+              agentError = null
+            }
+          }
+
+          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
             engineResult = {
               outcome: 'info',
               message:
                 agentError ??
                 (lang === 'es'
-                  ? 'El agente de IA no pudo completar tu pedido. Revisá que ANTHROPIC_API_KEY esté configurada en el servidor y probá de nuevo.'
-                  : 'The AI agent could not complete your request. Check ANTHROPIC_API_KEY on the server and try again.'),
+                  ? 'No pude completar tu pedido ahora. Probá con una pantalla concreta (ej. "mejorá el Home").'
+                  : 'Could not complete your request right now. Try one screen (e.g. "improve the Home page").'),
             }
           } else if (!engineResult) {
             engineResult = handleBuildPrompt(build.id, trimmed, ctx, recentForEngine, {

@@ -1,7 +1,7 @@
 /** Keep agent POST bodies under Vercel's ~4.5MB serverless limit. */
 
-const MAX_TOTAL_CHARS = 2_400_000
-const MAX_FILE_CHARS = 48_000
+const MAX_TOTAL_CHARS = 750_000
+const MAX_FILE_CHARS = 40_000
 
 function filePriority(path: string): number {
   if (path.includes('/pages/')) return 0

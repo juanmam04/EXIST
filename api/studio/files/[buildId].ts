@@ -66,3 +66,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     handleApiError(res, error, 'Studio files')
   }
 }
+
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '4mb',
+    },
+  },
+  maxDuration: 60,
+}

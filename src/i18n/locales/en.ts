@@ -691,7 +691,7 @@ export const en = {
     networkLocal: 'Could not connect to API. Run npm run dev and open http://localhost:5173',
     badResponse: 'Something failed on our side. Try again in a moment.',
     badResponseLocal: 'API unavailable. Run npm run dev and use http://localhost:5173',
-    agentTimeout: 'AI took too long. Try again with a shorter request.',
+    agentTimeout: 'AI took too long. Try one screen at a time (e.g. "improve the Home page").',
     agentServer: 'The AI agent failed on the server. Check ANTHROPIC_API_KEY is set in Vercel.',
     agentPayloadTooLarge: 'The project is too large for one request. Try a smaller change.',
     voiceRecordingShort: 'Recording too short. Hold the microphone a bit longer.',

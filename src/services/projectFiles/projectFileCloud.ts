@@ -50,9 +50,15 @@ export async function pushCloudFiles(
       body: JSON.stringify({ files }),
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: AbortSignal.timeout(45_000),
     })
-    return res.ok
-  } catch {
+    if (!res.ok) {
+      console.warn('[EXIST] Cloud file push failed:', res.status, await res.text().catch(() => ''))
+      return false
+    }
+    return true
+  } catch (err) {
+    console.warn('[EXIST] Cloud file push error:', err)
     return false
   }
 }
@@ -113,6 +119,10 @@ export async function syncProjectFilesToCloud(
   if (!files.length) return false
   const pushed = await pushCloudFiles(buildId, userId, files)
   if (!pushed) return false
+
+  const verified = await fetchCloudFiles(buildId, userId)
+  if (verified.length === 0) return false
+
   if (reason) {
     await saveCloudSnapshot(buildId, userId, {
       versionId,
