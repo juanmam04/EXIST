@@ -28,7 +28,7 @@ function isSummarizeRequest(c: string): boolean {
 
 function isChallengeLastApply(c: string): boolean {
   return (
-    /\bno\s+(cambiaste|cambio|cambió|hiciste|aplicaste|tocaste|modificaste)\s+nada\b/.test(c) ||
+    /\bno\s+(cambiaste|cambio|cambió|hiciste|aplicaste|tocaste|modificaste|mejoraste)\s+nada\b/.test(c) ||
     /\bno\s+(veo|noto|notas?)\s+(los\s+)?cambios?\b/.test(c) ||
     /\bno\s+pas[oó]\s+nada\b/.test(c) ||
     /\bno\s+se\s+nota\b/.test(c) ||
@@ -125,6 +125,10 @@ function buildRefineCommand(lastCommand: string, current: string, lang: 'es' | '
   return lastCommand
 }
 
+export function isChallengeLastApplyMessage(message: string): boolean {
+  return isChallengeLastApply(norm(message))
+}
+
 export function resolveConversationThread(
   message: string,
   messages: StudioMessage[],
@@ -141,6 +145,11 @@ export function resolveConversationThread(
   }
 
   if (isChallengeLastApply(c)) {
+    const styleHint =
+      /\b(login|estilos?|css|html|foto|imagen|sin diseno|sin estilo)\b/.test(c)
+    if (styleHint) {
+      return { kind: 'none' }
+    }
     if (hasRecentBuildContext(messages) || lastExist) {
       return { kind: 'challenge_last_apply' }
     }

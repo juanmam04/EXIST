@@ -40,19 +40,13 @@ import {
   pauseBuildActivityForApproval,
   planActivityDescriptions,
 } from '../services/buildStudio/buildActivity'
-import { resolveConversationThread } from '../lib/conversationThread'
 import { buildAppliedResult, formatSimpleAppliedMessage } from '../services/buildStudio/appliedResponse'
-import {
-  buildChallengeLastApplyResponse,
-  buildSummarizeThreadResponse,
-} from '../services/buildStudio/conversationThreadResponses'
 import {
   activityStepsToWorkingSteps,
   buildNextActions,
   buildUnderstandingLine,
   defaultWorkingSteps,
   enrichProposalForAgent,
-  outcomeToMessageType,
 } from '../services/buildStudio/agentFlow'
 import { technicalDetailLines } from '../lib/studioSurfaceCopy'
 import {
@@ -109,23 +103,25 @@ import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
 import { runStudioAgentSmart, latestAgentJobStepLabel } from '../services/studioAgentJobApi'
-import { runStudioChatApi } from '../services/studioChatApi'
-import { defaultImageCommand, isUnstyledDesignComplaint, prepareStudioImagesForApi } from '../lib/studioChatImages'
+import { runStudioChatApi, studioMessagesToChatHistory, type StudioChatRequest } from '../services/studioChatApi'
+import {
+  defaultImageCommand,
+  findRecentUserAttachments,
+  isUnstyledDesignComplaint,
+  prepareStudioImagesForApi,
+  resolveStyleFixScreen,
+  shouldFixStylesNow,
+} from '../lib/studioChatImages'
 import type { StudioChatImage } from '../types/studio'
 import { buildLocalStyleRepairPlan } from '../services/buildEngine/agentDesignRepair'
 import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
 import {
   classifyStudioInput,
-  conversationalOutcomeToEngine,
-  instantChatResponse,
-  isInstantChatMessage,
-  isLaunchReadOnlyQuery,
-  isStudioChatQuestion,
   looksLikeBuildRequest,
-  resolveConversationalResponse,
   shouldInvokeBuildAgent,
 } from '../services/buildStudio/studioMessageRouter'
+import { shouldRunStudioCodePipeline, studioThinkingLabel } from '../services/studio/studioChatOrchestrator'
 import { handleStudioMessage } from '../services/buildStudio/handleStudioMessage'
 import type { EnginePromptResult } from '../services/buildEngine/types'
 import type { FileOperation } from '../services/buildEngine/types'
@@ -700,7 +696,30 @@ export function useBuildStudio(build: Build) {
 
         pendingPlansRef.current.delete(plan.id)
         const appliedResult = buildAppliedResult(plan, ctx, versionNumber, txOutcome.transaction.changedFiles, lang)
-        const summaryText = formatSimpleAppliedMessage(appliedResult)
+        const applyNote = [
+          appliedResult.summary,
+          ...appliedResult.changeBullets.map((b) => `- ${b}`),
+          `Version: v${versionNumber}`,
+          `Changed files: ${txOutcome.transaction.changedFiles.join(', ')}`,
+        ].join('\n')
+        let summaryText = formatSimpleAppliedMessage(appliedResult)
+        try {
+          const chat = await runStudioChatApi({
+            command: p.command,
+            language: lang,
+            buildName: build.name,
+            originalIdea: build.originalIdea,
+            productType: ctx.productType,
+            market: ctx.market,
+            history: studioMessagesToChatHistory(snapshotStudio.messages),
+            previewRoute: nextPreviewRoute,
+            activeVersion: versionNumber,
+            applyNote,
+          })
+          summaryText = chat.message
+        } catch (chatFinalizeErr) {
+          console.warn('[EXIST] Chat finalize after apply failed:', chatFinalizeErr)
+        }
         const messageResult = buildTransactionMessageResult({
           tx: txOutcome.transaction,
           plan,
@@ -880,10 +899,14 @@ export function useBuildStudio(build: Build) {
       if ((!trimmed && !attachedImages?.length) || busy) return null
 
       const runId = runControlRef.current.start()
-      const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+      const lang: 'es' | 'en' = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
+      const needsStyleFix = shouldFixStylesNow(trimmed, studio.messages, studio.previewRoute)
+      const mergedAttachments =
+        attachedImages ??
+        (needsStyleFix ? findRecentUserAttachments(studio.messages) : undefined)
       const effectiveCommand = trimmed || defaultImageCommand(lang)
       const imagePayload =
-        attachedImages ? await prepareStudioImagesForApi(attachedImages) : undefined
+        mergedAttachments ? await prepareStudioImagesForApi(mergedAttachments) : undefined
 
       const makeUserMsg = (text: string): StudioMessage => ({
         id: uid(),
@@ -892,7 +915,7 @@ export function useBuildStudio(build: Build) {
         command: text,
         messageType: 'user_message',
         createdAt: new Date().toISOString(),
-        attachments: attachedImages?.map(({ id: _id, ...rest }) => rest),
+        attachments: mergedAttachments?.map(({ id: _id, ...rest }) => rest),
       })
       const studioRoute = handleStudioMessage(effectiveCommand, {
         build,
@@ -955,303 +978,108 @@ export function useBuildStudio(build: Build) {
         return null
       }
 
-      // Saludos / chat corto — respuesta instantánea, sin agente ni spinner de build.
-      if (isInstantChatMessage(trimmed) && !attachedImages?.length) {
-        const chat = instantChatResponse(trimmed, lang)
-        const userMsg = makeUserMsg(trimmed)
-        persist((prev) => ({
-          ...prev,
-          status: 'ready',
-          messages: [
-            ...prev.messages,
-            userMsg,
-            {
-              id: uid(),
-              role: 'exist' as const,
-              content: chat.content,
-              outcome: conversationalOutcomeToEngine(chat),
-              messageType: 'assistant_clarification' as const,
-              status: 'completed' as const,
-              suggestions: chat.suggestions,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        }))
-        return null
-      }
-
-      if (isStudioChatQuestion(trimmed) && !looksLikeBuildRequest(trimmed) && !attachedImages?.length) {
-        const userMsg = makeUserMsg(trimmed)
-        const existMsgId = uid()
-        setThinking(true)
-        persist((prev) => ({
-          ...prev,
-          status: 'thinking',
-          messages: [
-            ...prev.messages,
-            userMsg,
-            {
-              id: existMsgId,
-              role: 'exist' as const,
-              content: lang === 'es' ? 'Pensando…' : 'Thinking…',
-              messageType: 'assistant_understanding' as const,
-              status: 'running' as const,
-              linkedUserMessageId: userMsg.id,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        }))
-        try {
-          const chat = await runStudioChatApi({
-            command: trimmed,
-            language: lang,
-            buildName: build.name,
-            originalIdea: build.originalIdea,
-            productType: ctx.productType,
-            market: ctx.market,
-          })
-          persist((prev) => ({
-            ...prev,
-            status: 'ready',
-            messages: prev.messages.map((m) =>
-              m.id === existMsgId
-                ? {
-                    ...m,
-                    content: chat.message,
-                    outcome: 'info' as const,
-                    messageType: 'assistant_clarification' as const,
-                    status: 'completed' as const,
-                  }
-                : m,
-            ),
-          }))
-        } catch (chatErr) {
-          const errMsg = chatErr instanceof Error ? chatErr.message : String(chatErr)
-          persist((prev) => ({
-            ...prev,
-            status: 'ready',
-            messages: prev.messages.map((m) =>
-              m.id === existMsgId
-                ? {
-                    ...m,
-                    content: errMsg,
-                    outcome: 'info' as const,
-                    messageType: 'assistant_error' as const,
-                    status: 'completed' as const,
-                  }
-                : m,
-            ),
-          }))
-        } finally {
-          setThinking(false)
-        }
-        return null
-      }
-
-      const inlineFileCount = projectFiles.listFiles(build.id).length
-      if (
-        attachedImages?.length &&
-        inlineFileCount === 0 &&
-        !looksLikeBuildRequest(effectiveCommand)
-      ) {
-        const userMsg = makeUserMsg(effectiveCommand)
-        const existMsgId = uid()
-        setThinking(true)
-        persist((prev) => ({
-          ...prev,
-          status: 'thinking',
-          messages: [
-            ...prev.messages,
-            userMsg,
-            {
-              id: existMsgId,
-              role: 'exist' as const,
-              content: lang === 'es' ? 'Analizando la imagen…' : 'Analyzing the image…',
-              messageType: 'assistant_understanding' as const,
-              status: 'running' as const,
-              linkedUserMessageId: userMsg.id,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        }))
-        try {
-          const chat = await runStudioChatApi({
-            command: effectiveCommand,
-            language: lang,
-            buildName: build.name,
-            originalIdea: build.originalIdea,
-            productType: ctx.productType,
-            market: ctx.market,
-            images: imagePayload,
-          })
-          persist((prev) => ({
-            ...prev,
-            status: 'ready',
-            messages: prev.messages.map((m) =>
-              m.id === existMsgId
-                ? {
-                    ...m,
-                    content: chat.message,
-                    outcome: 'info' as const,
-                    messageType: 'assistant_clarification' as const,
-                    status: 'completed' as const,
-                  }
-                : m,
-            ),
-          }))
-        } catch (chatErr) {
-          const errMsg = chatErr instanceof Error ? chatErr.message : String(chatErr)
-          persist((prev) => ({
-            ...prev,
-            status: 'ready',
-            messages: prev.messages.map((m) =>
-              m.id === existMsgId
-                ? {
-                    ...m,
-                    content: errMsg,
-                    outcome: 'info' as const,
-                    messageType: 'assistant_error' as const,
-                    status: 'completed' as const,
-                  }
-                : m,
-            ),
-          }))
-        } finally {
-          setThinking(false)
-        }
-        return null
-      }
-
-      const thread = resolveConversationThread(trimmed, studio.messages)
-      if (thread.kind === 'summarize_last' || thread.kind === 'challenge_last_apply') {
-        const challenge =
-          thread.kind === 'challenge_last_apply'
-            ? buildChallengeLastApplyResponse({
-                buildName: build.name,
-                messages: studio.messages,
-                versions: studio.versions,
-                lang,
-              })
-            : null
-        const content =
-          thread.kind === 'summarize_last'
-            ? buildSummarizeThreadResponse({
-                buildName: build.name,
-                messages: studio.messages,
-                versions: studio.versions,
-                lang,
-              })
-            : challenge!.content
-        const suggestions = challenge?.suggestions
-
-        const userMsg = makeUserMsg(trimmed)
-        persist((prev) => ({
-          ...prev,
-          status: 'ready',
-          messages: [
-            ...prev.messages,
-            userMsg,
-            {
-              id: uid(),
-              role: 'exist' as const,
-              content,
-              outcome: 'info' as const,
-              messageType: 'assistant_clarification' as const,
-              status: 'completed' as const,
-              suggestions,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        }))
-        return null
-      }
-
       const classified = classifyStudioInput(trimmed, studio.messages)
-      const isIgnore = /\b(ignorar|ignore)\b/i.test(trimmed)
+      const activeVersionNumber = studio.versions.find((v) => v.id === studio.activeVersionId)?.number
+      const chatApiBase: StudioChatRequest = {
+        command: effectiveCommand,
+        language: lang,
+        buildName: build.name,
+        originalIdea: build.originalIdea,
+        productType: ctx.productType,
+        market: ctx.market,
+        images: imagePayload,
+        history: studioMessagesToChatHistory(studio.messages),
+        previewRoute: studio.previewRoute,
+        activeVersion: activeVersionNumber,
+      }
 
       const userMsg = makeUserMsg(effectiveCommand)
-
-      if (isLaunchReadOnlyQuery(classified)) {
-        const blockers = getEngineLaunchBlockers(build.id, studio, ctx, lang)
-        persist((prev) => ({
-          ...prev,
-          status: 'ready',
-          messages: [
-            ...prev.messages,
-            userMsg,
-            {
-              id: uid(),
-              role: 'exist' as const,
-              content: blockers,
-              outcome: 'info' as const,
-              messageType: 'assistant_clarification' as const,
-              status: 'completed' as const,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-          drawerTab: 'launch',
-        }))
-        return null
-      }
-
-      const conversational = resolveConversationalResponse(classified, {
-        ignoreCommand: isIgnore,
-        language: lang,
-      })
-      if (conversational && !shouldInvokeBuildAgent(classified) && !attachedImages?.length) {
-        const chatOutcome = conversationalOutcomeToEngine(conversational)
-        persist((prev) => ({
-          ...prev,
-          status: 'ready',
-          messages: [
-            ...prev.messages,
-            userMsg,
-            {
-              id: uid(),
-              role: 'exist' as const,
-              content: conversational.content,
-              outcome: chatOutcome,
-              messageType: 'assistant_clarification' as const,
-              status: 'completed' as const,
-              suggestions: conversational.suggestions,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        }))
-        return null
-      }
-
-      if (!looksLikeBuildRequest(effectiveCommand) && !attachedImages?.length) {
-        const chat =
-          conversational ??
-          instantChatResponse(trimmed, lang)
-        const chatOutcome = conversationalOutcomeToEngine(chat)
-        persist((prev) => ({
-          ...prev,
-          status: 'ready',
-          messages: [
-            ...prev.messages,
-            userMsg,
-            {
-              id: uid(),
-              role: 'exist' as const,
-              content: chat.content,
-              outcome: chatOutcome,
-              messageType: 'assistant_clarification' as const,
-              status: 'completed' as const,
-              suggestions: chat.suggestions,
-              createdAt: new Date().toISOString(),
-            },
-          ],
-        }))
-        return null
-      }
-
       const existMsgId = uid()
+      const thinkingLabel = studioThinkingLabel(lang)
+
+      const finishWithFreeChat = async (applyNote: string, msgType: StudioMessage['messageType'] = 'assistant_clarification') => {
+        try {
+          const chat = await runStudioChatApi({
+            ...chatApiBase,
+            history: studioMessagesToChatHistory([...studio.messages, userMsg]),
+            applyNote: applyNote.trim() || undefined,
+          })
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: chat.message,
+                    outcome: 'info' as const,
+                    messageType: msgType,
+                    status: 'completed' as const,
+                    suggestions: undefined,
+                  }
+                : m,
+            ),
+          }))
+        } catch (chatErr) {
+          const errMsg = chatErr instanceof Error ? chatErr.message : String(chatErr)
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: errMsg,
+                    outcome: 'info' as const,
+                    messageType: 'assistant_error' as const,
+                    status: 'completed' as const,
+                    suggestions: undefined,
+                  }
+                : m,
+            ),
+          }))
+        }
+      }
+
+      const wantsCode = shouldRunStudioCodePipeline(
+        effectiveCommand,
+        classified,
+        studio.messages,
+        studio.previewRoute,
+        Boolean(mergedAttachments?.length),
+      )
+
+      if (!wantsCode) {
+        setThinking(true)
+        persist((prev) => ({
+          ...prev,
+          status: 'thinking',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: existMsgId,
+              role: 'exist' as const,
+              content: thinkingLabel,
+              messageType: 'assistant_understanding' as const,
+              status: 'running' as const,
+              linkedUserMessageId: userMsg.id,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }))
+        try {
+          await finishWithFreeChat('')
+        } finally {
+          setThinking(false)
+        }
+        return null
+      }
+
       const existPlaceholder: StudioMessage = {
         id: existMsgId,
         role: 'exist',
-        content: lang === 'es' ? 'Pensando…' : 'Thinking…',
+        content: thinkingLabel,
         messageType: 'assistant_understanding',
         status: 'running',
         linkedUserMessageId: userMsg.id,
@@ -1282,11 +1110,11 @@ export function useBuildStudio(build: Build) {
         let engineResult: EnginePromptResult | null = null
         let agentError: string | null = null
 
-        if (isUnstyledDesignComplaint(effectiveCommand)) {
+        if (needsStyleFix || isUnstyledDesignComplaint(effectiveCommand)) {
           const repairPlan = buildLocalStyleRepairPlan(
             build.id,
             ctx,
-            studio.previewRoute || 'login',
+            resolveStyleFixScreen(effectiveCommand, studio.previewRoute),
             lang,
           )
           if (repairPlan) {
@@ -1295,10 +1123,32 @@ export function useBuildStudio(build: Build) {
               message: repairPlan.summary,
               plan: repairPlan,
             }
+          } else if (needsStyleFix) {
+            engineResult = handleBuildPrompt(
+              build.id,
+              lang === 'es' ? 'mejorá el diseño premium del login' : 'improve premium login design',
+              ctx,
+              recentForEngine,
+              {
+                previewRoute: studio.previewRoute,
+                pageIds: studio.appState.pages.map((p) => p.id),
+                build,
+                studio,
+              },
+            )
           }
         }
 
-        if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length)) {
+        if (
+          !engineResult &&
+          STUDIO_CAPABILITIES.llmFileGeneration &&
+          hasProjectFiles &&
+          (needsStyleFix ||
+            isUnstyledDesignComplaint(effectiveCommand) ||
+            looksLikeBuildRequest(effectiveCommand) ||
+            mergedAttachments?.length ||
+            shouldInvokeBuildAgent(classified))
+        ) {
           persist((prev) => ({
             ...prev,
             messages: prev.messages.map((m) =>
@@ -1381,7 +1231,7 @@ export function useBuildStudio(build: Build) {
                 message: agent.message,
                 plan: agentPlan,
               }
-            } else if (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length) {
+            } else if (looksLikeBuildRequest(effectiveCommand) || mergedAttachments?.length) {
               const localAfterAgent = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
                 previewRoute: studio.previewRoute,
                 pageIds: studio.appState.pages.map((p) => p.id),
@@ -1422,7 +1272,7 @@ export function useBuildStudio(build: Build) {
             }
           }
 
-          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length)) {
+          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || mergedAttachments?.length)) {
             engineResult = {
               outcome: 'info',
               message:
@@ -1431,38 +1281,19 @@ export function useBuildStudio(build: Build) {
                   ? 'No pude completar tu pedido ahora. Probá de nuevo en un momento.'
                   : 'Could not complete your request right now. Try again in a moment.'),
             }
-          } else if (!engineResult) {
-            engineResult = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
-              previewRoute: studio.previewRoute,
-              pageIds: studio.appState.pages.map((p) => p.id),
-              build,
-              studio,
-            })
           }
         }
 
         if (!engineResult) {
           clearConstruction()
           setThinking(false)
-          const errorText =
-            lang === 'es'
-              ? 'No pude procesar ese pedido. Probá de nuevo.'
-              : 'Could not process that request. Try again.'
-          persist((prev) => ({
-            ...prev,
-            status: 'ready',
-            messages: prev.messages.map((m) =>
-              m.id === existMsgId
-                ? {
-                    ...m,
-                    content: errorText,
-                    status: 'completed' as const,
-                    outcome: 'info' as const,
-                    messageType: 'assistant_error' as const,
-                  }
-                : m,
-            ),
-          }))
+          await finishWithFreeChat(
+            agentError ??
+              (lang === 'es'
+                ? 'No pude aplicar cambios en el código esta vez.'
+                : 'Could not apply code changes this time.'),
+            'assistant_error',
+          )
           if (commandActivity) {
             persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
           }
@@ -1470,34 +1301,20 @@ export function useBuildStudio(build: Build) {
         }
 
         if (engineResult.outcome !== 'proposed') {
-          const content =
+          const rawNote =
             engineResult.outcome === 'read_only'
-              ? getEngineLaunchBlockers(build.id, studio, ctx, lang)
-              : engineResult.message
+              ? `Launch readiness blockers:\n${getEngineLaunchBlockers(build.id, studio, ctx, lang)}`
+              : (engineResult.message ?? '')
           const isAgentFailure = Boolean(agentError) && engineResult.outcome === 'info'
-          const msgType =
+          const msgType: StudioMessage['messageType'] =
             isAgentFailure || engineResult.outcome === 'failed_to_apply'
               ? 'assistant_error'
-              : engineResult.outcome === 'read_only'
-                ? outcomeToMessageType('info')
-                : outcomeToMessageType(engineResult.outcome)
+              : 'assistant_clarification'
+
+          await finishWithFreeChat(rawNote, msgType)
 
           persist((prev) => ({
             ...prev,
-            status: 'ready',
-            messages: prev.messages.map((m) =>
-              m.id === existMsgId
-                ? {
-                    ...m,
-                    content,
-                    outcome: engineResult.outcome === 'read_only' ? 'info' : engineResult.outcome,
-                    messageType: msgType,
-                    suggestions: engineResult.suggestions,
-                    status: 'completed' as const,
-                  }
-                : m,
-            ),
-            pendingProposal: undefined,
             drawerTab: engineResult.outcome === 'read_only' ? 'launch' : prev.drawerTab,
             activityLog: [
               logActivity({
@@ -1523,7 +1340,7 @@ export function useBuildStudio(build: Build) {
         const proposal = enrichProposalForAgent(plan, planToProposal(plan, ctx), ctx, lang)
 
         const shouldAutoApply =
-          Boolean(options?.autoApply) &&
+          (Boolean(options?.autoApply) || needsStyleFix) &&
           !proposal.readOnly &&
           (plan.intent === 'llm_agent' || (proposal.canAutoApply && !proposal.requiresConfirmation))
 

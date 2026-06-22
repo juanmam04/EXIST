@@ -52,10 +52,37 @@ export function looksLikeBuildRequest(raw: string): boolean {
   return BUILD_HINT_RE.test(c) && c.length >= 6
 }
 
-export function instantChatResponse(raw: string, _lang: 'es' | 'en'): ChatAgentResponse {
+export function instantChatResponse(raw: string, lang: 'es' | 'en'): ChatAgentResponse {
   const classified = classifyMessage(raw, [])
   if (classified.category === 'greeting') return greetingResponse(classified)
-  return buildAgentResponse(classified) ?? greetingResponse({ ...classified, category: 'greeting' })
+  const built = buildAgentResponse(classified)
+  if (built) return built
+  const c = norm(raw)
+  if (
+    /\b(porque|por qué|why)\b/.test(c) &&
+    /\b(respondes|contestas|repites|mismo|igual)\b/.test(c)
+  ) {
+    return {
+      outcome: 'clarification',
+      content:
+        lang === 'es'
+          ? 'Tenés razón — repetí la misma respuesta en vez de arreglar. Si el login sigue sin estilos, decime "arreglá el login" o mandá la captura de nuevo.'
+          : "You're right — I repeated myself instead of fixing it. If login still has no styles, say \"fix the login\" or send the screenshot again.",
+      suggestions: [
+        {
+          id: 'fix-login',
+          label: lang === 'es' ? 'Arreglar login' : 'Fix login',
+          command: lang === 'es' ? 'arreglá el diseño premium del login' : 'fix premium login design',
+        },
+        {
+          id: 'improve',
+          label: lang === 'es' ? 'Mejorar diseño' : 'Improve design',
+          command: lang === 'es' ? 'mejorá el diseño' : 'improve design',
+        },
+      ],
+    }
+  }
+  return greetingResponse({ ...classified, category: 'greeting' })
 }
 
 /** Categories that should invoke the coding agent (tools + file edits). */

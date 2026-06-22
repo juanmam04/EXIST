@@ -52,6 +52,7 @@ import {
 } from './studioAgentJobRoute.js'
 import { casualStudioReply, isCasualStudioCommand } from './studioChatGuard.js'
 import { runStudioChat } from './studioChatApi.js'
+import { readStudioChatBody } from './studioChatBody.js'
 import { resolveAgentFiles } from './studioAgentResolve.js'
 import { readStudioAgentImages } from './studioAgentImages.js'
 
@@ -323,24 +324,15 @@ app.get('/api/studio/agent/jobs/:jobId', (_req, res) => {
 })
 
 app.post('/api/studio/chat', async (req, res) => {
-  const command = typeof req.body?.command === 'string' ? req.body.command.trim() : ''
-  const language = req.body?.language === 'es' ? 'es' : 'en'
+  const input = readStudioChatBody(req.body ?? {})
 
-  if (!command) {
+  if (!input) {
     res.status(400).json({ error: 'command is required.' })
     return
   }
 
   try {
-    const result = await runStudioChat({
-      command,
-      language,
-      buildName: typeof req.body?.buildName === 'string' ? req.body.buildName : 'Build',
-      originalIdea: typeof req.body?.originalIdea === 'string' ? req.body.originalIdea : '',
-      productType: typeof req.body?.productType === 'string' ? req.body.productType : undefined,
-      market: typeof req.body?.market === 'string' ? req.body.market : undefined,
-      images: readStudioAgentImages(req.body?.images),
-    })
+    const result = await runStudioChat(input)
     res.json(result)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Studio chat failed.'

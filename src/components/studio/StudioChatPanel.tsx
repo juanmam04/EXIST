@@ -1,4 +1,4 @@
-import { useRef, useEffect, useMemo, useState, useCallback } from 'react'
+import { useRef, useEffect, useState, useCallback } from 'react'
 import type { StudioChatImage, StudioConstructionState, StudioMessage, StudioMessageResult, StudioProposal } from '../../types/studio'
 import { useTranslation } from 'react-i18next'
 import { StudioConstructionProgress } from './StudioConstructionProgress'
@@ -10,9 +10,6 @@ import {
   MAX_STUDIO_CHAT_IMAGES,
   readClipboardImage,
 } from '../../lib/studioChatImages'
-
-type QuickCommandItem = { label: string; command: string }
-type QuickCommandGroups = Record<string, QuickCommandItem[]>
 
 function ExistAvatar() {
   return (
@@ -284,7 +281,9 @@ function ExistBubble({
             <ExistAppliedResult result={message.result} fallbackContent={message.content} />
           )}
 
-          {message.suggestions && message.suggestions.length > 0 && (
+          {message.suggestions &&
+            message.suggestions.length > 0 &&
+            message.messageType === 'assistant_result' && (
             <SuggestionButtons
               suggestions={message.suggestions}
               onPick={onQuickCommand}
@@ -375,14 +374,6 @@ export function StudioChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [pendingImages, setPendingImages] = useState<StudioChatImage[]>([])
   const [attachError, setAttachError] = useState<string | null>(null)
-  const quickCommandGroups = useMemo(
-    () => t('studio.quickCommandGroups', { returnObjects: true }) as QuickCommandGroups,
-    [t],
-  )
-  const starterCommands = useMemo(
-    () => (quickCommandGroups.core ?? []).slice(0, 4),
-    [quickCommandGroups],
-  )
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -501,24 +492,12 @@ export function StudioChatPanel({
 
       <div className="exist-studio-chat-scroll flex-1 space-y-5 overflow-y-auto px-4 py-5">
         {messages.length === 0 && !busy && (
-          <div className="flex flex-col items-center px-2 py-6 text-center">
+          <div className="flex flex-col items-center px-2 py-10 text-center">
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-exist-accent/20 to-transparent ring-1 ring-exist-accent/20">
               <span className="text-lg">✦</span>
             </div>
             <p className="text-base font-medium text-zinc-200">{t('studio.emptyChat')}</p>
-            <p className="mt-2 max-w-[260px] text-xs leading-relaxed text-zinc-500">{t('studio.emptyChatHint')}</p>
-            <div className="mt-6 flex w-full flex-col gap-2">
-              {starterCommands.map((item) => (
-                <button
-                  key={item.command}
-                  type="button"
-                  onClick={() => onQuickCommand(item.command)}
-                  className="w-full rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-left text-sm text-zinc-300 transition-all hover:border-exist-accent/30 hover:bg-exist-accent/5 hover:text-white"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <p className="mt-2 max-w-[280px] text-xs leading-relaxed text-zinc-500">{t('studio.emptyChatHint')}</p>
           </div>
         )}
 
@@ -553,24 +532,6 @@ export function StudioChatPanel({
       </div>
 
       <div className="border-t border-white/[0.06] bg-[#0a0a0c]/50 px-3 py-3">
-        {messages.length > 0 && (
-          <div className="exist-studio-chat-scroll mb-2.5 overflow-x-auto">
-            <div className="flex gap-1.5 pb-1">
-              {(quickCommandGroups.core ?? []).slice(0, 5).map((item) => (
-                <button
-                  key={item.command}
-                  type="button"
-                  disabled={inputDisabled}
-                  onClick={() => onQuickCommand(item.command)}
-                  className="shrink-0 rounded-full border border-white/[0.06] bg-white/[0.02] px-2.5 py-1 text-[10px] text-zinc-500 transition-colors hover:border-exist-accent/25 hover:text-zinc-300 disabled:opacity-40"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {pendingImages.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2">
             {pendingImages.map((img) => (

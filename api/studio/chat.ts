@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { runStudioChat } from '../../server/studioChatApi.js'
-import { readStudioAgentImages } from '../../server/studioAgentImages.js'
+import { readStudioChatBody } from '../../server/studioChatBody.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../_lib.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -9,39 +9,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return
   }
 
-  const body = readJsonBody<{
-    command?: string
-    language?: 'es' | 'en'
-    buildName?: string
-    originalIdea?: string
-    productType?: string
-    market?: string
-    images?: unknown
-  }>(req)
+  const body = readJsonBody<Record<string, unknown>>(req)
+  const input = readStudioChatBody(body)
 
-  const command = typeof body.command === 'string' ? body.command.trim() : ''
-  const language = body.language === 'es' ? 'es' : 'en'
-
-  if (!command) {
+  if (!input) {
     res.status(400).json({ error: 'command is required.' })
     return
   }
 
-  if (command.length > 2000) {
+  if (input.command.length > 4000) {
     res.status(400).json({ error: 'Command is too long.' })
     return
   }
 
   try {
-    const result = await runStudioChat({
-      command,
-      language,
-      buildName: typeof body.buildName === 'string' ? body.buildName : 'Build',
-      originalIdea: typeof body.originalIdea === 'string' ? body.originalIdea : '',
-      productType: typeof body.productType === 'string' ? body.productType : undefined,
-      market: typeof body.market === 'string' ? body.market : undefined,
-      images: readStudioAgentImages(body.images),
-    })
+    const result = await runStudioChat(input)
     res.status(200).json(result)
   } catch (error) {
     handleApiError(res, error, 'Studio chat')
@@ -54,5 +36,5 @@ export const config = {
       sizeLimit: '8mb',
     },
   },
-  maxDuration: 30,
+  maxDuration: 60,
 }

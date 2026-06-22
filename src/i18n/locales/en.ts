@@ -255,7 +255,7 @@ export const en = {
     publishSubtitle:
       'This is a preview so you can see how your product looks. Later you will be able to share a link with others.',
     buildWithExist: 'Build with EXIST',
-    chatSubtitle: 'Talk naturally — I follow the conversation context.',
+    chatSubtitle: 'Free AI chat — like ChatGPT, for your product.',
     emptyChat: 'What do you want to exist?',
     emptyChatHint: 'Try: "build the app", "improve the login", or "green background".',
     you: 'You',
@@ -278,7 +278,7 @@ export const en = {
       running: 'Working',
       error: 'Something went wrong',
     },
-    askAnything: 'Tell EXIST what you want…',
+    askAnything: 'Type anything…',
     chat: {
       stop: 'Stop',
       stopHint: 'Tap the square to stop',
