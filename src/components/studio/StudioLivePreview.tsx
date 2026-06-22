@@ -72,7 +72,6 @@ export function StudioLivePreview({
   onPreviewOk,
 }: StudioLivePreviewProps) {
   const { t } = useTranslation()
-  const ctx = useMemo(() => buildContextFromBuild(build), [build])
   const canRunLocal = isLivePreviewAvailable()
 
   const [mode, setMode] = useState<PreviewMode>('cloud')
@@ -84,10 +83,10 @@ export function StudioLivePreview({
   const [portDraft, setPortDraft] = useState(false)
   const iframeRef = useRef<HTMLIFrameElement>(null)
 
-  const sandpackFiles = useMemo(
-    () => buildPreviewBundle(build.id, ctx, activeRoute),
-    [build.id, ctx, activeRoute, syncKey],
-  )
+  const sandpackFiles = useMemo(() => {
+    const ctx = buildContextFromBuild(build)
+    return buildPreviewBundle(build.id, ctx, activeRoute)
+  }, [build.id, activeRoute, syncKey])
   const bundleKey = previewBundleKey(build.id, syncKey, activeRoute)
   const hasProject = sandpackFiles !== null
 
@@ -111,7 +110,7 @@ export function StudioLivePreview({
       return
     }
 
-    const result = await syncLivePreview(build.id, ctx)
+    const result = await syncLivePreview(build.id, buildContextFromBuild(build))
     if (!result.ok) {
       setError(resolveLocalErrorMessage(t, result, apiPort))
       setPreviewUrl(null)
@@ -122,7 +121,7 @@ export function StudioLivePreview({
     setPreviewUrl(result.url)
     setServerOnline(true)
     setLoading(false)
-  }, [build.id, ctx, probeServer, t, apiPort])
+  }, [build, probeServer, t, apiPort])
 
   useEffect(() => {
     if (mode !== 'local' || !canRunLocal) return

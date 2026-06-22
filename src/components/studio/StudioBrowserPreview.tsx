@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { bundleCloudPreview } from '../../services/preview/cloudPreviewService'
 import type { PreviewBundleFiles } from '../../services/preview/previewBundle'
@@ -17,37 +17,46 @@ export function StudioBrowserPreview({ files, bundleKey, title, onPreviewError, 
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const filesRef = useRef(files)
+  filesRef.current = files
+  const onPreviewErrorRef = useRef(onPreviewError)
+  onPreviewErrorRef.current = onPreviewError
+  const onPreviewOkRef = useRef(onPreviewOk)
+  onPreviewOkRef.current = onPreviewOk
+
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError(null)
     setSrcDoc(null)
 
-    void bundleCloudPreview(files, title)
+    void bundleCloudPreview(filesRef.current, title)
       .then((result) => {
         if (cancelled) return
         if (!result.ok || !result.html) {
-          setError(result.error ?? t('studio.livePreview.cloudBundleFailed'))
-          onPreviewError?.({ message: result.error ?? t('studio.livePreview.cloudBundleFailed') })
+          const errText = result.error ?? t('studio.livePreview.cloudBundleFailed')
+          setError(errText)
+          onPreviewErrorRef.current?.({ message: errText })
           setLoading(false)
           return
         }
         setSrcDoc(result.html)
-        onPreviewOk?.()
+        onPreviewOkRef.current?.()
         setLoading(false)
       })
       .catch((e: unknown) => {
         if (cancelled) return
         const message = e instanceof Error ? e.message : t('studio.livePreview.cloudBundleFailed')
         setError(message)
-        onPreviewError?.({ message, stack: e instanceof Error ? e.stack : undefined })
+        onPreviewErrorRef.current?.({ message, stack: e instanceof Error ? e.stack : undefined })
         setLoading(false)
       })
 
     return () => {
       cancelled = true
     }
-  }, [bundleKey, files, title, t, onPreviewError, onPreviewOk])
+    // bundleKey is the sole cache-bust key — do not depend on `files` object identity (changes every parent render).
+  }, [bundleKey, title, t])
 
   if (loading) {
     return (
