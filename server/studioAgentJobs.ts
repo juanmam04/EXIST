@@ -9,126 +9,170 @@ import {
   JOB_TICK_MAX_ITERATIONS,
   JOB_TICK_WALL_MS,
   type SerializableAgentState,
+  type StudioAgentFile,
   type StudioAgentInput,
   type StudioAgentJobStep,
+  type StudioAgentPreviewError,
   type StudioAgentResult,
 } from './studioAgent.js'
 
 export type StudioAgentJobStatus = 'running' | 'completed' | 'failed'
 
-export interface StudioAgentJob {
+/** Serializable job context — files are resolved on each tick from buildId / inline. */
+export interface StudioAgentJobContext {
+  command: string
+  language: 'es' | 'en'
+  buildName: string
+  originalIdea: string
+  productType?: string
+  market?: string
+  recentMessages?: { role: 'user' | 'assistant'; content: string }[]
+  previewError?: StudioAgentPreviewError
+}
+
+/** Stateless resume blob — client stores and sends back on each poll (Vercel-safe). */
+export interface StudioAgentJobResume {
   id: string
   status: StudioAgentJobStatus
   steps: StudioAgentJobStep[]
-  result?: StudioAgentResult
-  error?: string
-  createdAt: number
-  updatedAt: number
-  input: StudioAgentInput
+  context: StudioAgentJobContext
   agentState?: SerializableAgentState
   batchAttempted: boolean
+  result?: StudioAgentResult
+  error?: string
 }
 
-const JOB_TTL_MS = 30 * 60 * 1000
-const jobs = new Map<string, StudioAgentJob>()
-
-function pruneExpiredJobs(): void {
-  const cutoff = Date.now() - JOB_TTL_MS
-  for (const [id, job] of jobs) {
-    if (job.updatedAt < cutoff) jobs.delete(id)
-  }
-}
-
-export function createStudioAgentJob(input: StudioAgentInput): StudioAgentJob {
-  pruneExpiredJobs()
-  const id = randomUUID()
-  const now = Date.now()
-  const job: StudioAgentJob = {
-    id,
+export function createStudioAgentResume(context: StudioAgentJobContext): StudioAgentJobResume {
+  return {
+    id: randomUUID(),
     status: 'running',
     steps: [],
-    createdAt: now,
-    updatedAt: now,
-    input,
+    context,
     batchAttempted: false,
   }
-  jobs.set(id, job)
-  return job
 }
 
-export function getStudioAgentJob(jobId: string): StudioAgentJob | undefined {
-  pruneExpiredJobs()
-  return jobs.get(jobId)
+function contextToInput(context: StudioAgentJobContext, files: StudioAgentFile[]): StudioAgentInput {
+  return {
+    command: context.command,
+    language: context.language,
+    buildName: context.buildName,
+    originalIdea: context.originalIdea,
+    productType: context.productType,
+    market: context.market,
+    files,
+    recentMessages: context.recentMessages,
+    previewError: context.previewError,
+  }
 }
 
-export async function tickStudioAgentJob(jobId: string): Promise<StudioAgentJob | undefined> {
-  const job = getStudioAgentJob(jobId)
-  if (!job || job.status !== 'running') return job
+export async function tickStudioAgentResume(
+  resume: StudioAgentJobResume,
+  files: StudioAgentFile[],
+): Promise<StudioAgentJobResume> {
+  if (resume.status !== 'running') return resume
+
+  const input = contextToInput(resume.context, files)
 
   try {
-    if (!job.batchAttempted && isLargeScopeRequest(job.input.command)) {
-      job.batchAttempted = true
-      job.updatedAt = Date.now()
+    if (!resume.batchAttempted && isLargeScopeRequest(input.command)) {
+      resume.batchAttempted = true
       try {
-        const batch = await runStudioAgentBatch(job.input)
+        const batch = await runStudioAgentBatch(input)
         if (batch.fileOperations.length > 0) {
-          job.steps.push({
+          resume.steps.push({
             id: randomUUID(),
             type: 'thinking',
-            label: job.input.language === 'es' ? 'Cambios listos' : 'Changes ready',
+            label: input.language === 'es' ? 'Cambios listos' : 'Changes ready',
             at: new Date().toISOString(),
           })
-          job.status = 'completed'
-          job.result = batch
-          job.updatedAt = Date.now()
-          return job
+          resume.status = 'completed'
+          resume.result = batch
+          return resume
         }
       } catch (error) {
         console.warn('[EXIST] Batch agent job failed, continuing iteratively:', error)
       }
     }
 
-    if (!job.agentState) {
-      job.agentState = createAgentRunState(job.input)
+    if (!resume.agentState) {
+      resume.agentState = createAgentRunState(input)
     }
 
-    const advanced = await advanceAgentRun(job.input, job.agentState, {
+    const advanced = await advanceAgentRun(input, resume.agentState, {
       maxIterations: JOB_TICK_MAX_ITERATIONS,
       wallMs: JOB_TICK_WALL_MS,
       maxTotalIterations: JOB_MAX_TOTAL_ITERATIONS,
     })
 
-    job.agentState = advanced.state
-    job.steps.push(...advanced.steps)
-    job.updatedAt = Date.now()
+    resume.agentState = advanced.state
+    resume.steps.push(...advanced.steps)
 
-    const reachedLimit = job.agentState.iterations >= JOB_MAX_TOTAL_ITERATIONS
+    const reachedLimit = resume.agentState.iterations >= JOB_MAX_TOTAL_ITERATIONS
     if (advanced.done || reachedLimit) {
-      job.status = 'completed'
-      job.result = buildAgentResult(job.input, job.agentState)
+      resume.status = 'completed'
+      resume.result = buildAgentResult(input, resume.agentState)
     }
   } catch (error) {
-    job.status = 'failed'
-    job.error = error instanceof Error ? error.message : 'Studio agent job failed.'
-    job.updatedAt = Date.now()
-    console.error('[EXIST] Studio agent job error:', job.error)
+    resume.status = 'failed'
+    resume.error = error instanceof Error ? error.message : 'Studio agent job failed.'
+    console.error('[EXIST] Studio agent job error:', resume.error)
   }
 
-  return job
+  return resume
 }
 
-export function studioAgentJobPublicView(job: StudioAgentJob): {
+export function studioAgentJobPublicView(resume: StudioAgentJobResume): {
   id: string
   status: StudioAgentJobStatus
   steps: StudioAgentJobStep[]
   result?: StudioAgentResult
   error?: string
+  resume: StudioAgentJobResume
 } {
   return {
-    id: job.id,
-    status: job.status,
-    steps: job.steps,
-    result: job.result,
-    error: job.error,
+    id: resume.id,
+    status: resume.status,
+    steps: resume.steps,
+    result: resume.result,
+    error: resume.error,
+    resume,
+  }
+}
+
+export function parseStudioAgentJobResume(value: unknown): StudioAgentJobResume | null {
+  if (!value || typeof value !== 'object') return null
+  const r = value as StudioAgentJobResume
+  if (typeof r.id !== 'string' || !r.id.trim()) return null
+  if (r.status !== 'running' && r.status !== 'completed' && r.status !== 'failed') return null
+  if (!r.context || typeof r.context !== 'object') return null
+  if (typeof r.context.command !== 'string' || !r.context.command.trim()) return null
+  if (r.context.language !== 'es' && r.context.language !== 'en') return null
+  if (!Array.isArray(r.steps)) return null
+  if (typeof r.batchAttempted !== 'boolean') return null
+  return r
+}
+
+export function buildJobContextFromBody(body: {
+  command?: string
+  language?: 'es' | 'en'
+  buildName?: string
+  originalIdea?: string
+  productType?: string
+  market?: string
+  recentMessages?: { role: 'user' | 'assistant'; content: string }[]
+  previewError?: StudioAgentPreviewError
+}): StudioAgentJobContext | null {
+  const command = typeof body.command === 'string' ? body.command.trim() : ''
+  if (!command) return null
+  return {
+    command,
+    language: body.language === 'es' ? 'es' : 'en',
+    buildName: typeof body.buildName === 'string' ? body.buildName : 'Build',
+    originalIdea: typeof body.originalIdea === 'string' ? body.originalIdea : '',
+    productType: typeof body.productType === 'string' ? body.productType : undefined,
+    market: typeof body.market === 'string' ? body.market : undefined,
+    recentMessages: body.recentMessages,
+    previewError: body.previewError,
   }
 }

@@ -17,7 +17,7 @@ function norm(text: string): string {
 }
 
 const BUILD_HINT_RE =
-  /\b(mejor|mejora|mejorar|hace|hacé|crea|creá|genera|generá|agrega|agregá|añade|añadí|add|cambia|cambiá|build|make|fix|arregl|responsive|mobile|celular|pagina|página|pantalla|diseño|diseno|login|auth|mvp|landing|hero|boton|botón|profesional|premium|agregar|construi|construí|implement|quita|elimina|borra|bug|error|git|push|deploy|redesign|rediseno|todo el|toda la|todos los|todas las|whole|entire|falte|falta agregar)\b/
+  /\b(mejor|mejora|mejorar|hace|hacé|hacela|hacelo|haceme|crea|creá|genera|generá|agrega|agregá|añade|añadí|add|cambia|cambiá|build|make|fix|arregl|responsive|mobile|celular|pagina|página|pantalla|diseño|diseno|login|auth|mvp|landing|hero|boton|botón|profesional|premium|agregar|construi|construí|implement|quita|elimina|borra|bug|error|git|push|deploy|redesign|rediseno|todo el|toda la|todos los|todas las|whole|entire|falte|falta agregar|app|aplicacion|aplicación|mierda|asco|horrible|pesimo|pésimo|feo|fea|malisimo|malísimo)\b/
 
 /** Product questions — chat with LLM, no code agent. */
 export function isStudioChatQuestion(raw: string): boolean {

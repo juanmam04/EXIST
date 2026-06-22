@@ -1,8 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { resolveAgentFiles } from '../../../server/studioAgentResolve.js'
 import { type StudioAgentFile } from '../../../server/studioAgent.js'
-import { createStudioAgentJob, studioAgentJobPublicView } from '../../../server/studioAgentJobs.js'
-import { casualStudioReply, isCasualStudioCommand } from '../../../server/studioChatGuard.js'
+import { runStudioAgentJobRoute } from '../../../server/studioAgentJobRoute.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../../_lib.js'
 import { readUserId } from '../../_userId.js'
 
@@ -68,50 +66,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     files?: unknown
     recentMessages?: unknown
     previewError?: unknown
+    resume?: unknown
   }>(req)
 
-  const command = typeof body.command === 'string' ? body.command.trim() : ''
-  const language = body.language === 'es' ? 'es' : 'en'
-  const buildId = typeof body.buildId === 'string' ? body.buildId.trim() : ''
-
-  if (!command) {
-    res.status(400).json({ error: 'command is required.' })
-    return
-  }
-
-  if (command.length > 4000) {
-    res.status(400).json({ error: 'Command is too long. Keep it under 4000 characters.' })
-    return
-  }
-
-  if (isCasualStudioCommand(command)) {
-    res.status(200).json(casualStudioReply(language))
-    return
-  }
-
-  const inlineFiles = readFiles(body.files)
-  const files = await resolveAgentFiles(buildId, readUserId(req), inlineFiles)
-
-  if (files.length === 0) {
-    res.status(400).json({
-      error: 'No project files found. Open the build again or sync files to the cloud.',
-    })
-    return
-  }
-
   try {
-    const job = createStudioAgentJob({
-      command,
-      language,
-      buildName: typeof body.buildName === 'string' ? body.buildName : 'Build',
-      originalIdea: typeof body.originalIdea === 'string' ? body.originalIdea : '',
-      productType: typeof body.productType === 'string' ? body.productType : undefined,
-      market: typeof body.market === 'string' ? body.market : undefined,
-      files,
-      recentMessages: readRecentMessages(body.recentMessages),
-      previewError: readPreviewError(body.previewError),
-    })
-    res.status(202).json(studioAgentJobPublicView(job))
+    const result = await runStudioAgentJobRoute(
+      {
+        buildId: body.buildId,
+        command: body.command,
+        language: body.language,
+        buildName: body.buildName,
+        originalIdea: body.originalIdea,
+        productType: body.productType,
+        market: body.market,
+        files: readFiles(body.files),
+        recentMessages: readRecentMessages(body.recentMessages),
+        previewError: readPreviewError(body.previewError),
+        resume: body.resume,
+      },
+      readUserId(req),
+    )
+
+    if (result.kind === 'casual') {
+      res.status(200).json(result.payload)
+      return
+    }
+    if (result.kind === 'error') {
+      res.status(result.status).json({ error: result.message })
+      return
+    }
+    res.status(result.status).json(result.payload)
   } catch (error) {
     handleApiError(res, error, 'Studio agent job')
   }
@@ -123,5 +107,6 @@ export const config = {
       sizeLimit: '4mb',
     },
   },
-  maxDuration: 15,
+  maxDuration: 60,
+  memory: 1024,
 }

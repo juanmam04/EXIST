@@ -1,7 +1,7 @@
 import { STUDIO_RUN_TIMEOUT_MS } from '../lib/studioConfig'
-import { apiNetworkErrorMessage, apiStudioAgentErrorMessage, apiUrl } from '../lib/api'
+import { apiStudioAgentErrorMessage, apiUrl } from '../lib/api'
 import i18n from '../i18n/index'
-import type { StudioAgentRequest, StudioAgentResponse } from './studioAgentApi'
+import { runStudioAgentApi, type StudioAgentRequest, type StudioAgentResponse } from './studioAgentApi'
 
 /** Cursor-style jobs can run several minutes across poll ticks. */
 const JOB_POLL_INTERVAL_MS = 1500
@@ -15,12 +15,33 @@ export interface StudioAgentJobStep {
   at: string
 }
 
+export interface StudioAgentJobResume {
+  id: string
+  status: 'running' | 'completed' | 'failed'
+  steps: StudioAgentJobStep[]
+  context: {
+    command: string
+    language: 'es' | 'en'
+    buildName: string
+    originalIdea: string
+    productType?: string
+    market?: string
+    recentMessages?: { role: 'user' | 'assistant'; content: string }[]
+    previewError?: { message: string; source?: string; file?: string }
+  }
+  batchAttempted: boolean
+  result?: StudioAgentResponse
+  error?: string
+  agentState?: unknown
+}
+
 export interface StudioAgentJobView {
   id: string
   status: 'running' | 'completed' | 'failed'
   steps: StudioAgentJobStep[]
   result?: StudioAgentResponse
   error?: string
+  resume?: StudioAgentJobResume
 }
 
 function agentHeaders(userId?: string): Record<string, string> {
@@ -29,7 +50,7 @@ function agentHeaders(userId?: string): Record<string, string> {
   return headers
 }
 
-function buildAgentPayload(body: StudioAgentRequest): Record<string, unknown> {
+function buildJobPayload(body: StudioAgentRequest, resume?: StudioAgentJobResume): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     buildId: body.buildId,
     command: body.command,
@@ -42,6 +63,7 @@ function buildAgentPayload(body: StudioAgentRequest): Record<string, unknown> {
   }
   if (body.files?.length) payload.files = body.files
   if (body.previewError) payload.previewError = body.previewError
+  if (resume) payload.resume = resume
   return payload
 }
 
@@ -54,78 +76,91 @@ export function latestAgentJobStepLabel(steps: StudioAgentJobStep[]): string | n
   return steps[steps.length - 1]?.label ?? null
 }
 
-export async function runStudioAgentJobApi(
+function shouldFallbackToSyncAgent(error: string): boolean {
+  const lower = error.toLowerCase()
+  return (
+    lower.includes('job not found') ||
+    lower.includes('expired') ||
+    lower.includes('use post') ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('network_error')
+  )
+}
+
+async function postStudioAgentJob(
   body: StudioAgentRequest,
-  onProgress?: (job: StudioAgentJobView) => void,
-): Promise<StudioAgentResponse> {
-  let createRes: Response
+  resume?: StudioAgentJobResume,
+): Promise<StudioAgentJobView> {
+  let res: Response
   try {
-    createRes = await fetch(apiUrl('/api/studio/agent/jobs'), {
+    res = await fetch(apiUrl('/api/studio/agent/jobs'), {
       method: 'POST',
       headers: agentHeaders(body.userId),
-      body: JSON.stringify(buildAgentPayload(body)),
+      body: JSON.stringify(buildJobPayload(body, resume)),
       credentials: 'same-origin',
       cache: 'no-store',
     })
   } catch {
-    throw new Error(apiNetworkErrorMessage())
+    throw new Error('network_error')
   }
 
-  const created = (await createRes.json().catch(() => null)) as StudioAgentJobView | { error?: string; outcome?: string } | null
+  const data = (await res.json().catch(() => null)) as StudioAgentJobView | { error?: string; outcome?: string } | null
 
-  if (!createRes.ok) {
-    const serverMsg = created && 'error' in created && created.error ? created.error : ''
-    throw new Error(serverMsg || apiStudioAgentErrorMessage(createRes.status))
+  if (!res.ok) {
+    const serverMsg = data && 'error' in data && data.error ? data.error : ''
+    throw new Error(serverMsg || apiStudioAgentErrorMessage(res.status))
   }
 
-  if (created && 'outcome' in created && typeof created.outcome === 'string') {
-    return created as StudioAgentResponse
+  if (data && 'outcome' in data && typeof data.outcome === 'string') {
+    return { id: 'sync', status: 'completed', steps: [], result: data as StudioAgentResponse }
   }
 
-  if (!created || !('id' in created) || !created.id) {
-    throw new Error(apiStudioAgentErrorMessage(createRes.status))
+  if (!data || !('status' in data) || !data.resume) {
+    throw new Error(apiStudioAgentErrorMessage(res.status))
   }
 
-  let job = created as StudioAgentJobView
-  onProgress?.(job)
+  return data
+}
 
-  const deadline = Date.now() + JOB_POLL_MAX_MS
-  while (job.status === 'running' && Date.now() < deadline) {
-    await sleep(JOB_POLL_INTERVAL_MS)
-
-    let pollRes: Response
-    try {
-      pollRes = await fetch(apiUrl(`/api/studio/agent/jobs/${encodeURIComponent(job.id)}`), {
-        method: 'GET',
-        headers: agentHeaders(body.userId),
-        credentials: 'same-origin',
-        cache: 'no-store',
-      })
-    } catch {
-      throw new Error(apiNetworkErrorMessage())
-    }
-
-    const polled = (await pollRes.json().catch(() => null)) as StudioAgentJobView | { error?: string } | null
-    if (!pollRes.ok) {
-      const serverMsg = polled && 'error' in polled && polled.error ? polled.error : ''
-      throw new Error(serverMsg || apiStudioAgentErrorMessage(pollRes.status))
-    }
-
-    if (!polled || !('status' in polled)) {
-      throw new Error(apiStudioAgentErrorMessage(pollRes.status))
-    }
-
-    job = polled
+export async function runStudioAgentJobApi(
+  body: StudioAgentRequest,
+  onProgress?: (job: StudioAgentJobView) => void,
+): Promise<StudioAgentResponse> {
+  try {
+    let job = await postStudioAgentJob(body)
     onProgress?.(job)
-  }
 
-  if (job.status === 'completed' && job.result) {
-    return job.result
-  }
+    if (job.status === 'completed' && job.result) {
+      return job.result
+    }
 
-  if (job.status === 'failed') {
-    throw new Error(job.error || i18n.t('errors.agentTimeout'))
-  }
+    let resume = job.resume
+    const deadline = Date.now() + JOB_POLL_MAX_MS
 
-  throw new Error(i18n.t('errors.agentTimeout'))
+    while (resume && resume.status === 'running' && Date.now() < deadline) {
+      await sleep(JOB_POLL_INTERVAL_MS)
+      job = await postStudioAgentJob(body, resume)
+      resume = job.resume
+      onProgress?.(job)
+    }
+
+    if (resume?.status === 'completed' && resume.result) {
+      return resume.result
+    }
+
+    if (resume?.status === 'failed') {
+      throw new Error(resume.error || i18n.t('errors.agentTimeout'))
+    }
+
+    throw new Error(i18n.t('errors.agentTimeout'))
+  } catch (jobErr) {
+    const message = jobErr instanceof Error ? jobErr.message : String(jobErr)
+    if (!shouldFallbackToSyncAgent(message)) {
+      throw jobErr instanceof Error ? jobErr : new Error(message)
+    }
+
+    console.warn('[EXIST] Agent job failed, falling back to sync agent:', message)
+    return runStudioAgentApi(body)
+  }
 }

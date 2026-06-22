@@ -11,7 +11,8 @@
       "memory": 1024
     },
     "api/studio/agent/jobs.ts": {
-      "maxDuration": 15
+      "maxDuration": 60,
+      "memory": 1024
     },
     "api/studio/agent/jobs/[jobId].ts": {
       "maxDuration": 60,

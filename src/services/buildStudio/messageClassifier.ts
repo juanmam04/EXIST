@@ -88,7 +88,10 @@ function isUnclearRequest(c: string): boolean {
   ) {
     return false
   }
-  if (/\b(mejor|dise[nñ]o|premium|lindo|profesional|moderno|hero|landing|boton|botón|layout|visual|pagina|página)\b/.test(c)) {
+  if (/\b(mejor|dise[nñ]o|premium|lindo|profesional|moderno|hero|landing|boton|botón|layout|visual|pagina|página|app|aplicacion|aplicación)\b/.test(c)) {
+    return false
+  }
+  if (/\b(app|aplicacion|aplicación)\b/.test(c) && /\b(mierda|asco|horrible|mal|feo|fea|pesimo|pésimo)\b/.test(c)) {
     return false
   }
   return (
