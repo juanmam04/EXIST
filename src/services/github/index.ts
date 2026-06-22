@@ -19,6 +19,7 @@ export {
   connectRepoToBuild,
   connectExistingRepo,
   createAndConnectRepo,
+  importRepoSourceFiles,
 } from './githubRepoService'
 
 export {

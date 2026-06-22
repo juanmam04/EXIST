@@ -19,6 +19,14 @@ export interface BuildConfig {
   currency: string
   modules: string[]
   stack: string[]
+  /** scratch = generate from idea; existing_repo = import GitHub project */
+  source?: 'scratch' | 'existing_repo'
+  repo?: {
+    owner: string
+    name: string
+    fullName: string
+    defaultBranch: string
+  }
 }
 
 export const PRODUCT_TYPES: { id: ProductType; label: string }[] = [

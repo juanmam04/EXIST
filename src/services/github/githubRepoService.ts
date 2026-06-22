@@ -108,6 +108,24 @@ export async function connectExistingRepo(input: ConnectRepoInput): Promise<Stud
   return connectRepoToBuild(repo, inspection)
 }
 
+export async function importRepoSourceFiles(
+  owner: string,
+  name: string,
+  branch?: string,
+): Promise<{ files: { path: string; content: string }[]; branch: string; imported: number; skipped: number }> {
+  const real = await ghApi<{ files: { path: string; content: string }[]; branch: string; imported: number; skipped: number }>(
+    '/repos/import-source',
+    {
+      method: 'POST',
+      body: JSON.stringify({ owner, name, branch }),
+    },
+  )
+  if (real) return real
+
+  await delay(500)
+  return { files: [], branch: branch ?? 'main', imported: 0, skipped: 0 }
+}
+
 export async function createAndConnectRepo(
   input: CreateRepoInput,
   buildName: string,

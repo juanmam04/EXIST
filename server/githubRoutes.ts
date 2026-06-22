@@ -38,6 +38,7 @@ export function registerGitHubRoutes(app: Express): void {
   mount(app, 'post', '/api/github/repos/list', true, 'repos/list')
   mount(app, 'post', '/api/github/repos', true, 'repos')
   mount(app, 'post', '/api/github/repos/inspect', true, 'repos/inspect')
+  mount(app, 'post', '/api/github/repos/import-source', true, 'repos/import-source')
   mount(app, 'post', '/api/github/repos/latest-commit', true, 'repos/latest-commit')
   mount(app, 'post', '/api/github/branches', true, 'branches')
   mount(app, 'post', '/api/github/commits', true, 'commits')

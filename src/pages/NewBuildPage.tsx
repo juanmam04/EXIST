@@ -16,6 +16,16 @@ import {
   consumePendingIdeaSourceId,
   loadPendingIdeaSourceId,
 } from '../lib/pendingIdea'
+import { createBuildFromRepo } from '../lib/createBuildFromRepo'
+import { buildContextFromBuild } from '../services/buildStudio/types'
+import { ensureProjectFiles } from '../services/buildEngine/buildEngine'
+import * as projectFiles from '../services/projectFiles/projectFileService'
+import {
+  connectExistingRepo,
+  fetchGitHubConnection,
+  importRepoSourceFiles,
+  setGitHubUserIdProvider,
+} from '../services/github'
 import { useTranslation } from 'react-i18next'
 
 export function NewBuildPage() {
@@ -23,10 +33,14 @@ export function NewBuildPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const { isGenerating, startGenerating, stopGenerating } = useGeneration()
-  const { saveBuild, canCreateNewBuild, openUpgradeModal } = useBuilds()
+  const { saveBuild, registerBuild, canCreateNewBuild, openUpgradeModal } = useBuilds()
   const { convertIdeaToBuild, getIdea } = useIdeasContext()
   const { user } = useAuth()
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setGitHubUserIdProvider(() => user?.id ?? null)
+  }, [user?.id])
 
   const locationState = location.state as {
     pendingIdea?: string
@@ -44,19 +58,69 @@ export function NewBuildPage() {
     if (pendingFromState) clearPendingIdea()
   }, [pendingFromState])
 
-  const handleSubmit = async ({ idea, config }: NewBuildWizardResult) => {
+  const handleSubmit = async (result: NewBuildWizardResult) => {
     if (!canCreateNewBuild) {
       trackFreeLimitHit(user?.email)
       openUpgradeModal()
       return
     }
-    if (!idea.trim()) return
+    if (!user?.id) return
+
+    if (result.source === 'existing_repo') {
+      if (!result.selectedRepo) return
+      startGenerating(result.selectedRepo.fullName)
+      setError(null)
+      try {
+        const githubConnection = await fetchGitHubConnection(user.id)
+        const repoConnection = await connectExistingRepo({
+          owner: result.selectedRepo.owner,
+          name: result.selectedRepo.name,
+        })
+        const imported = await importRepoSourceFiles(
+          result.selectedRepo.owner,
+          result.selectedRepo.name,
+          result.selectedRepo.defaultBranch,
+        )
+
+        const build = createBuildFromRepo(repoConnection, githubConnection, user.id, {
+          note: result.idea,
+          buildConfig: result.config,
+        })
+
+        const saved = registerBuild(build)
+        if (!saved) {
+          openUpgradeModal()
+          return
+        }
+
+        if (imported.files.length > 0) {
+          projectFiles.bulkWriteFiles(saved.id, imported.files, 'system')
+        } else {
+          const ctx = buildContextFromBuild(saved)
+          ensureProjectFiles(saved.id, ctx)
+        }
+
+        const ideaId = result.config.ideaId ?? sourceIdeaId ?? consumePendingIdeaSourceId()
+        if (ideaId) convertIdeaToBuild(ideaId, saved.id)
+
+        navigate(`/app/builds/${saved.id}/studio`)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : apiNetworkErrorMessage()
+        setError(message)
+      } finally {
+        stopGenerating()
+      }
+      return
+    }
+
+    const idea = result.idea.trim()
+    if (!idea) return
     startGenerating(idea)
     setError(null)
     try {
-      const system = await generateExecutionSystem(idea, config)
-      const ideaId = config.ideaId ?? sourceIdeaId ?? consumePendingIdeaSourceId()
-      const build = saveBuild(system, { ideaId: ideaId ?? undefined, buildConfig: config })
+      const system = await generateExecutionSystem(idea, result.config)
+      const ideaId = result.config.ideaId ?? sourceIdeaId ?? consumePendingIdeaSourceId()
+      const build = saveBuild(system, { ideaId: ideaId ?? undefined, buildConfig: result.config })
       if (build) {
         if (ideaId) convertIdeaToBuild(ideaId, build.id)
         navigate(`/app/builds/${build.id}/studio`)
@@ -72,6 +136,18 @@ export function NewBuildPage() {
     } finally {
       stopGenerating()
     }
+  }
+
+  if (!user?.id) {
+    return (
+      <AppLayout>
+        <div className="mx-auto max-w-lg px-4 py-16 text-center text-sm text-zinc-400">
+          <Link to="/sign-in" className="text-exist-accent hover:underline">
+            {t('nav.signIn')}
+          </Link>
+        </div>
+      </AppLayout>
+    )
   }
 
   return (
@@ -99,6 +175,7 @@ export function NewBuildPage() {
 
           <div className="rounded-[1.25rem] border border-white/[0.04] bg-white/[0.015] p-4 sm:p-6">
             <NewBuildWizard
+              userId={user.id}
               initialIdea={initialIdea}
               ideaId={sourceIdeaId ?? linkedIdea?.id}
               isLoading={isGenerating}

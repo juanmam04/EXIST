@@ -9,6 +9,7 @@ import {
   disconnectUser,
   getLatestCommitOnBranch,
   inspectUserRepo,
+  fetchRepoSourceFilesForUser,
   listUserRepos,
 } from './client.js'
 import { isGitHubConfigured } from './config.js'
@@ -141,6 +142,20 @@ export async function handleGitHubRequest(req: GitHubHandlerRequest): Promise<Gi
       return { kind: 'json', status: 200, body: inspection }
     } catch (e) {
       return { kind: 'json', status: 400, body: { error: e instanceof Error ? e.message : 'Failed to inspect repo' } }
+    }
+  }
+
+  if (path === 'repos/import-source' && method === 'POST') {
+    try {
+      const userId = requireAuth(req.userId)
+      const owner = typeof body.owner === 'string' ? body.owner : ''
+      const name = typeof body.name === 'string' ? body.name : ''
+      const branch = typeof body.branch === 'string' ? body.branch : undefined
+      if (!owner || !name) return { kind: 'json', status: 400, body: { error: 'owner and name required' } }
+      const result = await fetchRepoSourceFilesForUser(userId, owner, name, branch)
+      return { kind: 'json', status: 200, body: result }
+    } catch (e) {
+      return { kind: 'json', status: 400, body: { error: e instanceof Error ? e.message : 'Failed to import repo files' } }
     }
   }
 

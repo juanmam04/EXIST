@@ -41,6 +41,7 @@ interface BuildsContextValue {
     system: ExecutionSystem,
     options?: { ideaId?: string; buildConfig?: BuildConfig },
   ) => Build | null
+  registerBuild: (build: Build) => Build | null
   getBuild: (id: string) => Build | undefined
   updateBuild: (id: string, updater: (build: Build) => Build) => void
   addDecision: (buildId: string, text: string) => void
@@ -235,6 +236,28 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
     [user, allBuilds, persistLocal, syncBuild, userPlan, planOptions],
   )
 
+  const registerBuild = useCallback(
+    (build: Build): Build | null => {
+      if (!user) throw new Error('Must be logged in to save builds')
+      const userBuilds = allBuilds.filter((b) => b.userId === user.id)
+      if (!canCreateBuild(userBuilds, userPlan, planOptions)) {
+        setUpgradeModalOpen(true)
+        return null
+      }
+      const normalized = normalizeBuild({ ...build, userId: user.id, updatedAt: new Date().toISOString() })
+      persistLocal([normalized, ...allBuilds])
+      logActivity({
+        type: 'build_created',
+        label: `Created build "${normalized.name}" from repository`,
+        userEmail: user.email,
+        buildName: normalized.name,
+      })
+      void syncBuild(normalized, 'create').catch(() => {})
+      return normalized
+    },
+    [user, allBuilds, persistLocal, syncBuild, userPlan, planOptions],
+  )
+
   const getBuild = useCallback(
     (id: string) => {
       const found = builds.find((b) => b.id === id)
@@ -300,6 +323,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
       builds,
       buildCount: builds.length,
       saveBuild,
+      registerBuild,
       getBuild,
       updateBuild,
       addDecision,
@@ -318,6 +342,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
     [
       builds,
       saveBuild,
+      registerBuild,
       getBuild,
       updateBuild,
       addDecision,

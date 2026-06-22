@@ -228,6 +228,77 @@ export async function inspectUserRepo(userId: string, owner: string, name: strin
   }
 }
 
+const IMPORT_MAX_FILES = 80
+const IMPORT_MAX_FILE_BYTES = 80_000
+const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|svg|woff2?|ttf|eot|mp4|pdf|zip|lock)$/i
+
+function shouldImportRepoPath(filePath: string): boolean {
+  const p = filePath.replace(/\\/g, '/')
+  if (p.includes('node_modules/') || p.startsWith('.git/')) return false
+  if (BINARY_EXT.test(p)) return false
+  if (p === 'package.json' || p === 'index.html' || p === 'vite.config.ts' || p === 'tsconfig.json') return true
+  if (p.startsWith('src/')) return /\.(tsx?|jsx?|css|html|json|md)$/i.test(p)
+  if (p.startsWith('public/')) return /\.(html|css|json|svg)$/i.test(p)
+  return false
+}
+
+async function readRepoFileAtRef(
+  token: string,
+  owner: string,
+  repo: string,
+  path: string,
+  ref: string,
+): Promise<string | null> {
+  const data = await gh<{
+    type: string
+    encoding?: string
+    content?: string
+  }>(token, `/repos/${owner}/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`).catch(
+    () => null,
+  )
+  if (!data || data.type !== 'file' || !data.content) return null
+  if (data.encoding === 'base64') {
+    return Buffer.from(data.content.replace(/\n/g, ''), 'base64').toString('utf8')
+  }
+  return data.content
+}
+
+export async function fetchRepoSourceFilesForUser(
+  userId: string,
+  owner: string,
+  name: string,
+  branch?: string,
+): Promise<{ files: { path: string; content: string }[]; branch: string; imported: number; skipped: number }> {
+  const token = await requireToken(userId)
+  const meta = await gh<{ default_branch: string }>(token, `/repos/${owner}/${name}`)
+  const ref = branch?.trim() || meta.default_branch || 'main'
+  const headSha = await getBranchSha(token, owner, name, ref)
+  const headCommit = await gh<{ tree: { sha: string } }>(token, `/repos/${owner}/${name}/git/commits/${headSha}`)
+  const tree = await gh<{ tree: { path: string; type: string }[] }>(
+    token,
+    `/repos/${owner}/${name}/git/trees/${headCommit.tree.sha}?recursive=1`,
+  )
+
+  const candidates = tree.tree
+    .filter((e) => e.type === 'blob' && shouldImportRepoPath(e.path))
+    .map((e) => e.path)
+    .slice(0, IMPORT_MAX_FILES)
+
+  const files: { path: string; content: string }[] = []
+  let skipped = 0
+
+  for (const path of candidates) {
+    const content = await readRepoFileAtRef(token, owner, name, path, ref)
+    if (!content || content.length > IMPORT_MAX_FILE_BYTES) {
+      skipped += 1
+      continue
+    }
+    files.push({ path, content })
+  }
+
+  return { files, branch: ref, imported: files.length, skipped }
+}
+
 export async function getBranchSha(token: string, owner: string, repo: string, branch: string): Promise<string> {
   const ref = await gh<{ object: { sha: string } }>(token, `/repos/${owner}/${repo}/git/ref/heads/${encodeURIComponent(branch)}`)
   return ref.object.sha
