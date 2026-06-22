@@ -62,9 +62,11 @@ function buildJobPayload(body: StudioAgentRequest, resume?: StudioAgentJobResume
     market: body.market,
     recentMessages: body.recentMessages,
   }
-  if (body.files?.length) payload.files = body.files
+  if (!resume) {
+    if (body.files?.length) payload.files = body.files
+    if (body.images?.length) payload.images = body.images
+  }
   if (body.previewError) payload.previewError = body.previewError
-  if (body.images?.length) payload.images = body.images
   if (resume) payload.resume = resume
   return payload
 }
@@ -167,11 +169,23 @@ export async function runStudioAgentJobApi(
   }
 }
 
-/** Sync agent first (reliable for single-screen edits); jobs only if sync times out. */
+/** Vision + tools is slow — use background jobs first when images are attached. */
 export async function runStudioAgentSmart(
   body: StudioAgentRequest,
   onProgress?: (job: StudioAgentJobView) => void,
 ): Promise<StudioAgentResponse> {
+  if (body.images?.length) {
+    try {
+      return await runStudioAgentJobApi(body, onProgress)
+    } catch (jobErr) {
+      const jobMsg = jobErr instanceof Error ? jobErr.message : String(jobErr)
+      console.warn('[EXIST] Vision agent job failed, trying sync:', jobMsg)
+      if (!shouldFallbackToSyncAgent(jobMsg)) {
+        throw jobErr instanceof Error ? jobErr : new Error(jobMsg)
+      }
+    }
+  }
+
   try {
     return await runStudioAgentApi(body)
   } catch (syncErr) {

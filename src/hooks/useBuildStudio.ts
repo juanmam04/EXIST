@@ -110,8 +110,9 @@ import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
 import { runStudioAgentSmart, latestAgentJobStepLabel } from '../services/studioAgentJobApi'
 import { runStudioChatApi } from '../services/studioChatApi'
-import { defaultImageCommand, studioImagesToApiPayload } from '../lib/studioChatImages'
+import { defaultImageCommand, isUnstyledDesignComplaint, prepareStudioImagesForApi } from '../lib/studioChatImages'
 import type { StudioChatImage } from '../types/studio'
+import { buildLocalStyleRepairPlan } from '../services/buildEngine/agentDesignRepair'
 import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
 import {
@@ -881,7 +882,8 @@ export function useBuildStudio(build: Build) {
       const runId = runControlRef.current.start()
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
       const effectiveCommand = trimmed || defaultImageCommand(lang)
-      const imagePayload = attachedImages ? studioImagesToApiPayload(attachedImages) : undefined
+      const imagePayload =
+        attachedImages ? await prepareStudioImagesForApi(attachedImages) : undefined
 
       const makeUserMsg = (text: string): StudioMessage => ({
         id: uid(),
@@ -1280,7 +1282,23 @@ export function useBuildStudio(build: Build) {
         let engineResult: EnginePromptResult | null = null
         let agentError: string | null = null
 
-        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length)) {
+        if (isUnstyledDesignComplaint(effectiveCommand)) {
+          const repairPlan = buildLocalStyleRepairPlan(
+            build.id,
+            ctx,
+            studio.previewRoute || 'login',
+            lang,
+          )
+          if (repairPlan) {
+            engineResult = {
+              outcome: 'proposed',
+              message: repairPlan.summary,
+              plan: repairPlan,
+            }
+          }
+        }
+
+        if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length)) {
           persist((prev) => ({
             ...prev,
             messages: prev.messages.map((m) =>
@@ -1356,7 +1374,7 @@ export function useBuildStudio(build: Build) {
               },
             )
 
-            const agentPlan = buildPlanFromAgentResponse(effectiveCommand, lang, agent)
+            const agentPlan = buildPlanFromAgentResponse(effectiveCommand, lang, agent, build.id, ctx)
             if (agentPlan) {
               engineResult = {
                 outcome: 'proposed',

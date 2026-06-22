@@ -36,6 +36,64 @@ export function defaultImageCommand(language: 'es' | 'en'): string {
     : 'Use the attached image as a visual reference and improve the app design.'
 }
 
+/** User shows broken/unstyled result — fix locally, no vision agent needed. */
+export function isUnstyledDesignComplaint(text: string): boolean {
+  const c = text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+  return (
+    /\b(sin css|without css|no css|solo html|just html|plain html|html crudo|unstyled|sin diseno|sin estilo|without design|no style|sin disenar)\b/.test(
+      c,
+    ) ||
+    (/\b(lo hiciste|what you made|mira esto|look at this|ves esto|see this)\b/.test(c) &&
+      /\b(css|html|diseno|design|estilo|style|feo|mal|horrible|igual|same)\b/.test(c))
+  )
+}
+
+const VISION_MAX_EDGE = 1280
+const VISION_JPEG_QUALITY = 0.82
+
+/** Shrink images before API — vision models don't need 4MB screenshots. */
+export async function compressStudioChatImage(img: StudioChatImage): Promise<StudioChatImage> {
+  if (typeof document === 'undefined') return img
+
+  return new Promise((resolve) => {
+    const el = new Image()
+    el.onload = () => {
+      const scale = Math.min(1, VISION_MAX_EDGE / Math.max(el.width, el.height, 1))
+      const w = Math.max(1, Math.round(el.width * scale))
+      const h = Math.max(1, Math.round(el.height * scale))
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      if (!ctx) {
+        resolve(img)
+        return
+      }
+      ctx.drawImage(el, 0, 0, w, h)
+      try {
+        const dataUrl = canvas.toDataURL('image/jpeg', VISION_JPEG_QUALITY)
+        resolve({
+          ...img,
+          mediaType: 'image/jpeg',
+          dataUrl,
+          name: img.name.replace(/\.[^.]+$/, '') + '.jpg',
+        })
+      } catch {
+        resolve(img)
+      }
+    }
+    el.onerror = () => resolve(img)
+    el.src = img.dataUrl
+  })
+}
+
+export async function prepareStudioImagesForApi(images: StudioChatImage[]): Promise<
+  { mediaType: StudioImageMediaType; data: string; name?: string }[]
+> {
+  const compressed = await Promise.all(images.map((img) => compressStudioChatImage(img)))
+  return studioImagesToApiPayload(compressed)
+}
+
 export async function fileToStudioChatImage(file: File): Promise<StudioChatImage> {
   if (!isAllowedStudioImageFile(file)) {
     throw new Error('unsupported')

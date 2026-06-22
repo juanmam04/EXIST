@@ -1,5 +1,7 @@
 import type { BuildPlan } from './types'
 import type { StudioAgentResponse } from '../studioAgentApi'
+import type { BuildContext } from '../buildStudio/types'
+import { repairAgentDesignPlan } from './agentDesignRepair'
 
 function uid(): string {
   return crypto.randomUUID()
@@ -22,12 +24,14 @@ export function buildPlanFromAgentResponse(
   command: string,
   language: 'es' | 'en',
   agent: StudioAgentResponse,
+  buildId: string,
+  ctx: BuildContext,
 ): BuildPlan | null {
   if (!agent.fileOperations.length) return null
 
   const paths = agent.fileOperations.map((f) => f.path)
 
-  return {
+  const plan: BuildPlan = {
     id: uid(),
     intent: 'llm_agent',
     title: language === 'es' ? 'Cambios con IA' : 'AI changes',
@@ -41,4 +45,6 @@ export function buildPlanFromAgentResponse(
     command,
     language,
   }
+
+  return repairAgentDesignPlan(buildId, ctx, plan)
 }
