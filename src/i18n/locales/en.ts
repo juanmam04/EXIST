@@ -215,6 +215,7 @@ export const en = {
       connectHint: 'EXIST reads your repo files so you can continue where you left off.',
       connectedAs: 'GitHub: @{{user}}',
       noRepos: 'No repositories match your search.',
+      loadFailed: 'Could not load repositories. Check your GitHub connection and try again.',
       importNote: '{{count}} file(s) will be imported into Studio.',
     },
   },

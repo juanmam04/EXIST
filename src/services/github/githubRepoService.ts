@@ -15,11 +15,16 @@ function delay(ms: number): Promise<void> {
 }
 
 export async function listRepos(_query?: string): Promise<GitHubRepoRef[]> {
-  const real = await ghApi<{ repos: GitHubRepoRef[] }>('/repos/list', {
-    method: 'POST',
-    body: JSON.stringify({ query: _query }),
-  })
-  if (real?.repos) return real.repos
+  try {
+    const real = await ghApi<{ repos: GitHubRepoRef[] }>('/repos/list', {
+      method: 'POST',
+      body: JSON.stringify({ query: _query }),
+    })
+    if (real?.repos) return real.repos
+  } catch (error) {
+    console.warn('[EXIST] listRepos failed:', error)
+    throw error instanceof Error ? error : new Error('Failed to load repositories')
+  }
 
   await delay(400)
   return [

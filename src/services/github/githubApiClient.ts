@@ -34,6 +34,7 @@ export async function ghApi<T>(path: string, init?: RequestInit): Promise<T | nu
   const res = await fetch(apiUrl(`/api/github${path}`), {
     ...init,
     credentials: 'include',
+    signal: AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',
       'X-User-Id': userId,

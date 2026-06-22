@@ -215,6 +215,7 @@ export const es = {
       connectHint: 'EXIST lee los archivos del repo para que sigas donde lo dejaste.',
       connectedAs: 'GitHub: @{{user}}',
       noRepos: 'No hay repos que coincidan con la búsqueda.',
+      loadFailed: 'No se pudieron cargar los repositorios. Revisá tu conexión con GitHub e intentá de nuevo.',
       importNote: 'Se importarán {{count}} archivo(s) al Studio.',
     },
   },

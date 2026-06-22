@@ -108,7 +108,7 @@ import {
 import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
-import { runStudioAgentJobApi, latestAgentJobStepLabel } from '../services/studioAgentJobApi'
+import { runStudioAgentSmart, latestAgentJobStepLabel } from '../services/studioAgentJobApi'
 import { runStudioChatApi } from '../services/studioChatApi'
 import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
@@ -1270,7 +1270,7 @@ export function useBuildStudio(build: Build) {
               console.warn('[EXIST] Build missing userId — agent uses inline files only')
             }
 
-            const agent = await runStudioAgentJobApi(
+            const agent = await runStudioAgentSmart(
               {
                 buildId: build.id,
                 userId,
@@ -1308,6 +1308,21 @@ export function useBuildStudio(build: Build) {
                 outcome: 'proposed',
                 message: agent.message,
                 plan: agentPlan,
+              }
+            } else if (looksLikeBuildRequest(trimmed)) {
+              const localAfterAgent = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
+                previewRoute: studio.previewRoute,
+                pageIds: studio.appState.pages.map((p) => p.id),
+                build,
+                studio,
+              })
+              if (localAfterAgent?.outcome === 'proposed') {
+                engineResult = localAfterAgent
+              } else {
+                engineResult = {
+                  outcome: agent.outcome === 'clarification' ? 'clarification' : 'info',
+                  message: agent.message,
+                }
               }
             } else {
               engineResult = {

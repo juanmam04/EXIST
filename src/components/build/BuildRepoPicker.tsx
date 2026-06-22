@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitHubRepoRef } from '../../types/github'
 import { filterRepos } from '../../lib/githubStudioState'
-import { connectGitHub, fetchGitHubConnection, listRepos } from '../../services/github'
+import { connectGitHub, fetchGitHubConnection, listRepos, setGitHubUserIdProvider } from '../../services/github'
 import { Button } from '../ui/Button'
 
 interface BuildRepoPickerProps {
@@ -18,8 +18,34 @@ export function BuildRepoPicker({ userId, selected, onSelect, disabled }: BuildR
   const [githubUser, setGithubUser] = useState<string | undefined>()
   const [repos, setRepos] = useState<GitHubRepoRef[]>([])
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
+
+  useEffect(() => {
+    setGitHubUserIdProvider(() => userId)
+  }, [userId])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  const loadRepos = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const list = await listRepos(debouncedSearch || undefined)
+      setRepos(list)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t('build.repoPicker.loadFailed')
+      setLoadError(message)
+      setRepos([])
+    } finally {
+      setLoading(false)
+    }
+  }, [debouncedSearch, t])
 
   useEffect(() => {
     let cancelled = false
@@ -33,19 +59,14 @@ export function BuildRepoPicker({ userId, selected, onSelect, disabled }: BuildR
         setLoading(false)
         return
       }
-      void listRepos(search).then((r) => {
-        if (!cancelled) {
-          setRepos(r)
-          setLoading(false)
-        }
-      })
+      void loadRepos()
     })
     return () => {
       cancelled = true
     }
-  }, [userId, search])
+  }, [userId, loadRepos])
 
-  const filtered = filterRepos(repos, search)
+  const filtered = filterRepos(repos, debouncedSearch)
 
   const handleConnect = async () => {
     setConnecting(true)
@@ -54,6 +75,7 @@ export function BuildRepoPicker({ userId, selected, onSelect, disabled }: BuildR
       if (result !== 'redirecting') {
         setConnected(result.connected)
         setGithubUser(result.githubUser)
+        if (result.connected) void loadRepos()
       }
     } finally {
       setConnecting(false)
@@ -84,6 +106,18 @@ export function BuildRepoPicker({ userId, selected, onSelect, disabled }: BuildR
         disabled={disabled}
         className="w-full rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-white"
       />
+      {loadError && (
+        <div className="space-y-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+          <p className="text-xs text-red-300">{loadError}</p>
+          <button
+            type="button"
+            className="text-xs text-exist-accent hover:underline"
+            onClick={() => void loadRepos()}
+          >
+            {t('studio.livePreview.retry')}
+          </button>
+        </div>
+      )}
       {loading ? (
         <p className="text-xs text-zinc-500">{t('studio.github.loadingRepos')}</p>
       ) : (
@@ -105,7 +139,7 @@ export function BuildRepoPicker({ userId, selected, onSelect, disabled }: BuildR
               </button>
             </li>
           ))}
-          {!filtered.length && (
+          {!filtered.length && !loadError && (
             <li className="px-2 py-4 text-center text-xs text-zinc-500">{t('build.repoPicker.noRepos')}</li>
           )}
         </ul>

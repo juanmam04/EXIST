@@ -207,6 +207,16 @@ function matchAccentColor(c: string, raw: string): NormalizedIntent['params'] | 
   return null
 }
 
+function matchImproveScreen(c: string): { screen: string } | null {
+  if (!/\b(mejor|mejorar|mejora|improve|pulir|arregl)\b/.test(c)) return null
+  if (/\b(login|sign\s*-?\s*in|ingresar|acceso)\b/.test(c)) return { screen: 'login' }
+  if (/\b(home|inicio|landing|principal)\b/.test(c)) return { screen: 'home' }
+  if (/\b(dashboard|panel)\b/.test(c)) return { screen: 'dashboard' }
+  if (/\b(pricing|precios|planes)\b/.test(c)) return { screen: 'pricing' }
+  if (/\b(settings|configuraci[oó]n|ajustes)\b/.test(c)) return { screen: 'settings' }
+  return { screen: 'home' }
+}
+
 function matchFixError(c: string): boolean {
   return (
     /\bfix\s+current\s+error\b/.test(c) ||
@@ -282,6 +292,11 @@ export function normalizeStudioIntent(command: string, context?: IntentResolveCo
 
   if (matchBroadAppImprove(c)) {
     return { intent: 'improve_current_page_professionally', language, raw }
+  }
+
+  const screenImprove = matchImproveScreen(c)
+  if (screenImprove) {
+    return { intent: 'improve_screen_design', language, raw, params: screenImprove }
   }
 
   if (matchAllPagesNeeded(c)) {

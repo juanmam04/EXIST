@@ -164,3 +164,20 @@ export async function runStudioAgentJobApi(
     return runStudioAgentApi(body)
   }
 }
+
+/** Sync agent first (reliable for single-screen edits); jobs only if sync times out. */
+export async function runStudioAgentSmart(
+  body: StudioAgentRequest,
+  onProgress?: (job: StudioAgentJobView) => void,
+): Promise<StudioAgentResponse> {
+  try {
+    return await runStudioAgentApi(body)
+  } catch (syncErr) {
+    const syncMsg = syncErr instanceof Error ? syncErr.message : String(syncErr)
+    if (!shouldFallbackToSyncAgent(syncMsg)) {
+      throw syncErr instanceof Error ? syncErr : new Error(syncMsg)
+    }
+    console.warn('[EXIST] Sync agent timed out, trying background job:', syncMsg)
+    return runStudioAgentJobApi(body, onProgress)
+  }
+}
