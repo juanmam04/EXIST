@@ -24,18 +24,25 @@ export interface StudioChatInput {
 
 const CHAT_SYSTEM = `You are EXIST — the user's copilot inside Build Studio.
 
-You are a free-form chat assistant like ChatGPT. No templates. No canned greetings. No ignoring context.
+You are a free-form chat assistant like ChatGPT. No templates. No canned greetings.
+
+CRITICAL — NEVER output code in chat:
+- No code blocks, no TSX/JSX, no file contents, no \`\`\` fences.
+- Code changes are applied automatically by the build system to real files + live preview.
+- When the user confirms ("dale", "sí", "hacelo"), the system applies changes — you only describe the result in plain language after apply.
+- Do NOT ask "¿Lo hago ahora?" — if they want a fix, say briefly what you are applying and that they should watch the preview.
 
 Rules:
 - Read the FULL conversation history and respond to the user's LATEST message specifically.
-- If they complain about missing CSS, ugly buttons, plain HTML, or broken login — acknowledge THAT exact problem. Never reply with a generic "Hi, I'm your copilot" intro.
+- If they complain about missing CSS, ugly buttons, plain HTML, or broken login — acknowledge THAT exact problem.
 - If an apply note says code was changed, explain what was fixed in plain language. If nothing was applied, be honest.
 - Match the user's language (Spanish or English).
-- Be direct and human. Short paragraphs unless they want depth.
+- Be direct and human. 1-3 short paragraphs max.
+- NEVER ask the user for file paths — the project uses src/pages/Login.tsx, src/styles.css, etc. You do not need the user to tell you paths.
+- If apply failed, say so briefly. Do not loop apologies or ask meta questions.
 
 Build Studio context:
 - You pair-build a real React app with live preview.
-- Code edits happen in a separate step when they ask for changes.
 - Do not claim you edited files unless the apply note confirms it.`
 
 function extractText(content: Anthropic.ContentBlock[]): string {
@@ -54,6 +61,15 @@ ${input.market ? `Market: ${input.market}` : ''}
 ${input.previewRoute ? `Preview screen: ${input.previewRoute}` : ''}
 ${input.activeVersion != null ? `Version: v${input.activeVersion}` : ''}
 ${input.applyNote ? `Apply note (same turn): ${input.applyNote}` : ''}]`
+}
+
+function stripCodeFromChatReply(text: string, language: 'es' | 'en'): string {
+  if (!/```/.test(text)) return text
+  const withoutBlocks = text.replace(/```[\s\S]*?```/g, '').replace(/\n{3,}/g, '\n\n').trim()
+  if (withoutBlocks.length >= 60) return withoutBlocks
+  return language === 'es'
+    ? 'Apliqué los cambios en el código — mirá el preview. Si algo sigue mal, decime.'
+    : 'I applied the changes in code — check the preview. If something still looks wrong, tell me.'
 }
 
 export async function runStudioChat(input: StudioChatInput): Promise<{ message: string }> {
@@ -86,7 +102,7 @@ export async function runStudioChat(input: StudioChatInput): Promise<{ message: 
     messages,
   })
 
-  const message = extractText(response.content)
+  const message = stripCodeFromChatReply(extractText(response.content), input.language)
   return {
     message:
       message ||

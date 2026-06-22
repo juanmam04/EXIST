@@ -81,6 +81,9 @@ export function shouldFixStylesNow(
   if (mentionsLoginScreen(text) && isChallengeLastApplyMessage(text)) return true
   if (previewRoute === 'login' && isChallengeLastApplyMessage(text)) return true
   if (isFrustratedRepeatComplaint(text) && recentUserStyleComplaints(messages)) return true
+  if (/\b(no\s+me\s+des|hace\s+el\s+cambio|aplic[aá])\b/.test(text.toLowerCase()) && recentUserStyleComplaints(messages)) {
+    return true
+  }
   return false
 }
 

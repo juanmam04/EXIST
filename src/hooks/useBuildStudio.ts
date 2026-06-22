@@ -121,7 +121,14 @@ import {
   looksLikeBuildRequest,
   shouldInvokeBuildAgent,
 } from '../services/buildStudio/studioMessageRouter'
-import { shouldRunStudioCodePipeline, studioThinkingLabel } from '../services/studio/studioChatOrchestrator'
+import {
+  conversationHasStyleOrLoginIssue,
+  isDemandInCodeApply,
+  resolveConfirmationBuildCommand,
+  shouldRunStudioCodePipeline,
+  studioApplyingLabel,
+  studioThinkingLabel,
+} from '../services/studio/studioChatOrchestrator'
 import { handleStudioMessage } from '../services/buildStudio/handleStudioMessage'
 import type { EnginePromptResult } from '../services/buildEngine/types'
 import type { FileOperation } from '../services/buildEngine/types'
@@ -900,11 +907,22 @@ export function useBuildStudio(build: Build) {
 
       const runId = runControlRef.current.start()
       const lang: 'es' | 'en' = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
-      const needsStyleFix = shouldFixStylesNow(trimmed, studio.messages, studio.previewRoute)
+      const effectiveCommand = trimmed || defaultImageCommand(lang)
+      const confirmedBuild = resolveConfirmationBuildCommand(
+        trimmed,
+        studio.messages,
+        studio.previewRoute,
+        lang,
+      )
+      const buildCommand = confirmedBuild ?? effectiveCommand
+      const needsStyleFix =
+        shouldFixStylesNow(trimmed, studio.messages, studio.previewRoute) ||
+        Boolean(confirmedBuild) ||
+        isDemandInCodeApply(trimmed, studio.messages) ||
+        conversationHasStyleOrLoginIssue(studio.messages)
       const mergedAttachments =
         attachedImages ??
         (needsStyleFix ? findRecentUserAttachments(studio.messages) : undefined)
-      const effectiveCommand = trimmed || defaultImageCommand(lang)
       const imagePayload =
         mergedAttachments ? await prepareStudioImagesForApi(mergedAttachments) : undefined
 
@@ -981,7 +999,7 @@ export function useBuildStudio(build: Build) {
       const classified = classifyStudioInput(trimmed, studio.messages)
       const activeVersionNumber = studio.versions.find((v) => v.id === studio.activeVersionId)?.number
       const chatApiBase: StudioChatRequest = {
-        command: effectiveCommand,
+        command: trimmed || effectiveCommand,
         language: lang,
         buildName: build.name,
         originalIdea: build.originalIdea,
@@ -993,7 +1011,7 @@ export function useBuildStudio(build: Build) {
         activeVersion: activeVersionNumber,
       }
 
-      const userMsg = makeUserMsg(effectiveCommand)
+      const userMsg = makeUserMsg(trimmed || effectiveCommand)
       const existMsgId = uid()
       const thinkingLabel = studioThinkingLabel(lang)
 
@@ -1042,7 +1060,7 @@ export function useBuildStudio(build: Build) {
       }
 
       const wantsCode = shouldRunStudioCodePipeline(
-        effectiveCommand,
+        trimmed,
         classified,
         studio.messages,
         studio.previewRoute,
@@ -1083,12 +1101,21 @@ export function useBuildStudio(build: Build) {
         messageType: 'assistant_understanding',
         status: 'running',
         linkedUserMessageId: userMsg.id,
-        command: effectiveCommand,
+        command: trimmed || effectiveCommand,
         createdAt: new Date().toISOString(),
       }
 
       setThinking(true)
       setFeedback(null)
+
+      if (confirmedBuild) {
+        persist((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === existMsgId ? { ...m, content: studioApplyingLabel(lang) } : m,
+          ),
+        }))
+      }
 
       let commandActivity: BuildActivity | undefined
       let recentForEngine: StudioMessage[] = []
@@ -1110,11 +1137,16 @@ export function useBuildStudio(build: Build) {
         let engineResult: EnginePromptResult | null = null
         let agentError: string | null = null
 
-        if (needsStyleFix || isUnstyledDesignComplaint(effectiveCommand)) {
+        if (
+          needsStyleFix ||
+          isUnstyledDesignComplaint(buildCommand) ||
+          conversationHasStyleOrLoginIssue(studio.messages) ||
+          isDemandInCodeApply(trimmed, studio.messages)
+        ) {
           const repairPlan = buildLocalStyleRepairPlan(
             build.id,
             ctx,
-            resolveStyleFixScreen(effectiveCommand, studio.previewRoute),
+            resolveStyleFixScreen(buildCommand, studio.previewRoute),
             lang,
           )
           if (repairPlan) {
@@ -1144,8 +1176,9 @@ export function useBuildStudio(build: Build) {
           STUDIO_CAPABILITIES.llmFileGeneration &&
           hasProjectFiles &&
           (needsStyleFix ||
-            isUnstyledDesignComplaint(effectiveCommand) ||
-            looksLikeBuildRequest(effectiveCommand) ||
+            isUnstyledDesignComplaint(buildCommand) ||
+            Boolean(confirmedBuild) ||
+            looksLikeBuildRequest(buildCommand) ||
             mergedAttachments?.length ||
             shouldInvokeBuildAgent(classified))
         ) {
@@ -1195,7 +1228,7 @@ export function useBuildStudio(build: Build) {
               {
                 buildId: build.id,
                 userId,
-                command: effectiveCommand,
+                command: buildCommand,
                 language: lang,
                 buildName: build.name,
                 originalIdea: build.originalIdea,
@@ -1224,15 +1257,15 @@ export function useBuildStudio(build: Build) {
               },
             )
 
-            const agentPlan = buildPlanFromAgentResponse(effectiveCommand, lang, agent, build.id, ctx)
+            const agentPlan = buildPlanFromAgentResponse(buildCommand, lang, agent, build.id, ctx)
             if (agentPlan) {
               engineResult = {
                 outcome: 'proposed',
                 message: agent.message,
                 plan: agentPlan,
               }
-            } else if (looksLikeBuildRequest(effectiveCommand) || mergedAttachments?.length) {
-              const localAfterAgent = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
+            } else if (looksLikeBuildRequest(buildCommand) || mergedAttachments?.length || confirmedBuild) {
+              const localAfterAgent = handleBuildPrompt(build.id, buildCommand, ctx, recentForEngine, {
                 previewRoute: studio.previewRoute,
                 pageIds: studio.appState.pages.map((p) => p.id),
                 build,
@@ -1259,8 +1292,29 @@ export function useBuildStudio(build: Build) {
         }
 
         if (!engineResult) {
-          if (agentError && hasProjectFiles) {
-            const localFallback = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
+          if (
+            needsStyleFix ||
+            conversationHasStyleOrLoginIssue(studio.messages) ||
+            confirmedBuild
+          ) {
+            const repairPlan = buildLocalStyleRepairPlan(
+              build.id,
+              ctx,
+              resolveStyleFixScreen(buildCommand, studio.previewRoute),
+              lang,
+            )
+            if (repairPlan) {
+              engineResult = {
+                outcome: 'proposed',
+                message: repairPlan.summary,
+                plan: repairPlan,
+              }
+              agentError = null
+            }
+          }
+
+          if (agentError && hasProjectFiles && !engineResult) {
+            const localFallback = handleBuildPrompt(build.id, buildCommand, ctx, recentForEngine, {
               previewRoute: studio.previewRoute,
               pageIds: studio.appState.pages.map((p) => p.id),
               build,
@@ -1272,7 +1326,14 @@ export function useBuildStudio(build: Build) {
             }
           }
 
-          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || mergedAttachments?.length)) {
+          if (
+            !engineResult &&
+            STUDIO_CAPABILITIES.llmFileGeneration &&
+            hasProjectFiles &&
+            (looksLikeBuildRequest(buildCommand) || mergedAttachments?.length || confirmedBuild) &&
+            !needsStyleFix &&
+            !conversationHasStyleOrLoginIssue(studio.messages)
+          ) {
             engineResult = {
               outcome: 'info',
               message:
@@ -1287,13 +1348,26 @@ export function useBuildStudio(build: Build) {
         if (!engineResult) {
           clearConstruction()
           setThinking(false)
-          await finishWithFreeChat(
-            agentError ??
-              (lang === 'es'
-                ? 'No pude aplicar cambios en el código esta vez.'
-                : 'Could not apply code changes this time.'),
-            'assistant_error',
-          )
+          const failMsg =
+            lang === 'es'
+              ? 'No pude aplicar los cambios en Login.tsx todavía. Refrescá el preview (Ctrl+Shift+R) y probá de nuevo.'
+              : 'Could not apply changes to Login.tsx yet. Hard-refresh the preview (Ctrl+Shift+R) and try again.'
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: failMsg,
+                    outcome: 'info' as const,
+                    messageType: 'assistant_error' as const,
+                    status: 'completed' as const,
+                    suggestions: undefined,
+                  }
+                : m,
+            ),
+          }))
           if (commandActivity) {
             persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
           }
@@ -1301,17 +1375,36 @@ export function useBuildStudio(build: Build) {
         }
 
         if (engineResult.outcome !== 'proposed') {
-          const rawNote =
+          const repairFallback =
+            conversationHasStyleOrLoginIssue(studio.messages) || needsStyleFix
+              ? buildLocalStyleRepairPlan(
+                  build.id,
+                  ctx,
+                  resolveStyleFixScreen(buildCommand, studio.previewRoute),
+                  lang,
+                )
+              : null
+          if (repairFallback) {
+            engineResult = {
+              outcome: 'proposed',
+              message: repairFallback.summary,
+              plan: repairFallback,
+            }
+          }
+        }
+
+        if (engineResult.outcome !== 'proposed') {
+          const applyNote =
             engineResult.outcome === 'read_only'
               ? `Launch readiness blockers:\n${getEngineLaunchBlockers(build.id, studio, ctx, lang)}`
-              : (engineResult.message ?? '')
+              : 'Build step did not produce file changes. Tell the user briefly — do NOT ask which file or path.'
           const isAgentFailure = Boolean(agentError) && engineResult.outcome === 'info'
           const msgType: StudioMessage['messageType'] =
             isAgentFailure || engineResult.outcome === 'failed_to_apply'
               ? 'assistant_error'
               : 'assistant_clarification'
 
-          await finishWithFreeChat(rawNote, msgType)
+          await finishWithFreeChat(applyNote, msgType)
 
           persist((prev) => ({
             ...prev,
@@ -1340,7 +1433,10 @@ export function useBuildStudio(build: Build) {
         const proposal = enrichProposalForAgent(plan, planToProposal(plan, ctx), ctx, lang)
 
         const shouldAutoApply =
-          (Boolean(options?.autoApply) || needsStyleFix) &&
+          (Boolean(options?.autoApply) ||
+            needsStyleFix ||
+            Boolean(confirmedBuild) ||
+            isDemandInCodeApply(trimmed, studio.messages)) &&
           !proposal.readOnly &&
           (plan.intent === 'llm_agent' || (proposal.canAutoApply && !proposal.requiresConfirmation))
 
