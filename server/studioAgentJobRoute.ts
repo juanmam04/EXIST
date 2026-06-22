@@ -10,6 +10,7 @@ import {
   type StudioAgentJobResume,
 } from './studioAgentJobs.js'
 import { casualStudioReply, isCasualStudioCommand } from './studioChatGuard.js'
+import { readStudioAgentImages } from './studioAgentImages.js'
 
 export interface StudioAgentJobRequestBody {
   buildId?: string
@@ -22,6 +23,7 @@ export interface StudioAgentJobRequestBody {
   files?: StudioAgentFile[]
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
   previewError?: { message: string; source?: string; file?: string }
+  images?: unknown
   resume?: unknown
 }
 
@@ -79,6 +81,7 @@ export async function runStudioAgentJobRoute(
       market: body.market,
       recentMessages: body.recentMessages,
       previewError: readPreviewError(body.previewError),
+      images: readStudioAgentImages(body.images),
     })
     if (!context) {
       return { kind: 'error', status: 400, message: 'command is required.' }

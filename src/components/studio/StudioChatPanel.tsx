@@ -1,10 +1,15 @@
-import { useRef, useEffect, useMemo, useState } from 'react'
-import type { StudioConstructionState, StudioMessage, StudioMessageResult, StudioProposal } from '../../types/studio'
+import { useRef, useEffect, useMemo, useState, useCallback } from 'react'
+import type { StudioChatImage, StudioConstructionState, StudioMessage, StudioMessageResult, StudioProposal } from '../../types/studio'
 import { useTranslation } from 'react-i18next'
 import { StudioConstructionProgress } from './StudioConstructionProgress'
 import { AgentPlanCard } from './AgentPlanCard'
 import { AgentWorkingSteps } from './AgentWorkingSteps'
 import { onEnterSubmit } from '../../lib/onEnterSubmit'
+import {
+  fileToStudioChatImage,
+  MAX_STUDIO_CHAT_IMAGES,
+  readClipboardImage,
+} from '../../lib/studioChatImages'
 
 type QuickCommandItem = { label: string; command: string }
 type QuickCommandGroups = Record<string, QuickCommandItem[]>
@@ -46,11 +51,23 @@ function SuggestionButtons({
   )
 }
 
-function UserBubble({ content }: { content: string }) {
+function UserBubble({ content, attachments }: { content: string; attachments?: StudioChatImage[] }) {
   return (
     <div className="flex justify-end pl-8">
       <div className="max-w-[92%] rounded-2xl rounded-br-sm border border-exist-accent/20 bg-gradient-to-br from-exist-accent/20 to-exist-accent/5 px-4 py-3 text-sm leading-relaxed text-white shadow-[0_4px_20px_rgba(10,132,255,0.12)]">
-        <p className="whitespace-pre-wrap">{content}</p>
+        {attachments && attachments.length > 0 && (
+          <div className={`flex flex-wrap gap-2 ${content ? 'mb-2' : ''}`}>
+            {attachments.map((img) => (
+              <img
+                key={`${img.name}-${img.dataUrl.slice(0, 24)}`}
+                src={img.dataUrl}
+                alt={img.name}
+                className="max-h-40 max-w-full rounded-lg border border-white/10 object-cover"
+              />
+            ))}
+          </div>
+        )}
+        {content ? <p className="whitespace-pre-wrap">{content}</p> : null}
       </div>
     </div>
   )
@@ -317,7 +334,7 @@ interface StudioChatPanelProps {
   messages: StudioMessage[]
   input: string
   onInputChange: (v: string) => void
-  onSend: () => void
+  onSend: (attachments?: StudioChatImage[]) => void
   onStop: () => void
   onOpenHistory?: () => void
   onNewChat?: () => void
@@ -355,6 +372,9 @@ export function StudioChatPanel({
   const { t } = useTranslation()
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [pendingImages, setPendingImages] = useState<StudioChatImage[]>([])
+  const [attachError, setAttachError] = useState<string | null>(null)
   const quickCommandGroups = useMemo(
     () => t('studio.quickCommandGroups', { returnObjects: true }) as QuickCommandGroups,
     [t],
@@ -369,7 +389,62 @@ export function StudioChatPanel({
   }, [messages.length, thinking, construction?.phase, messages[messages.length - 1]?.content])
 
   const inputDisabled = busy || thinking
-  const canSend = !inputDisabled && input.trim().length > 0
+  const canSend = !inputDisabled && (input.trim().length > 0 || pendingImages.length > 0)
+
+  const addImages = useCallback(
+    async (files: FileList | File[]) => {
+      setAttachError(null)
+      const list = [...files]
+      if (!list.length) return
+
+      const remaining = MAX_STUDIO_CHAT_IMAGES - pendingImages.length
+      if (remaining <= 0) {
+        setAttachError(t('studio.chat.attachMax', { count: MAX_STUDIO_CHAT_IMAGES }))
+        return
+      }
+
+      const next: StudioChatImage[] = []
+      for (const file of list.slice(0, remaining)) {
+        try {
+          next.push(await fileToStudioChatImage(file))
+        } catch (err) {
+          const code = err instanceof Error ? err.message : ''
+          if (code === 'too_large') setAttachError(t('studio.chat.attachTooLarge'))
+          else if (code === 'unsupported') setAttachError(t('studio.chat.attachUnsupported'))
+          else setAttachError(t('studio.chat.attachFailed'))
+        }
+      }
+
+      if (next.length) {
+        setPendingImages((prev) => [...prev, ...next].slice(0, MAX_STUDIO_CHAT_IMAGES))
+      }
+    },
+    [pendingImages.length, t],
+  )
+
+  const removePendingImage = (id: string | undefined, dataUrl: string) => {
+    setPendingImages((prev) => prev.filter((img) => (img.id ?? img.dataUrl) !== (id ?? dataUrl)))
+  }
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items
+    if (!items) return
+    const imageItems = [...items].filter((item) => item.type.startsWith('image/'))
+    if (!imageItems.length) return
+    e.preventDefault()
+    void (async () => {
+      for (const item of imageItems) {
+        const img = await readClipboardImage(item)
+        if (img) {
+          if (pendingImages.length >= MAX_STUDIO_CHAT_IMAGES) {
+            setAttachError(t('studio.chat.attachMax', { count: MAX_STUDIO_CHAT_IMAGES }))
+            break
+          }
+          setPendingImages((prev) => [...prev, img].slice(0, MAX_STUDIO_CHAT_IMAGES))
+        }
+      }
+    })()
+  }
 
   const resizeTextarea = () => {
     const el = textareaRef.current
@@ -384,7 +459,10 @@ export function StudioChatPanel({
 
   const handleSend = () => {
     if (!canSend) return
-    onSend()
+    const attachments = pendingImages.length ? pendingImages : undefined
+    setPendingImages([])
+    setAttachError(null)
+    onSend(attachments)
     textareaRef.current?.focus()
   }
 
@@ -446,7 +524,7 @@ export function StudioChatPanel({
 
         {messages.map((m, idx) => {
           if (m.role === 'user') {
-            return <UserBubble key={m.id} content={m.content} />
+            return <UserBubble key={m.id} content={m.content} attachments={m.attachments} />
           }
           const isLast = idx === messages.length - 1
           const showProposal =
@@ -493,11 +571,66 @@ export function StudioChatPanel({
           </div>
         )}
 
+        {pendingImages.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-2">
+            {pendingImages.map((img) => (
+              <div key={img.id ?? img.dataUrl} className="relative">
+                <img
+                  src={img.dataUrl}
+                  alt={img.name}
+                  className="h-16 w-16 rounded-lg border border-white/10 object-cover"
+                />
+                <button
+                  type="button"
+                  disabled={inputDisabled}
+                  onClick={() => removePendingImage(img.id, img.dataUrl)}
+                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-800 text-[10px] text-zinc-300 ring-1 ring-white/20 hover:bg-red-500/80 hover:text-white disabled:opacity-40"
+                  aria-label={t('studio.chat.removeImage')}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {attachError && <p className="mb-2 text-center text-[10px] text-red-400">{attachError}</p>}
+
         <div
           className={`flex items-end gap-2 rounded-2xl border bg-[#111113] p-1.5 shadow-inner transition-colors ${
             inputDisabled ? 'border-white/[0.06]' : 'border-white/[0.1] focus-within:border-exist-accent/40 focus-within:ring-1 focus-within:ring-exist-accent/20'
           }`}
         >
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/gif,image/webp"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.length) void addImages(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          <button
+            type="button"
+            disabled={inputDisabled || pendingImages.length >= MAX_STUDIO_CHAT_IMAGES}
+            onClick={() => fileInputRef.current?.click()}
+            aria-label={t('studio.chat.attachImage')}
+            title={t('studio.chat.attachImage')}
+            className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-500 transition-colors hover:bg-white/[0.04] hover:text-zinc-300 disabled:opacity-30"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M4 16l4.5-5.5a2 2 0 0 1 3 0L16 14m-2 2 4.5-5.5a2 2 0 0 1 3 0L22 14M3 20h18a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" />
+            </svg>
+          </button>
           <textarea
             ref={textareaRef}
             value={input}
@@ -505,8 +638,9 @@ export function StudioChatPanel({
             placeholder={busy ? t('studio.chat.working') : t('studio.askAnything')}
             rows={1}
             disabled={inputDisabled}
-            className="max-h-[120px] min-h-[44px] flex-1 resize-none bg-transparent px-3 py-2.5 text-sm leading-relaxed text-white placeholder:text-zinc-600 focus:outline-none disabled:opacity-50"
+            className="max-h-[120px] min-h-[44px] flex-1 resize-none bg-transparent px-1 py-2.5 text-sm leading-relaxed text-white placeholder:text-zinc-600 focus:outline-none disabled:opacity-50"
             onKeyDown={(e) => onEnterSubmit(e, handleSend, { disabled: !canSend })}
+            onPaste={handlePaste}
             onInput={resizeTextarea}
           />
           <button

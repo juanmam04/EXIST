@@ -110,6 +110,8 @@ import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
 import { runStudioAgentSmart, latestAgentJobStepLabel } from '../services/studioAgentJobApi'
 import { runStudioChatApi } from '../services/studioChatApi'
+import { defaultImageCommand, studioImagesToApiPayload } from '../lib/studioChatImages'
+import type { StudioChatImage } from '../types/studio'
 import { prepareFilesForAgent } from '../services/studioAgentPayload'
 import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
 import {
@@ -871,14 +873,26 @@ export function useBuildStudio(build: Build) {
   )
 
   const sendCommand = useCallback(
-    async (command: string, options?: { autoApply?: boolean }) => {
+    async (command: string, options?: { autoApply?: boolean; images?: StudioChatImage[] }) => {
       const trimmed = command.trim()
-      if (!trimmed || busy) return null
+      const attachedImages = options?.images?.length ? options.images : undefined
+      if ((!trimmed && !attachedImages?.length) || busy) return null
 
       const runId = runControlRef.current.start()
       const lang = ctx.language?.toLowerCase().startsWith('span') ? 'es' : 'en'
-      const effectiveCommand = trimmed
-      const studioRoute = handleStudioMessage(trimmed, {
+      const effectiveCommand = trimmed || defaultImageCommand(lang)
+      const imagePayload = attachedImages ? studioImagesToApiPayload(attachedImages) : undefined
+
+      const makeUserMsg = (text: string): StudioMessage => ({
+        id: uid(),
+        role: 'user',
+        content: text,
+        command: text,
+        messageType: 'user_message',
+        createdAt: new Date().toISOString(),
+        attachments: attachedImages?.map(({ id: _id, ...rest }) => rest),
+      })
+      const studioRoute = handleStudioMessage(effectiveCommand, {
         build,
         studio,
         ctx,
@@ -889,14 +903,7 @@ export function useBuildStudio(build: Build) {
         const targetVersionId =
           studio.conversationMemory?.lastVersionId ??
           studio.versions.find((v) => v.id !== studio.activeVersionId)?.id
-        const userMsg: StudioMessage = {
-          id: uid(),
-          role: 'user',
-          content: trimmed,
-          command: trimmed,
-          messageType: 'user_message',
-          createdAt: new Date().toISOString(),
-        }
+        const userMsg = makeUserMsg(trimmed || effectiveCommand)
         if (targetVersionId) {
           const restored = restoreVersion(studio, targetVersionId, build.id, ctx)
           const vNum = restored.versions.find((v) => v.id === targetVersionId)?.number
@@ -947,16 +954,9 @@ export function useBuildStudio(build: Build) {
       }
 
       // Saludos / chat corto — respuesta instantánea, sin agente ni spinner de build.
-      if (isInstantChatMessage(trimmed)) {
+      if (isInstantChatMessage(trimmed) && !attachedImages?.length) {
         const chat = instantChatResponse(trimmed, lang)
-        const userMsg: StudioMessage = {
-          id: uid(),
-          role: 'user',
-          content: trimmed,
-          command: trimmed,
-          messageType: 'user_message',
-          createdAt: new Date().toISOString(),
-        }
+        const userMsg = makeUserMsg(trimmed)
         persist((prev) => ({
           ...prev,
           status: 'ready',
@@ -978,15 +978,8 @@ export function useBuildStudio(build: Build) {
         return null
       }
 
-      if (isStudioChatQuestion(trimmed) && !looksLikeBuildRequest(trimmed)) {
-        const userMsg: StudioMessage = {
-          id: uid(),
-          role: 'user',
-          content: trimmed,
-          command: trimmed,
-          messageType: 'user_message',
-          createdAt: new Date().toISOString(),
-        }
+      if (isStudioChatQuestion(trimmed) && !looksLikeBuildRequest(trimmed) && !attachedImages?.length) {
+        const userMsg = makeUserMsg(trimmed)
         const existMsgId = uid()
         setThinking(true)
         persist((prev) => ({
@@ -1053,6 +1046,80 @@ export function useBuildStudio(build: Build) {
         return null
       }
 
+      const inlineFileCount = projectFiles.listFiles(build.id).length
+      if (
+        attachedImages?.length &&
+        inlineFileCount === 0 &&
+        !looksLikeBuildRequest(effectiveCommand)
+      ) {
+        const userMsg = makeUserMsg(effectiveCommand)
+        const existMsgId = uid()
+        setThinking(true)
+        persist((prev) => ({
+          ...prev,
+          status: 'thinking',
+          messages: [
+            ...prev.messages,
+            userMsg,
+            {
+              id: existMsgId,
+              role: 'exist' as const,
+              content: lang === 'es' ? 'Analizando la imagen…' : 'Analyzing the image…',
+              messageType: 'assistant_understanding' as const,
+              status: 'running' as const,
+              linkedUserMessageId: userMsg.id,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }))
+        try {
+          const chat = await runStudioChatApi({
+            command: effectiveCommand,
+            language: lang,
+            buildName: build.name,
+            originalIdea: build.originalIdea,
+            productType: ctx.productType,
+            market: ctx.market,
+            images: imagePayload,
+          })
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: chat.message,
+                    outcome: 'info' as const,
+                    messageType: 'assistant_clarification' as const,
+                    status: 'completed' as const,
+                  }
+                : m,
+            ),
+          }))
+        } catch (chatErr) {
+          const errMsg = chatErr instanceof Error ? chatErr.message : String(chatErr)
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMsgId
+                ? {
+                    ...m,
+                    content: errMsg,
+                    outcome: 'info' as const,
+                    messageType: 'assistant_error' as const,
+                    status: 'completed' as const,
+                  }
+                : m,
+            ),
+          }))
+        } finally {
+          setThinking(false)
+        }
+        return null
+      }
+
       const thread = resolveConversationThread(trimmed, studio.messages)
       if (thread.kind === 'summarize_last' || thread.kind === 'challenge_last_apply') {
         const challenge =
@@ -1075,14 +1142,7 @@ export function useBuildStudio(build: Build) {
             : challenge!.content
         const suggestions = challenge?.suggestions
 
-        const userMsg: StudioMessage = {
-          id: uid(),
-          role: 'user',
-          content: trimmed,
-          command: trimmed,
-          messageType: 'user_message',
-          createdAt: new Date().toISOString(),
-        }
+        const userMsg = makeUserMsg(trimmed)
         persist((prev) => ({
           ...prev,
           status: 'ready',
@@ -1107,14 +1167,7 @@ export function useBuildStudio(build: Build) {
       const classified = classifyStudioInput(trimmed, studio.messages)
       const isIgnore = /\b(ignorar|ignore)\b/i.test(trimmed)
 
-      const userMsg: StudioMessage = {
-        id: uid(),
-        role: 'user',
-        content: trimmed,
-        command: trimmed,
-        messageType: 'user_message',
-        createdAt: new Date().toISOString(),
-      }
+      const userMsg = makeUserMsg(effectiveCommand)
 
       if (isLaunchReadOnlyQuery(classified)) {
         const blockers = getEngineLaunchBlockers(build.id, studio, ctx, lang)
@@ -1143,7 +1196,7 @@ export function useBuildStudio(build: Build) {
         ignoreCommand: isIgnore,
         language: lang,
       })
-      if (conversational && !shouldInvokeBuildAgent(classified)) {
+      if (conversational && !shouldInvokeBuildAgent(classified) && !attachedImages?.length) {
         const chatOutcome = conversationalOutcomeToEngine(conversational)
         persist((prev) => ({
           ...prev,
@@ -1166,7 +1219,7 @@ export function useBuildStudio(build: Build) {
         return null
       }
 
-      if (!looksLikeBuildRequest(trimmed)) {
+      if (!looksLikeBuildRequest(effectiveCommand) && !attachedImages?.length) {
         const chat =
           conversational ??
           instantChatResponse(trimmed, lang)
@@ -1200,7 +1253,7 @@ export function useBuildStudio(build: Build) {
         messageType: 'assistant_understanding',
         status: 'running',
         linkedUserMessageId: userMsg.id,
-        command: trimmed,
+        command: effectiveCommand,
         createdAt: new Date().toISOString(),
       }
 
@@ -1227,7 +1280,7 @@ export function useBuildStudio(build: Build) {
         let engineResult: EnginePromptResult | null = null
         let agentError: string | null = null
 
-        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
+        if (STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length)) {
           persist((prev) => ({
             ...prev,
             messages: prev.messages.map((m) =>
@@ -1274,7 +1327,7 @@ export function useBuildStudio(build: Build) {
               {
                 buildId: build.id,
                 userId,
-                command: trimmed,
+                command: effectiveCommand,
                 language: lang,
                 buildName: build.name,
                 originalIdea: build.originalIdea,
@@ -1282,6 +1335,7 @@ export function useBuildStudio(build: Build) {
                 market: ctx.market,
                 files: agentInlineFiles,
                 previewError,
+                images: imagePayload,
                 recentMessages: recentForEngine
                   .filter((m) => m.role === 'user' || m.role === 'exist')
                   .slice(-8)
@@ -1302,14 +1356,14 @@ export function useBuildStudio(build: Build) {
               },
             )
 
-            const agentPlan = buildPlanFromAgentResponse(trimmed, lang, agent)
+            const agentPlan = buildPlanFromAgentResponse(effectiveCommand, lang, agent)
             if (agentPlan) {
               engineResult = {
                 outcome: 'proposed',
                 message: agent.message,
                 plan: agentPlan,
               }
-            } else if (looksLikeBuildRequest(trimmed)) {
+            } else if (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length) {
               const localAfterAgent = handleBuildPrompt(build.id, effectiveCommand, ctx, recentForEngine, {
                 previewRoute: studio.previewRoute,
                 pageIds: studio.appState.pages.map((p) => p.id),
@@ -1350,7 +1404,7 @@ export function useBuildStudio(build: Build) {
             }
           }
 
-          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && looksLikeBuildRequest(trimmed)) {
+          if (!engineResult && STUDIO_CAPABILITIES.llmFileGeneration && hasProjectFiles && (looksLikeBuildRequest(effectiveCommand) || attachedImages?.length)) {
             engineResult = {
               outcome: 'info',
               message:

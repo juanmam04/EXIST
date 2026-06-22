@@ -15,6 +15,7 @@ import {
   type StudioAgentPreviewError,
   type StudioAgentResult,
 } from './studioAgent.js'
+import type { StudioAgentImage } from './studioAgentImages.js'
 
 export type StudioAgentJobStatus = 'running' | 'completed' | 'failed'
 
@@ -28,6 +29,7 @@ export interface StudioAgentJobContext {
   market?: string
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
   previewError?: StudioAgentPreviewError
+  images?: StudioAgentImage[]
 }
 
 /** Stateless resume blob — client stores and sends back on each poll (Vercel-safe). */
@@ -63,6 +65,7 @@ function contextToInput(context: StudioAgentJobContext, files: StudioAgentFile[]
     files,
     recentMessages: context.recentMessages,
     previewError: context.previewError,
+    images: context.images,
   }
 }
 
@@ -162,6 +165,7 @@ export function buildJobContextFromBody(body: {
   market?: string
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
   previewError?: StudioAgentPreviewError
+  images?: StudioAgentImage[]
 }): StudioAgentJobContext | null {
   const command = typeof body.command === 'string' ? body.command.trim() : ''
   if (!command) return null
@@ -174,5 +178,6 @@ export function buildJobContextFromBody(body: {
     market: typeof body.market === 'string' ? body.market : undefined,
     recentMessages: body.recentMessages,
     previewError: body.previewError,
+    images: body.images,
   }
 }

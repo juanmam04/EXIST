@@ -3,6 +3,7 @@ import { ANTHROPIC_MODEL, getAnthropicClient } from './anthropicClient.js'
 import { runStudioAgentBatch } from './studioAgentBatch.js'
 import { isLargeScopeRequest } from './studioAgentScope.js'
 import { STUDIO_AGENT_SYSTEM } from './studioAgentPrompt.js'
+import type { StudioAgentImage } from './studioAgentImages.js'
 
 const MAX_ITERATIONS = 4
 const AGENT_WALL_MS = 52_000
@@ -41,6 +42,7 @@ export interface StudioAgentInput {
   files: StudioAgentFile[]
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
   previewError?: StudioAgentPreviewError
+  images?: StudioAgentImage[]
 }
 
 export interface StudioAgentJobStep {
@@ -158,6 +160,25 @@ ${
 Use tools to inspect and edit files. Prefer batching: read what you need, then write. When done, summarize briefly.`
 }
 
+function buildInitialUserContent(
+  input: StudioAgentInput,
+  fileCount: number,
+  paths: string[],
+): Anthropic.ContentBlockParam[] {
+  let text = buildInitialUserMessage(input, fileCount, paths)
+  if (input.images?.length) {
+    text += `\n\nThe user attached ${input.images.length} image(s). Treat them as visual reference for layout, colors, typography, spacing, and UI structure.`
+  }
+  const blocks: Anthropic.ContentBlockParam[] = [{ type: 'text', text }]
+  for (const img of input.images ?? []) {
+    blocks.push({
+      type: 'image',
+      source: { type: 'base64', media_type: img.mediaType, data: img.data },
+    })
+  }
+  return blocks
+}
+
 function runTool(
   name: string,
   input: Record<string, unknown>,
@@ -267,7 +288,7 @@ export function createAgentRunState(input: StudioAgentInput): SerializableAgentS
     messages: [
       {
         role: 'user',
-        content: buildInitialUserMessage(input, original.size, [...original.keys()].sort()),
+        content: buildInitialUserContent(input, original.size, [...original.keys()].sort()),
       },
     ],
     iterations: 0,

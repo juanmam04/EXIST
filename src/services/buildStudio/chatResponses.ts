@@ -170,8 +170,8 @@ export function imageReferenceResponse(msg: ClassifiedMessage): ChatAgentRespons
     outcome: 'clarification',
     content: esEn(
       msg.language,
-      'Por ahora no puedo leer imágenes en el chat. Describime qué querés cambiar o elegí una acción:',
-      "I can't read images in chat yet. Describe what you want to change, or pick an action:",
+      'Adjuntá la imagen con el botón 📷 o pegala en el chat. Describime qué querés cambiar o elegí una acción:',
+      'Attach the image with the 📷 button or paste it in chat. Describe what you want to change, or pick an action:',
     ),
     suggestions: [
       { id: 'img-design', label: esEn(msg.language, 'Mejorar diseño', 'Improve design'), command: esEn(msg.language, 'mejorá el diseño', 'improve design') },

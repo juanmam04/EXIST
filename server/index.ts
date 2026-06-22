@@ -53,6 +53,7 @@ import {
 import { casualStudioReply, isCasualStudioCommand } from './studioChatGuard.js'
 import { runStudioChat } from './studioChatApi.js'
 import { resolveAgentFiles } from './studioAgentResolve.js'
+import { readStudioAgentImages } from './studioAgentImages.js'
 
 const app = express()
 const PORT = Number(process.env.PORT) || 3001
@@ -240,6 +241,7 @@ app.post('/api/studio/agent', async (req, res) => {
       market: typeof req.body?.market === 'string' ? req.body.market : undefined,
       files,
       recentMessages,
+      images: readStudioAgentImages(req.body?.images),
     })
     res.json(result)
   } catch (error) {
@@ -301,6 +303,7 @@ app.post('/api/studio/agent/jobs', async (req, res) => {
         files: inlineFiles,
         recentMessages,
         previewError,
+        images: readStudioAgentImages(req.body?.images),
         resume: req.body?.resume,
       },
       userId,
@@ -336,6 +339,7 @@ app.post('/api/studio/chat', async (req, res) => {
       originalIdea: typeof req.body?.originalIdea === 'string' ? req.body.originalIdea : '',
       productType: typeof req.body?.productType === 'string' ? req.body.productType : undefined,
       market: typeof req.body?.market === 'string' ? req.body.market : undefined,
+      images: readStudioAgentImages(req.body?.images),
     })
     res.json(result)
   } catch (error) {

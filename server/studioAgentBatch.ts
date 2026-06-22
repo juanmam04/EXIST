@@ -91,6 +91,25 @@ ${fileBlocks}
 Apply a cohesive design upgrade and add obvious missing MVP screens if needed. Submit via apply_changes.`
 }
 
+function buildBatchUserContent(
+  input: StudioAgentInput,
+  embedded: StudioAgentFile[],
+  allPaths: string[],
+): Anthropic.ContentBlockParam[] {
+  let text = buildBatchPrompt(input, embedded, allPaths)
+  if (input.images?.length) {
+    text += `\n\nThe user attached ${input.images.length} image(s). Match layout, colors, and UI feel from the reference.`
+  }
+  const blocks: Anthropic.ContentBlockParam[] = [{ type: 'text', text }]
+  for (const img of input.images ?? []) {
+    blocks.push({
+      type: 'image',
+      source: { type: 'base64', media_type: img.mediaType, data: img.data },
+    })
+  }
+  return blocks
+}
+
 function diffFiles(original: Map<string, string>, current: Map<string, string>): StudioAgentFileOperation[] {
   const ops: StudioAgentFileOperation[] = []
 
@@ -139,7 +158,7 @@ export async function runStudioAgentBatch(input: StudioAgentInput): Promise<Stud
     system: BATCH_SYSTEM,
     tools: [APPLY_CHANGES_TOOL],
     tool_choice: { type: 'tool', name: 'apply_changes' },
-    messages: [{ role: 'user', content: buildBatchPrompt(input, embedded, allPaths) }],
+    messages: [{ role: 'user', content: buildBatchUserContent(input, embedded, allPaths) }],
   })
 
   const toolUse = response.content.find(

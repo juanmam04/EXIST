@@ -1,6 +1,8 @@
 import { apiNetworkErrorMessage, apiUrl } from '../lib/api'
 import i18n from '../i18n/index'
 
+import type { StudioImageMediaType } from '../types/studio'
+
 export interface StudioChatRequest {
   command: string
   language: 'es' | 'en'
@@ -8,6 +10,7 @@ export interface StudioChatRequest {
   originalIdea: string
   productType?: string
   market?: string
+  images?: { mediaType: StudioImageMediaType; data: string; name?: string }[]
 }
 
 const CHAT_TIMEOUT_MS = 28_000

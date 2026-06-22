@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { type StudioAgentFile } from '../../../server/studioAgent.js'
+import { readStudioAgentImages } from '../../../server/studioAgentImages.js'
 import { runStudioAgentJobRoute } from '../../../server/studioAgentJobRoute.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../../_lib.js'
 import { readUserId } from '../../_userId.js'
@@ -66,6 +67,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     files?: unknown
     recentMessages?: unknown
     previewError?: unknown
+    images?: unknown
     resume?: unknown
   }>(req)
 
@@ -82,6 +84,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         files: readFiles(body.files),
         recentMessages: readRecentMessages(body.recentMessages),
         previewError: readPreviewError(body.previewError),
+        images: readStudioAgentImages(body.images),
         resume: body.resume,
       },
       readUserId(req),
@@ -104,7 +107,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '4mb',
+      sizeLimit: '8mb',
     },
   },
   maxDuration: 60,

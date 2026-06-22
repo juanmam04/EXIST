@@ -26,6 +26,7 @@ export interface StudioAgentRequest {
   files?: { path: string; content: string }[]
   recentMessages?: { role: 'user' | 'assistant'; content: string }[]
   previewError?: { message: string; source?: string; file?: string }
+  images?: { mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'; data: string; name?: string }[]
 }
 
 export interface StudioAgentResponse {
@@ -51,6 +52,12 @@ function buildAgentPayload(body: StudioAgentRequest): Record<string, unknown> {
     productType: body.productType,
     market: body.market,
     recentMessages: body.recentMessages,
+  }
+  if (body.previewError) {
+    payload.previewError = body.previewError
+  }
+  if (body.images?.length) {
+    payload.images = body.images
   }
   // Server loads from DB when buildId is set; inline files are fallback only.
   if (body.files?.length) {

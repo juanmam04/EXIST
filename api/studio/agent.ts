@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { resolveAgentFiles } from '../../server/studioAgentResolve.js'
 import { runStudioAgent, type StudioAgentFile } from '../../server/studioAgent.js'
+import { readStudioAgentImages } from '../../server/studioAgentImages.js'
 import { casualStudioReply, isCasualStudioCommand } from '../../server/studioChatGuard.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../_lib.js'
 import { readUserId } from '../_userId.js'
@@ -57,6 +58,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     market?: string
     files?: unknown
     recentMessages?: unknown
+    images?: unknown
   }>(req)
 
   const command = typeof body.command === 'string' ? body.command.trim() : ''
@@ -98,6 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       market: typeof body.market === 'string' ? body.market : undefined,
       files,
       recentMessages: readRecentMessages(body.recentMessages),
+      images: readStudioAgentImages(body.images),
     })
     res.status(200).json(result)
   } catch (error) {
@@ -108,7 +111,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '4mb',
+      sizeLimit: '8mb',
     },
   },
   maxDuration: 60,

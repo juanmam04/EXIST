@@ -20,6 +20,7 @@ import { PreviewOnlyBadge } from '../components/studio/PreviewOnlyBadge'
 import { isRepoConnected } from '../lib/githubStudioState'
 import { requiresGitHubForDeploy } from '../lib/githubRequirements'
 import { isConfirmApplyCommand } from '../lib/conversationThread'
+import type { StudioChatImage } from '../types/studio'
 import { useTranslation } from 'react-i18next'
 
 function BuildStudioContent({ build }: { build: Build }) {
@@ -116,10 +117,10 @@ function BuildStudioContent({ build }: { build: Build }) {
 
   const deployUrl = studio.gitSync.deployPreviewUrl
 
-  const handleSend = async () => {
+  const handleSend = async (attachments?: StudioChatImage[]) => {
     const cmd = input.trim()
-    if (!cmd) return
-    if (studio.pendingProposal && isConfirmApplyCommand(cmd)) {
+    if (!cmd && !attachments?.length) return
+    if (studio.pendingProposal && cmd && isConfirmApplyCommand(cmd)) {
       setInput('')
       if (busy) stopConstruction()
       await applyProposal(studio.pendingProposal, { force: true })
@@ -127,7 +128,7 @@ function BuildStudioContent({ build }: { build: Build }) {
     }
     if (busy) return
     setInput('')
-    await sendCommand(cmd, { autoApply: true })
+    await sendCommand(cmd, { autoApply: true, images: attachments })
   }
 
   const handleQuickCommand = async (cmd: string) => {
@@ -181,7 +182,7 @@ function BuildStudioContent({ build }: { build: Build }) {
                 messages={studio.messages}
                 input={input}
                 onInputChange={setInput}
-                onSend={() => void handleSend()}
+                onSend={(attachments) => void handleSend(attachments)}
                 onStop={stopConstruction}
                 onOpenHistory={() => setHistoryOpen(true)}
                 onNewChat={() => newChat()}

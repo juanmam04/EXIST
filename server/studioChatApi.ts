@@ -1,5 +1,6 @@
 import type Anthropic from '@anthropic-ai/sdk'
 import { ANTHROPIC_MODEL, getAnthropicClient } from './anthropicClient.js'
+import type { StudioAgentImage } from './studioAgentImages.js'
 
 export interface StudioChatInput {
   command: string
@@ -8,6 +9,7 @@ export interface StudioChatInput {
   originalIdea: string
   productType?: string
   market?: string
+  images?: StudioAgentImage[]
 }
 
 const CHAT_SYSTEM = `You are EXIST — a product copilot in Build Studio.
@@ -26,22 +28,28 @@ function extractText(content: Anthropic.ContentBlock[]): string {
 export async function runStudioChat(input: StudioChatInput): Promise<{ message: string }> {
   const anthropic = getAnthropicClient()
 
-  const response = await anthropic.messages.create({
-    model: ANTHROPIC_MODEL,
-    max_tokens: 1200,
-    system: CHAT_SYSTEM,
-    messages: [
-      {
-        role: 'user',
-        content: `Product: ${input.buildName}
+  const text = `Product: ${input.buildName}
 Idea: ${input.originalIdea}
 ${input.productType ? `Type: ${input.productType}` : ''}
 ${input.market ? `Market: ${input.market}` : ''}
 Language: ${input.language === 'es' ? 'Reply in Spanish' : 'Reply in English'}
+${input.images?.length ? `\nThe user attached ${input.images.length} image(s). Describe what you see and answer in product terms.` : ''}
 
-User: ${input.command}`,
-      },
-    ],
+User: ${input.command}`
+
+  const content: Anthropic.ContentBlockParam[] = [{ type: 'text', text }]
+  for (const img of input.images ?? []) {
+    content.push({
+      type: 'image',
+      source: { type: 'base64', media_type: img.mediaType, data: img.data },
+    })
+  }
+
+  const response = await anthropic.messages.create({
+    model: ANTHROPIC_MODEL,
+    max_tokens: 1200,
+    system: CHAT_SYSTEM,
+    messages: [{ role: 'user', content }],
   })
 
   const message = extractText(response.content)

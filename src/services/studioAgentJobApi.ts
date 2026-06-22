@@ -28,6 +28,7 @@ export interface StudioAgentJobResume {
     market?: string
     recentMessages?: { role: 'user' | 'assistant'; content: string }[]
     previewError?: { message: string; source?: string; file?: string }
+    images?: { mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'; data: string; name?: string }[]
   }
   batchAttempted: boolean
   result?: StudioAgentResponse
@@ -63,6 +64,7 @@ function buildJobPayload(body: StudioAgentRequest, resume?: StudioAgentJobResume
   }
   if (body.files?.length) payload.files = body.files
   if (body.previewError) payload.previewError = body.previewError
+  if (body.images?.length) payload.images = body.images
   if (resume) payload.resume = resume
   return payload
 }

@@ -178,10 +178,21 @@ export interface StudioChatSuggestion {
   command: string
 }
 
+export type StudioImageMediaType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
+
+/** Image attached to a studio chat message (stored as data URL for replay). */
+export interface StudioChatImage {
+  id?: string
+  name: string
+  mediaType: StudioImageMediaType
+  dataUrl: string
+}
+
 export interface StudioMessage {
   id: string
   role: 'user' | 'exist'
   content: string
+  attachments?: StudioChatImage[]
   proposal?: StudioProposal
   outcome?: StudioChatOutcome
   suggestions?: StudioChatSuggestion[]
