@@ -76,6 +76,7 @@ const VISUAL_INTENTS = new Set([
   'change_primary_button_color',
   'change_accent_color',
   'change_background_color',
+  'llm_agent',
 ])
 
 function uid(): string {

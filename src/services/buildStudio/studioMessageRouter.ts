@@ -1,5 +1,7 @@
 import type { StudioMessage } from '../../types/studio'
 import { classifyMessage, type ClassifiedMessage } from './messageClassifier'
+
+export type { ClassifiedMessage }
 import {
   buildAgentResponse,
   greetingResponse,

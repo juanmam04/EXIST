@@ -99,3 +99,42 @@ export function isVercelDeployConfigured(): boolean {
       (process.env.VERCEL_TOKEN?.trim() && process.env.VERCEL_PROJECT_ID?.trim()),
   )
 }
+
+export async function getDeploymentStatus(deploymentId: string): Promise<VercelDeployResult> {
+  const token = process.env.VERCEL_TOKEN?.trim()
+  const teamId = process.env.VERCEL_TEAM_ID?.trim()
+  if (!token || !deploymentId || deploymentId === 'deploy-hook') {
+    return {
+      url: projectUrlFromEnv() ?? '',
+      deploymentId,
+      status: 'READY',
+    }
+  }
+
+  const url = new URL(`https://api.vercel.com/v13/deployments/${deploymentId}`)
+  if (teamId) url.searchParams.set('teamId', teamId)
+
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+
+  const data = (await res.json().catch(() => ({}))) as {
+    id?: string
+    url?: string
+    readyState?: string
+    alias?: string[]
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch deployment status (${res.status})`)
+  }
+
+  const deployUrl =
+    data.url ? `https://${data.url}` : data.alias?.[0] ? `https://${data.alias[0]}` : projectUrlFromEnv() ?? ''
+
+  return {
+    url: deployUrl,
+    deploymentId: data.id ?? deploymentId,
+    status: data.readyState ?? 'UNKNOWN',
+  }
+}

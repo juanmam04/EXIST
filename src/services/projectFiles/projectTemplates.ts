@@ -3,6 +3,11 @@ import type { BuildContext } from '../buildStudio/types'
 import { mapProductType } from '../buildStudio/types'
 import { buildAppCopy } from '../buildStudio/appCopy'
 import {
+  appendPremiumStyles,
+  premiumHomePage,
+  premiumHomeSections,
+} from '../buildStudio/designImprovements'
+import {
   appendMobileCss,
   generateAppShellTsx,
   generateAppShellTsxWithPages,
@@ -415,16 +420,14 @@ export interface ScaffoldFile {
   content: string
 }
 
+function premiumStylesCss(accent: string): string {
+  return appendPremiumStyles(`${stylesCss(accent)}${premiumLoginStyles()}`)
+}
+
 export function generateScaffold(ctx: BuildContext): ScaffoldFile[] {
   const config = defaultAppConfig(ctx)
-  const sections =
-    config.productType === 'booking'
-      ? config.locale === 'es'
-        ? ['Hero con agenda', 'Cómo funciona', 'Reservar turno', 'Para el dueño']
-        : ['Hero with scheduling', 'How it works', 'Book appointment', 'For owners']
-      : config.locale === 'es'
-        ? ['Propuesta de valor', 'Cómo funciona', 'CTA principal']
-        : ['Value proposition', 'How it works', 'Primary CTA']
+  config.theme.style = 'premium'
+  const sections = premiumHomeSections(config, ctx)
 
   return [
     { path: 'package.json', content: packageJson(ctx.buildName) },
@@ -433,11 +436,11 @@ export function generateScaffold(ctx: BuildContext): ScaffoldFile[] {
     { path: 'tsconfig.json', content: tsconfigJson() },
     { path: 'src/main.tsx', content: mainTsx() },
     { path: 'src/App.tsx', content: appTsx('') },
-    { path: 'src/styles.css', content: stylesCss(config.theme.accentColor) },
+    { path: 'src/styles.css', content: premiumStylesCss(config.theme.accentColor) },
     { path: 'src/config/appConfig.ts', content: serializeAppConfig(config) },
     { path: 'src/components/Button.tsx', content: buttonTsx() },
     { path: 'src/components/Layout.tsx', content: layoutTsx() },
-    { path: 'src/pages/Home.tsx', content: homePage(config, sections) },
+    { path: 'src/pages/Home.tsx', content: premiumHomePage(config, sections) },
   ]
 }
 
@@ -447,31 +450,7 @@ export function generateMvpFiles(ctx: BuildContext): ScaffoldFile[] {
   const locale = config.locale
   const booking = config.productType === 'booking'
 
-  const sections =
-    booking
-      ? locale === 'es'
-        ? ['Reservá sin llamadas', 'Elegí horario en segundos', 'Agenda del día', 'Panel para peluquerías']
-        : ['Book without phone tag', 'Pick a time in seconds', "Today's schedule", 'Salon owner panel']
-      : locale === 'es'
-        ? ['Propuesta de valor', 'Cómo funciona', 'CTA principal']
-        : ['Value proposition', 'How it works', 'Primary CTA']
-
-  const sectionBodies =
-    booking
-      ? locale === 'es'
-        ? [
-            'Reservá turnos sin llamadas ni mensajes eternos',
-            'Tus clientes eligen horario en segundos',
-            'Horarios disponibles y turnos del día en un vistazo',
-            'Panel para peluquerías: disponibilidad y clientes',
-          ]
-        : [
-            'Book appointments without calls or endless messages',
-            'Clients pick a time slot in seconds',
-            'Available slots and daily appointments at a glance',
-            'Salon panel: availability and clients',
-          ]
-      : undefined
+  const sections = premiumHomeSections(config, ctx)
 
   const navItems: AppConfigModel['navItems'] = [
     { id: 'home', label: locale === 'es' ? 'Inicio' : 'Home', path: '/' },
@@ -491,15 +470,15 @@ export function generateMvpFiles(ctx: BuildContext): ScaffoldFile[] {
 
   const files: ScaffoldFile[] = [
     { path: 'src/config/appConfig.ts', content: serializeAppConfig(config) },
-    { path: 'src/pages/Home.tsx', content: homePage(config, sections, sectionBodies) },
-    { path: 'src/styles.css', content: stylesCss(config.theme.accentColor) },
+    { path: 'src/pages/Home.tsx', content: premiumHomePage(config, sections) },
+    { path: 'src/styles.css', content: premiumStylesCss(config.theme.accentColor) },
   ]
 
   if (booking) {
     files.push(
       { path: 'src/pages/Booking.tsx', content: bookingPage(locale) },
       { path: 'src/pages/Dashboard.tsx', content: dashboardPage(locale) },
-      { path: 'src/pages/Login.tsx', content: loginPage(locale) },
+      { path: 'src/pages/Login.tsx', content: premiumLoginPage(locale) },
     )
     files.push({
       path: 'src/App.tsx',

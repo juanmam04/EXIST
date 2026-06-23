@@ -103,10 +103,12 @@ function VersionsTab({
   versions,
   activeId,
   onRestore,
+  onRestoreCloud,
 }: {
   versions: StudioVersion[]
   activeId: string
   onRestore: (id: string) => void
+  onRestoreCloud?: (versionId: string) => void
 }) {
   const { t } = useTranslation()
   return (
@@ -138,6 +140,25 @@ function VersionsTab({
                   ? t('studio.github.versionStatus.pr_created')
                   : t('studio.github.versionStatus.unsynced_changes')}
             </span>
+            {v.fileSnapshotId && onRestoreCloud && (
+              <span
+                role="button"
+                tabIndex={0}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onRestoreCloud(v.id)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.stopPropagation()
+                    onRestoreCloud(v.id)
+                  }
+                }}
+                className="mt-2 block text-[10px] text-exist-accent hover:underline"
+              >
+                {t('studio.drawer.restoreCloudSnapshot', { defaultValue: 'Restore cloud snapshot' })}
+              </span>
+            )}
           </button>
         </li>
       ))}
@@ -312,6 +333,7 @@ interface StudioDrawerProps {
   onSaveFile: (path: string, content: string) => void
   onTabChange: (tab: StudioDrawerTab) => void
   onRestoreVersion: (id: string) => void
+  onRestoreCloudSnapshot?: (versionId: string) => void
   onMarkExternalDone: (id: string) => void
   onUpdateEnvVar: (id: string, value: string) => void
   onCreatePr: () => void
@@ -336,6 +358,7 @@ export function StudioDrawer({
   onSaveFile,
   onTabChange,
   onRestoreVersion,
+  onRestoreCloudSnapshot,
   onMarkExternalDone,
   onUpdateEnvVar,
   onCreatePr,
@@ -379,7 +402,12 @@ export function StudioDrawer({
           <StudioFileEditor files={projectFiles} onSaveFile={onSaveFile} />
         )}
         {studio.drawerTab === 'versions' && (
-          <VersionsTab versions={studio.versions} activeId={studio.activeVersionId} onRestore={onRestoreVersion} />
+          <VersionsTab
+            versions={studio.versions}
+            activeId={studio.activeVersionId}
+            onRestore={onRestoreVersion}
+            onRestoreCloud={onRestoreCloudSnapshot}
+          />
         )}
         {studio.drawerTab === 'external' && (
           <ExternalTab items={studio.externalSetup} onMarkDone={onMarkExternalDone} />

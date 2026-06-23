@@ -6,6 +6,7 @@ import type {
   GitHubRepoRef,
   StudioRepoConnection,
 } from '../../types/github'
+import { STUDIO_CAPABILITIES } from '../../lib/studioConfig'
 import { ghApi } from './githubApiClient'
 import * as projectFiles from '../projectFiles/projectFileService'
 import { commitMultipleFiles } from './githubContentService'
@@ -21,9 +22,14 @@ export async function listRepos(_query?: string): Promise<GitHubRepoRef[]> {
       body: JSON.stringify({ query: _query }),
     })
     if (real?.repos) return real.repos
+    if (STUDIO_CAPABILITIES.realGitHub) {
+      throw new Error('No repositories returned from GitHub')
+    }
   } catch (error) {
     console.warn('[EXIST] listRepos failed:', error)
-    throw error instanceof Error ? error : new Error('Failed to load repositories')
+    if (STUDIO_CAPABILITIES.realGitHub) {
+      throw error instanceof Error ? error : new Error('Failed to load repositories')
+    }
   }
 
   await delay(400)

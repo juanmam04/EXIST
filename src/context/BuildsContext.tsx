@@ -74,6 +74,9 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
     if (supabaseEnabled) {
       setDbEnabled(true)
       dbEnabledRef.current = true
+      void checkApiDb().then((apiDb) => {
+        dbEnabledRef.current = apiDb
+      })
       return
     }
     checkApiDb().then((enabled) => {
@@ -99,15 +102,15 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
   const pushBuildToSupabase = useCallback(
     async (build: Build, mode: 'create' | 'update') => {
       if (!supabaseEnabled) return
-      try {
-        if (mode === 'create') await createSupabaseBuild(build)
-        else await updateSupabaseBuild(build)
-      } catch (error) {
-        console.warn('[EXIST] Failed to sync build to Supabase:', error)
-        throw error
+      if (mode === 'create') await createSupabaseBuild(build)
+      else await updateSupabaseBuild(build)
+      if (dbEnabledRef.current && user) {
+        await syncUser(user)
+        if (mode === 'create') await createBuildApi(user.id, build)
+        else await updateBuildApi(user.id, build)
       }
     },
-    [supabaseEnabled],
+    [supabaseEnabled, user],
   )
 
   useEffect(() => {
@@ -133,7 +136,11 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
 
             for (const buildId of unsyncedIds) {
               const build = merged.find((b) => b.id === buildId)
-              if (build) void pushBuildToSupabase(build, 'create').catch(() => {})
+              if (build) {
+                void pushBuildToSupabase(build, 'create').catch((err) => {
+                  console.warn('[EXIST] Failed to sync build:', err)
+                })
+              }
             }
 
             return merged
@@ -204,7 +211,11 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
           return updated
         })
         saveBuilds(next)
-        if (updated) void syncBuild(updated, 'update').catch(() => {})
+        if (updated) {
+          void syncBuild(updated, 'update').catch((err) => {
+            console.warn('[EXIST] Failed to sync build update:', err)
+          })
+        }
         return next
       })
     },
@@ -230,7 +241,9 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
         userEmail: user.email,
         buildName: build.name,
       })
-      void syncBuild(build, 'create').catch(() => {})
+      void syncBuild(build, 'create').catch((err) => {
+        console.warn('[EXIST] Failed to sync new build:', err)
+      })
       return build
     },
     [user, allBuilds, persistLocal, syncBuild, userPlan, planOptions],
@@ -252,7 +265,9 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
         userEmail: user.email,
         buildName: normalized.name,
       })
-      void syncBuild(normalized, 'create').catch(() => {})
+      void syncBuild(normalized, 'create').catch((err) => {
+        console.warn('[EXIST] Failed to sync new build:', err)
+      })
       return normalized
     },
     [user, allBuilds, persistLocal, syncBuild, userPlan, planOptions],

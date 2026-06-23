@@ -4,14 +4,20 @@ import { runStudioAgentBatch } from './studioAgentBatch.js'
 import { isLargeScopeRequest } from './studioAgentScope.js'
 import { STUDIO_AGENT_SYSTEM } from './studioAgentPrompt.js'
 import type { StudioAgentImage } from './studioAgentImages.js'
+import {
+  MAX_READ_CHARS,
+  runStudioAgentTool,
+  STUDIO_AGENT_TOOLS,
+  toolStepLabel,
+  type FileMap,
+  normalizeAgentPath,
+} from './studioAgentTools.js'
 
-const MAX_ITERATIONS = 4
-const AGENT_WALL_MS = 52_000
+const MAX_ITERATIONS = 8
+const AGENT_WALL_MS = 90_000
 export const JOB_TICK_WALL_MS = 45_000
 export const JOB_TICK_MAX_ITERATIONS = 3
-export const JOB_MAX_TOTAL_ITERATIONS = 12
-const MAX_READ_CHARS = 14000
-const MAX_FILE_BYTES = 120_000
+export const JOB_MAX_TOTAL_ITERATIONS = 15
 
 export interface StudioAgentFile {
   path: string
@@ -67,63 +73,6 @@ export interface StudioAgentResult {
   message: string
   summary: string
   fileOperations: StudioAgentFileOperation[]
-}
-
-const TOOLS: Anthropic.Tool[] = [
-  {
-    name: 'list_files',
-    description: 'List all file paths in the project, sorted alphabetically.',
-    input_schema: { type: 'object', properties: {}, additionalProperties: false },
-  },
-  {
-    name: 'read_file',
-    description: 'Read the full content of a file by path.',
-    input_schema: {
-      type: 'object',
-      properties: { path: { type: 'string', description: 'Relative path e.g. src/pages/Home.tsx' } },
-      required: ['path'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'search_files',
-    description: 'Search project files by query string in path or content (case-insensitive).',
-    input_schema: {
-      type: 'object',
-      properties: { query: { type: 'string' } },
-      required: ['query'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'write_file',
-    description: 'Create or overwrite a file with the full new content.',
-    input_schema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string' },
-        content: { type: 'string', description: 'Complete file content' },
-      },
-      required: ['path', 'content'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: 'delete_file',
-    description: 'Delete a file from the project.',
-    input_schema: {
-      type: 'object',
-      properties: { path: { type: 'string' } },
-      required: ['path'],
-      additionalProperties: false,
-    },
-  },
-]
-
-type FileMap = Map<string, string>
-
-function normalizePath(path: string): string {
-  return path.replace(/^\/+/, '').replace(/\\/g, '/')
 }
 
 function buildInitialUserMessage(input: StudioAgentInput, fileCount: number, paths: string[]): string {
@@ -184,46 +133,7 @@ function runTool(
   input: Record<string, unknown>,
   files: FileMap,
 ): string {
-  switch (name) {
-    case 'list_files': {
-      const paths = [...files.keys()].sort()
-      return paths.length ? paths.join('\n') : '(no files)'
-    }
-    case 'read_file': {
-      const path = normalizePath(String(input.path ?? ''))
-      const content = files.get(path)
-      if (content === undefined) return `Error: file not found: ${path}`
-      if (content.length > MAX_READ_CHARS) {
-        return `${content.slice(0, MAX_READ_CHARS)}\n\n… [truncated ${content.length - MAX_READ_CHARS} chars]`
-      }
-      return content
-    }
-    case 'search_files': {
-      const q = String(input.query ?? '').toLowerCase()
-      if (!q) return 'Error: query required'
-      const hits = [...files.entries()]
-        .filter(([p, c]) => p.toLowerCase().includes(q) || c.toLowerCase().includes(q))
-        .slice(0, 20)
-        .map(([p]) => p)
-      return hits.length ? hits.join('\n') : '(no matches)'
-    }
-    case 'write_file': {
-      const path = normalizePath(String(input.path ?? ''))
-      const content = String(input.content ?? '')
-      if (!path) return 'Error: path required'
-      if (content.length > MAX_FILE_BYTES) return 'Error: file too large'
-      files.set(path, content)
-      return `OK: wrote ${path} (${content.length} chars)`
-    }
-    case 'delete_file': {
-      const path = normalizePath(String(input.path ?? ''))
-      if (!files.has(path)) return `Error: file not found: ${path}`
-      files.delete(path)
-      return `OK: deleted ${path}`
-    }
-    default:
-      return `Error: unknown tool ${name}`
-  }
+  return runStudioAgentTool(name, input, files)
 }
 
 function diffFiles(original: FileMap, current: FileMap): StudioAgentFileOperation[] {
@@ -274,7 +184,7 @@ function extractAssistantText(content: Anthropic.ContentBlock[]): string {
 function fileMapFromInput(input: StudioAgentInput): FileMap {
   const original = new Map<string, string>()
   for (const f of input.files) {
-    original.set(normalizePath(f.path), f.content)
+    original.set(normalizeAgentPath(f.path), f.content)
   }
   return original
 }
@@ -301,21 +211,8 @@ function toFileMap(record: Record<string, string>): FileMap {
   return new Map(Object.entries(record))
 }
 
-function toolStepLabel(name: string, input: Record<string, unknown>, lang: 'es' | 'en'): string {
-  switch (name) {
-    case 'read_file':
-      return lang === 'es' ? `Leyendo ${String(input.path ?? 'archivo')}` : `Reading ${String(input.path ?? 'file')}`
-    case 'write_file':
-      return lang === 'es' ? `Escribiendo ${String(input.path ?? 'archivo')}` : `Writing ${String(input.path ?? 'file')}`
-    case 'delete_file':
-      return lang === 'es' ? `Eliminando ${String(input.path ?? 'archivo')}` : `Deleting ${String(input.path ?? 'file')}`
-    case 'search_files':
-      return lang === 'es' ? `Buscando "${String(input.query ?? '')}"` : `Searching "${String(input.query ?? '')}"`
-    case 'list_files':
-      return lang === 'es' ? 'Listando archivos' : 'Listing files'
-    default:
-      return name
-  }
+function toolStepLabelLocal(name: string, input: Record<string, unknown>, lang: 'es' | 'en'): string {
+  return toolStepLabel(name, input, lang)
 }
 
 function newStep(type: StudioAgentJobStep['type'], label: string, toolName?: string): StudioAgentJobStep {
@@ -357,7 +254,7 @@ export async function advanceAgentRun(
       model: ANTHROPIC_MODEL,
       max_tokens: 8192,
       system: STUDIO_AGENT_SYSTEM,
-      tools: TOOLS,
+      tools: STUDIO_AGENT_TOOLS,
       messages,
     })
 
@@ -377,7 +274,7 @@ export async function advanceAgentRun(
       steps.push(
         newStep(
           'tool',
-          toolStepLabel(tool.name, tool.input as Record<string, unknown>, input.language),
+          toolStepLabelLocal(tool.name, tool.input as Record<string, unknown>, input.language),
           tool.name,
         ),
       )

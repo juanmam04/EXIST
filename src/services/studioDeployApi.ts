@@ -27,6 +27,26 @@ export async function fetchDeployStatus(): Promise<{ configured: boolean; provid
   return res.json()
 }
 
+export async function pollDeploymentStatus(
+  deploymentId: string,
+  userId: string,
+  maxMs = 120_000,
+): Promise<VercelDeployResponse> {
+  if (!deploymentId || deploymentId === 'deploy-hook') {
+    return { url: '', deploymentId, status: 'READY' }
+  }
+  const start = Date.now()
+  while (Date.now() - start < maxMs) {
+    const res = await fetch(apiUrl(`/api/deploy/vercel?deploymentId=${encodeURIComponent(deploymentId)}`), {
+      headers: { 'X-User-Id': userId },
+    })
+    const data = (await res.json().catch(() => ({}))) as VercelDeployResponse & { error?: string }
+    if (res.ok && (data.status === 'READY' || data.status === 'ERROR')) return data
+    await new Promise((r) => setTimeout(r, 3000))
+  }
+  return { url: '', deploymentId, status: 'TIMEOUT' }
+}
+
 export async function fetchPreviewLogs(buildId: string): Promise<string[]> {
   const res = await fetch(apiUrl(`/api/preview/${buildId}/logs`))
   if (!res.ok) return []

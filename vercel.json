@@ -3,7 +3,7 @@
   "outputDirectory": "dist",
   "functions": {
     "api/preview/bundle.ts": {
-      "maxDuration": 30,
+      "maxDuration": 60,
       "includeFiles": "{node_modules/{react,react-dom,react-router,react-router-dom}/**,server/preview/generated/**}"
     },
     "api/studio/agent.ts": {

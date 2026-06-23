@@ -54,7 +54,6 @@ import {
   createEngineVersionMeta,
   ensureProjectFiles,
   getEngineLaunchBlockers,
-  handleBuildPrompt,
   planToProposal,
   prepareGitChangeSet,
 } from '../services/buildEngine/buildEngine'
@@ -68,7 +67,9 @@ import {
 import { createBuildPlan } from '../services/buildEngine/buildPlans'
 import type { BuildPlan } from '../services/buildEngine/types'
 import * as projectFiles from '../services/projectFiles/projectFileService'
+import { preparePlanForApply } from '../services/buildEngine/preparePlanForApply'
 import { refreshPreviewFromFiles } from '../services/preview/previewRuntime'
+import { syncLivePreview } from '../services/preview/livePreviewService'
 import {
   branchNameFromCommand,
   createPullRequest,
@@ -102,25 +103,17 @@ import {
 import type { SaveToGitHubOption } from '../types/github'
 import { downloadProjectExport } from '../services/projectFiles/exportProject'
 import { previewRouteAfterPlan } from '../lib/resolvePreviewTargetScreen'
-import { runStudioAgentSmart, latestAgentJobStepLabel } from '../services/studioAgentJobApi'
+import { latestAgentJobStepLabel } from '../services/studioAgentJobApi'
 import { runStudioChatApi, studioMessagesToChatHistory, type StudioChatRequest } from '../services/studioChatApi'
 import {
   defaultImageCommand,
   findRecentUserAttachments,
-  isUnstyledDesignComplaint,
   prepareStudioImagesForApi,
-  resolveStyleFixScreen,
   shouldFixStylesNow,
 } from '../lib/studioChatImages'
 import type { StudioChatImage } from '../types/studio'
-import { buildLocalStyleRepairPlan } from '../services/buildEngine/agentDesignRepair'
-import { prepareFilesForAgent } from '../services/studioAgentPayload'
-import { buildPlanFromAgentResponse } from '../services/buildEngine/studioAgentPlan'
-import {
-  classifyStudioInput,
-  looksLikeBuildRequest,
-  shouldInvokeBuildAgent,
-} from '../services/buildStudio/studioMessageRouter'
+import { runCommandEngine } from '../services/buildEngine/studioCommandPipeline'
+import { classifyStudioInput } from '../services/buildStudio/studioMessageRouter'
 import {
   conversationHasStyleOrLoginIssue,
   isDemandInCodeApply,
@@ -130,14 +123,13 @@ import {
   studioThinkingLabel,
 } from '../services/studio/studioChatOrchestrator'
 import { handleStudioMessage } from '../services/buildStudio/handleStudioMessage'
-import type { EnginePromptResult } from '../services/buildEngine/types'
 import type { FileOperation } from '../services/buildEngine/types'
 import {
-  fetchCloudFiles,
   hydrateProjectFilesFromCloud,
+  restoreCloudSnapshotToLocal,
   syncProjectFilesToCloud,
 } from '../services/projectFiles/projectFileCloud'
-import { deployBuildToVercel, fetchPreviewLogs } from '../services/studioDeployApi'
+import { deployBuildToVercel, fetchPreviewLogs, pollDeploymentStatus } from '../services/studioDeployApi'
 
 function uid(): string {
   return crypto.randomUUID()
@@ -552,6 +544,38 @@ export function useBuildStudio(build: Build) {
         persist((prev) => ({ ...prev, status: 'applying' }))
         await constructionPause(pause, runId)
 
+        const prepared = await preparePlanForApply(build.id, ctx, plan, lang)
+        if (!prepared.ready) {
+          clearConstruction()
+          setThinking(false)
+          const blockMsg =
+            prepared.blockMessage ??
+            (lang === 'es'
+              ? 'Los cambios no pasaron el control de calidad. Reformulá el pedido.'
+              : 'Changes failed quality check. Try rephrasing your request.')
+          if (activity) {
+            persistActivity(failApplyTransactionActivity(activity, lang))
+          }
+          persist((prev) => ({
+            ...prev,
+            status: 'ready',
+            messages: prev.messages.map((m) =>
+              m.id === existMessageId
+                ? {
+                    ...m,
+                    content: blockMsg,
+                    status: 'completed' as const,
+                    outcome: 'failed_to_apply' as const,
+                    messageType: 'assistant_error' as const,
+                  }
+                : m,
+            ),
+          }))
+          setFeedback(blockMsg)
+          return false
+        }
+        plan = prepared.plan
+
         if (activity) {
           const { apply: applyDesc } = planActivityDescriptions(plan, ctx, lang)
           activity = advanceBuildActivity(activity, 'apply', applyDesc)
@@ -669,6 +693,8 @@ export function useBuildStudio(build: Build) {
 
         setConstructionPhase('preview', { fileCount: txOutcome.transaction.changedFiles.length })
         await constructionPause(pause, runId)
+
+        void syncLivePreview(build.id, ctx).catch(() => {})
 
         if (activity) {
           activity = completeBuildActivityStep(
@@ -1128,230 +1154,53 @@ export function useBuildStudio(build: Build) {
 
       try {
         ensureProjectFiles(build.id, ctx)
-        const projectFileList = projectFiles.listFiles(build.id).map((f) => ({
-          path: f.path,
-          content: f.content,
+
+        persist((prev) => ({
+          ...prev,
+          messages: prev.messages.map((m) =>
+            m.id === existMsgId
+              ? {
+                  ...m,
+                  content:
+                    lang === 'es'
+                      ? 'Leyendo tu código y preparando cambios…'
+                      : 'Reading your code and preparing changes…',
+                }
+              : m,
+          ),
         }))
-        const hasProjectFiles = projectFileList.length > 0
 
-        let engineResult: EnginePromptResult | null = null
-        let agentError: string | null = null
-
-        if (
-          needsStyleFix ||
-          isUnstyledDesignComplaint(buildCommand) ||
-          conversationHasStyleOrLoginIssue(studio.messages) ||
-          isDemandInCodeApply(trimmed, studio.messages)
-        ) {
-          const repairPlan = buildLocalStyleRepairPlan(
-            build.id,
-            ctx,
-            resolveStyleFixScreen(buildCommand, studio.previewRoute),
-            lang,
-          )
-          if (repairPlan) {
-            engineResult = {
-              outcome: 'proposed',
-              message: repairPlan.summary,
-              plan: repairPlan,
-            }
-          } else if (needsStyleFix) {
-            engineResult = handleBuildPrompt(
-              build.id,
-              lang === 'es' ? 'mejorá el diseño premium del login' : 'improve premium login design',
-              ctx,
-              recentForEngine,
-              {
-                previewRoute: studio.previewRoute,
-                pageIds: studio.appState.pages.map((p) => p.id),
-                build,
-                studio,
-              },
-            )
-          }
-        }
-
-        if (
-          !engineResult &&
-          STUDIO_CAPABILITIES.llmFileGeneration &&
-          hasProjectFiles &&
-          (needsStyleFix ||
-            isUnstyledDesignComplaint(buildCommand) ||
-            Boolean(confirmedBuild) ||
-            looksLikeBuildRequest(buildCommand) ||
-            mergedAttachments?.length ||
-            shouldInvokeBuildAgent(classified))
-        ) {
-          persist((prev) => ({
-            ...prev,
-            messages: prev.messages.map((m) =>
-              m.id === existMsgId
-                ? {
-                    ...m,
-                    content:
-                      lang === 'es'
-                        ? 'Leyendo tu código y preparando cambios…'
-                        : 'Reading your code and preparing changes…',
-                  }
-                : m,
-            ),
-          }))
-
-          try {
-            const userId = build.userId?.trim() ?? ''
-            const preparedInline = prepareFilesForAgent(projectFileList)
-            let agentInlineFiles: typeof preparedInline | undefined = preparedInline
-            const previewError =
-              studio.previewContext?.status === 'error' && studio.previewContext.error ?
-                studio.previewContext.error
-              : studio.conversationMemory?.lastPreviewError
-
-            if (userId && STUDIO_CAPABILITIES.cloudFileStorage) {
-              try {
-                const cloudSynced = await syncProjectFilesToCloud(build.id, userId)
-                if (cloudSynced) {
-                  const verified = await fetchCloudFiles(build.id, userId)
-                  if (verified.length > 0) {
-                    agentInlineFiles = undefined
-                  }
-                }
-              } catch (syncErr) {
-                console.warn('[EXIST] Cloud file sync before agent failed:', syncErr)
-              }
-            }
-
-            if (!userId.trim() && STUDIO_CAPABILITIES.cloudFileStorage) {
-              console.warn('[EXIST] Build missing userId — agent uses inline files only')
-            }
-
-            const agent = await runStudioAgentSmart(
-              {
-                buildId: build.id,
-                userId,
-                command: buildCommand,
-                language: lang,
-                buildName: build.name,
-                originalIdea: build.originalIdea,
-                productType: ctx.productType,
-                market: ctx.market,
-                files: agentInlineFiles,
-                previewError,
-                images: imagePayload,
-                recentMessages: recentForEngine
-                  .filter((m) => m.role === 'user' || m.role === 'exist')
-                  .slice(-8)
-                  .map((m) => ({
-                    role: m.role === 'user' ? ('user' as const) : ('assistant' as const),
-                    content: m.content,
-                  })),
-              },
-              (job) => {
-                const stepLabel = latestAgentJobStepLabel(job.steps)
-                if (!stepLabel) return
-                persist((prev) => ({
-                  ...prev,
-                  messages: prev.messages.map((m) =>
-                    m.id === existMsgId ? { ...m, content: stepLabel } : m,
-                  ),
-                }))
-              },
-            )
-
-            const agentPlan = buildPlanFromAgentResponse(buildCommand, lang, agent, build.id, ctx)
-            if (agentPlan) {
-              engineResult = {
-                outcome: 'proposed',
-                message: agent.message,
-                plan: agentPlan,
-              }
-            } else if (looksLikeBuildRequest(buildCommand) || mergedAttachments?.length || confirmedBuild) {
-              const localAfterAgent = handleBuildPrompt(build.id, buildCommand, ctx, recentForEngine, {
-                previewRoute: studio.previewRoute,
-                pageIds: studio.appState.pages.map((p) => p.id),
-                build,
-                studio,
-              })
-              if (localAfterAgent?.outcome === 'proposed') {
-                engineResult = localAfterAgent
-              } else {
-                engineResult = {
-                  outcome: agent.outcome === 'clarification' ? 'clarification' : 'info',
-                  message: agent.message,
-                }
-              }
-            } else {
-              engineResult = {
-                outcome: agent.outcome === 'clarification' ? 'clarification' : 'info',
-                message: agent.message,
-              }
-            }
-          } catch (agentErr) {
-            console.warn('[EXIST] Studio AI agent failed:', agentErr)
-            agentError = agentErr instanceof Error ? agentErr.message : String(agentErr)
-          }
-        }
-
-        if (!engineResult) {
-          if (
-            needsStyleFix ||
-            conversationHasStyleOrLoginIssue(studio.messages) ||
-            confirmedBuild
-          ) {
-            const repairPlan = buildLocalStyleRepairPlan(
-              build.id,
-              ctx,
-              resolveStyleFixScreen(buildCommand, studio.previewRoute),
-              lang,
-            )
-            if (repairPlan) {
-              engineResult = {
-                outcome: 'proposed',
-                message: repairPlan.summary,
-                plan: repairPlan,
-              }
-              agentError = null
-            }
-          }
-
-          if (agentError && hasProjectFiles && !engineResult) {
-            const localFallback = handleBuildPrompt(build.id, buildCommand, ctx, recentForEngine, {
-              previewRoute: studio.previewRoute,
-              pageIds: studio.appState.pages.map((p) => p.id),
-              build,
-              studio,
-            })
-            if (localFallback?.outcome === 'proposed') {
-              engineResult = localFallback
-              agentError = null
-            }
-          }
-
-          if (
-            !engineResult &&
-            STUDIO_CAPABILITIES.llmFileGeneration &&
-            hasProjectFiles &&
-            (looksLikeBuildRequest(buildCommand) || mergedAttachments?.length || confirmedBuild) &&
-            !needsStyleFix &&
-            !conversationHasStyleOrLoginIssue(studio.messages)
-          ) {
-            engineResult = {
-              outcome: 'info',
-              message:
-                agentError ??
-                (lang === 'es'
-                  ? 'No pude completar tu pedido ahora. Probá de nuevo en un momento.'
-                  : 'Could not complete your request right now. Try again in a moment.'),
-            }
-          }
-        }
+        const { engineResult, agentError } = await runCommandEngine({
+          build,
+          buildCommand,
+          trimmed,
+          lang,
+          ctx,
+          studio,
+          recentMessages: recentForEngine,
+          classified,
+          confirmedBuild,
+          imagePayload,
+          mergedAttachments,
+          onAgentStep: (job) => {
+            const stepLabel = latestAgentJobStepLabel(job.steps)
+            if (!stepLabel) return
+            persist((prev) => ({
+              ...prev,
+              messages: prev.messages.map((m) =>
+                m.id === existMsgId ? { ...m, content: stepLabel } : m,
+              ),
+            }))
+          },
+        })
 
         if (!engineResult) {
           clearConstruction()
           setThinking(false)
           const failMsg =
             lang === 'es'
-              ? 'No pude aplicar los cambios en Login.tsx todavía. Refrescá el preview (Ctrl+Shift+R) y probá de nuevo.'
-              : 'Could not apply changes to Login.tsx yet. Hard-refresh the preview (Ctrl+Shift+R) and try again.'
+              ? 'No pude generar cambios todavía. Refrescá el preview (Ctrl+Shift+R) y probá de nuevo.'
+              : 'Could not generate changes yet. Hard-refresh the preview (Ctrl+Shift+R) and try again.'
           persist((prev) => ({
             ...prev,
             status: 'ready',
@@ -1372,25 +1221,6 @@ export function useBuildStudio(build: Build) {
             persistActivity(cancelBuildActivity(commandActivity, lang, 'error'))
           }
           return null
-        }
-
-        if (engineResult.outcome !== 'proposed') {
-          const repairFallback =
-            conversationHasStyleOrLoginIssue(studio.messages) || needsStyleFix
-              ? buildLocalStyleRepairPlan(
-                  build.id,
-                  ctx,
-                  resolveStyleFixScreen(buildCommand, studio.previewRoute),
-                  lang,
-                )
-              : null
-          if (repairFallback) {
-            engineResult = {
-              outcome: 'proposed',
-              message: repairFallback.summary,
-              plan: repairFallback,
-            }
-          }
         }
 
         if (engineResult.outcome !== 'proposed') {
@@ -1820,6 +1650,24 @@ export function useBuildStudio(build: Build) {
     [build.id, ctx, persist, studio],
   )
 
+  const restoreCloudSnapshotByVersionId = useCallback(
+    async (versionId: string) => {
+      const version = studio.versions.find((v) => v.id === versionId)
+      const snapshotId = version?.fileSnapshotId ?? versionId
+      if (!build.userId?.trim()) return
+      const ok = await restoreCloudSnapshotToLocal(build.id, build.userId, snapshotId)
+      if (ok) {
+        setFilesVersion((v) => v + 1)
+        const nextApp = refreshPreviewFromFiles(build.id, ctx)
+        persist({ ...studio, appState: nextApp, drawerTab: 'files' })
+        setFeedback(locale === 'es' ? 'Snapshot cloud restaurado.' : 'Cloud snapshot restored.')
+      } else {
+        setFeedback(locale === 'es' ? 'No se pudo restaurar el snapshot.' : 'Could not restore snapshot.')
+      }
+    },
+    [build.id, build.userId, ctx, locale, persist, studio],
+  )
+
   const setDrawerTab = useCallback(
     (tab: StudioDrawerTab) => persist({ ...studio, drawerTab: tab }),
     [persist, studio],
@@ -2246,20 +2094,29 @@ export function useBuildStudio(build: Build) {
     setFeedback(null)
     try {
       const result = await deployBuildToVercel(build.name, files, build.userId)
+      const final =
+        result.deploymentId && result.status !== 'READY'
+          ? await pollDeploymentStatus(result.deploymentId, build.userId)
+          : result
       persist((prev) => ({
         ...prev,
         gitSync: {
           ...prev.gitSync,
-          deployPreviewUrl: result.url || prev.gitSync.deployPreviewUrl,
-          deployStatus: result.status === 'READY' ? 'ready' : 'building',
+          deployPreviewUrl: final.url || prev.gitSync.deployPreviewUrl,
+          deployStatus:
+            final.status === 'READY' ? 'ready' : final.status === 'ERROR' ? 'failed' : 'building',
         },
       }))
       setFeedback(
         locale === 'es'
-          ? `Deploy iniciado${result.url ? `: ${result.url}` : ''}`
-          : `Deploy started${result.url ? `: ${result.url}` : ''}`,
+          ? final.status === 'READY'
+            ? `Deploy listo: ${final.url}`
+            : `Deploy ${final.status}${final.url ? `: ${final.url}` : ''}`
+          : final.status === 'READY'
+            ? `Deploy ready: ${final.url}`
+            : `Deploy ${final.status}${final.url ? `: ${final.url}` : ''}`,
       )
-      return result
+      return final
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Deploy failed'
       setFeedback(msg)
@@ -2326,6 +2183,7 @@ export function useBuildStudio(build: Build) {
     cancelProposal,
     saveManualVersion,
     restoreVersionById,
+    restoreCloudSnapshotByVersionId,
     setDrawerTab,
     setPreviewRoute,
     setDeviceMode,

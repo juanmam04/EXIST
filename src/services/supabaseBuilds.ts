@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase'
 import type { Build } from '../types/build'
 
-/** Row shape from Postgres — supports server schema and legacy schema.sql layout. */
+/** Row shape from Postgres — supports schema.sql (data jsonb) and legacy columns. */
 interface BuildRow {
   id: string
   user_id: string
@@ -22,11 +22,20 @@ interface BuildRow {
   updated_at: string
 }
 
-function rowToBuild(row: BuildRow): Build | null {
+function extractPayload(row: BuildRow): {
+  executionSystem: Build['executionSystem'] | undefined
+  workspace: Build['workspace'] | undefined
+} {
   const data = row.data ?? {}
-  const executionSystem =
-    row.execution_system ?? data.executionSystem ?? data.execution_system
-  const workspace = row.workspace ?? data.workspace ?? data.workspace_legacy
+  return {
+    executionSystem:
+      row.execution_system ?? data.executionSystem ?? data.execution_system,
+    workspace: row.workspace ?? data.workspace ?? data.workspace_legacy,
+  }
+}
+
+function rowToBuild(row: BuildRow): Build | null {
+  const { executionSystem, workspace } = extractPayload(row)
   if (!executionSystem || !workspace) return null
 
   return {
@@ -42,11 +51,17 @@ function rowToBuild(row: BuildRow): Build | null {
 }
 
 function buildToRow(build: Build) {
+  const data = {
+    executionSystem: build.executionSystem,
+    workspace: build.workspace,
+  }
   return {
     id: build.id,
     user_id: build.userId,
     name: build.name,
     original_idea: build.originalIdea,
+    mode: 'idea',
+    data,
     execution_system: build.executionSystem,
     workspace: build.workspace,
     created_at: build.createdAt,
@@ -77,10 +92,15 @@ export async function createSupabaseBuild(build: Build): Promise<void> {
 }
 
 export async function updateSupabaseBuild(build: Build): Promise<void> {
+  const row = buildToRow(build)
   const { error } = await supabase
     .from('builds')
     .update({
-      ...buildToRow(build),
+      name: row.name,
+      original_idea: row.original_idea,
+      data: row.data,
+      execution_system: row.execution_system,
+      workspace: row.workspace,
       updated_at: new Date().toISOString(),
     })
     .eq('id', build.id)

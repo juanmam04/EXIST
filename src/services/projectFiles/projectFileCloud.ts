@@ -1,4 +1,5 @@
 import { apiUrl } from '../../lib/api'
+import { STUDIO_CAPABILITIES } from '../../lib/studioConfig'
 import { isSupabaseConfigured } from '../../lib/supabase'
 import { checkApiDb } from '../buildsApi'
 import * as localFiles from './projectFileService'
@@ -6,6 +7,10 @@ import * as localFiles from './projectFileService'
 let cloudEnabled: boolean | null = null
 
 async function isCloudEnabled(): Promise<boolean> {
+  if (!STUDIO_CAPABILITIES.cloudFileStorage) {
+    cloudEnabled = false
+    return false
+  }
   if (cloudEnabled !== null) return cloudEnabled
   if (!isSupabaseConfigured()) {
     cloudEnabled = false
@@ -29,11 +34,13 @@ function headers(userId: string) {
 export async function fetchCloudFiles(
   buildId: string,
   userId: string,
-): Promise<{ path: string; content: string; language?: string }[]> {
+): Promise<{ path: string; content: string; language?: string; updatedAt?: string }[]> {
   if (!(await isCloudEnabled())) return []
   const res = await fetch(apiUrl(`/api/studio/files/${buildId}`), { headers: headers(userId) })
   if (!res.ok) return []
-  const data = (await res.json()) as { files?: { path: string; content: string; language?: string }[] }
+  const data = (await res.json()) as {
+    files?: { path: string; content: string; language?: string; updatedAt?: string }[]
+  }
   return data.files ?? []
 }
 
@@ -95,13 +102,21 @@ export async function hydrateProjectFilesFromCloud(
     return true
   }
 
-  const localPaths = new Set(local.map((f) => f.path))
-  const missing = cloud.filter((f) => !localPaths.has(f.path))
-  if (missing.length) {
-    localFiles.bulkWriteFiles(buildId, missing, 'exist')
-    return true
+  const localPaths = new Map(local.map((f) => [f.path, f.updatedAt ?? '']))
+  let changed = false
+  for (const cf of cloud) {
+    const localUpdated = localPaths.get(cf.path)
+    if (!localUpdated) {
+      localFiles.writeFile(buildId, cf.path, cf.content, 'exist')
+      changed = true
+      continue
+    }
+    if (cf.updatedAt && cf.updatedAt > localUpdated) {
+      localFiles.writeFile(buildId, cf.path, cf.content, 'exist')
+      changed = true
+    }
   }
-  return false
+  return changed
 }
 
 export async function syncProjectFilesToCloud(

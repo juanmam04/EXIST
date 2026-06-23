@@ -152,22 +152,34 @@ function mapRepo(r: {
 
 export async function listUserRepos(userId: string, query?: string): Promise<RepoSummary[]> {
   const token = await requireToken(userId)
-  const repos = await gh<
-    Array<{
-      name: string
-      full_name: string
-      html_url: string
-      private: boolean
-      default_branch: string
-      description?: string | null
-      updated_at?: string
-      owner: { login: string }
-    }>
-  >(token, '/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member')
-  const mapped = repos.map(mapRepo)
-  if (!query?.trim()) return mapped
+  const all: RepoSummary[] = []
+  let page = 1
+
+  while (page <= 5) {
+    const repos = await gh<
+      Array<{
+        name: string
+        full_name: string
+        html_url: string
+        private: boolean
+        default_branch: string
+        description?: string | null
+        updated_at?: string
+        owner: { login: string }
+      }>
+    >(
+      token,
+      `/user/repos?per_page=100&page=${page}&sort=updated&affiliation=owner,collaborator,organization_member`,
+    )
+    if (!repos.length) break
+    all.push(...repos.map(mapRepo))
+    if (repos.length < 100) break
+    page += 1
+  }
+
+  if (!query?.trim()) return all
   const q = query.toLowerCase()
-  return mapped.filter((r) => r.fullName.toLowerCase().includes(q) || r.name.toLowerCase().includes(q))
+  return all.filter((r) => r.fullName.toLowerCase().includes(q) || r.name.toLowerCase().includes(q))
 }
 
 export async function createUserRepo(

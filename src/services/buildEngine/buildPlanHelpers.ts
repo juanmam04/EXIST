@@ -7,7 +7,6 @@ import {
   checkoutPage,
   dashboardPage,
   listingsPage,
-  loginPage,
   ordersPage,
   pricingPage,
   productsPage,
@@ -319,28 +318,10 @@ export function buildFeatureOps(
   return ops
 }
 
+import { buildSupabaseAuthOps } from './buildBackendOps'
+
 export function buildAuthOps(buildId: string, config: AppConfigModel, configContent: string): FileOperation[] {
-  const locale = config.locale
-  const ops: FileOperation[] = []
-  ops.push(
-    op(
-      files.fileExists(buildId, 'src/pages/Login.tsx') ? 'update' : 'create',
-      'src/pages/Login.tsx',
-      'Login page',
-      loginPage(locale),
-    ),
-  )
-  const nav = [...config.navItems]
-  if (!nav.some((n) => n.id === 'login')) {
-    nav.push({ id: 'login', label: locale === 'es' ? 'Ingresar' : 'Login', path: '/login' })
-  }
-  const afterConfig = updateAppConfigField(configContent || serializeAppConfig(config), {
-    modules: { ...config.modules, auth: true },
-    navItems: nav,
-  })
-  ops.push(op('update', 'src/config/appConfig.ts', 'Enable auth', afterConfig, configContent))
-  ops.push(...patchAppRoutes(buildId, [{ path: '/login', component: 'Login', importPath: './pages/Login' }]))
-  return ops
+  return buildSupabaseAuthOps(buildId, config, configContent)
 }
 
 export function buildAdminOps(buildId: string, config: AppConfigModel, configContent: string): FileOperation[] {

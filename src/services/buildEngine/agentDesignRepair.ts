@@ -71,11 +71,49 @@ function injectLoginStyleClasses(tsx: string): string {
   return next
 }
 
+function injectGenericPageStyleClasses(path: string, tsx: string): string {
+  let next = tsx
+  const pageName = path.match(/\/pages\/(\w+)\.tsx$/)?.[1] ?? 'Page'
+  const shellClass = `${pageName.toLowerCase()}-shell`
+  const cardClass = `${pageName.toLowerCase()}-card`
+
+  if (!next.includes(shellClass) && /return\s*\(/.test(next)) {
+    next = next.replace(
+      /return\s*\(\s*([\s\S]*?)\s*\)\s*;?\s*\n\}/,
+      (match, body: string) => {
+        const trimmed = body.trim()
+        if (trimmed.includes(shellClass)) return match
+        if (/^<Layout[\s\S]*<\/Layout>$/m.test(trimmed)) {
+          return match.replace(
+            /(<Layout[^>]*>)([\s\S]*)(<\/Layout>)/,
+            `$1\n      <div className="${shellClass}"><div className="${cardClass} page-content">$2</div></div>\n    $3`,
+          )
+        }
+        return `return (\n    <div className="${shellClass}"><div className="${cardClass} page-content">\n      ${trimmed}\n    </div></div>\n  )\n}`
+      },
+    )
+  }
+
+  next = next.replace(/<form(?![^>]*className)(\s[^>]*)?>/gi, '<form className="form-premium"$1>')
+  next = next.replace(
+    /<input(?![^>]*className)(\s[^>]*)?\/?>/gi,
+    '<input className="field-premium"$1 />',
+  )
+  next = next.replace(
+    /<button(?![^>]*className)(\s[^>]*)>([\s\S]*?)<\/button>/gi,
+    '<button className="btn-primary"$1>$2</button>',
+  )
+  if (!next.includes('page-title') && /<h1/i.test(next)) {
+    next = next.replace(/<h1([^>]*)>/i, '<h1 className="page-title"$1>')
+  }
+  return next
+}
+
 function repairPageContent(path: string, content: string): string {
   if (!PAGE_PATH_RE.test(path)) return content
   if (!pageContentNeedsStyleRepair(content)) return content
   if (path.includes('Login.tsx')) return injectLoginStyleClasses(content)
-  return content
+  return injectGenericPageStyleClasses(path, content)
 }
 
 function ensureStylesForRepair(
@@ -102,6 +140,10 @@ function ensureStylesForRepair(
     after += `
 .login-field { width: 100%; padding: 0.75rem 0.9rem; border-radius: 0.65rem; border: 1px solid #3f3f46; background: #09090b; color: var(--text); font-size: 0.95rem; }
 .login-field:focus { outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); border-color: var(--accent); }
+.field-premium { width: 100%; padding: 0.75rem 0.9rem; border-radius: 0.65rem; border: 1px solid #3f3f46; background: #09090b; color: var(--text); }
+.form-premium { display: flex; flex-direction: column; gap: 1rem; }
+.page-content { padding: 1.5rem; max-width: 48rem; margin: 0 auto; }
+.page-title { font-size: 1.75rem; font-weight: 600; margin-bottom: 1rem; }
 `
   }
 

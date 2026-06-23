@@ -49,6 +49,7 @@ export function GitHubSetupModal({
   const [repos, setRepos] = useState<GitHubRepoRef[]>([])
   const [search, setSearch] = useState('')
   const [loadingRepos, setLoadingRepos] = useState(false)
+  const [reposError, setReposError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -60,12 +61,26 @@ export function GitHubSetupModal({
 
   useEffect(() => {
     if (!open || step !== 'pick_existing') return
+    let cancelled = false
     setLoadingRepos(true)
-    void listRepos(search).then((r) => {
-      setRepos(r)
-      setLoadingRepos(false)
-    })
-  }, [open, step, search])
+    setReposError(null)
+    void listRepos()
+      .then((r) => {
+        if (cancelled) return
+        setRepos(r)
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setRepos([])
+        setReposError(error instanceof Error ? error.message : t('build.repoPicker.loadFailed'))
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRepos(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, step, t])
 
   const filtered = filterRepos(repos, search)
 
@@ -175,6 +190,26 @@ export function GitHubSetupModal({
           />
           {loadingRepos ? (
             <p className="text-xs text-zinc-500">{t('studio.github.loadingRepos')}</p>
+          ) : reposError ? (
+            <div className="space-y-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+              <p className="text-xs text-red-300">{reposError}</p>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setLoadingRepos(true)
+                  setReposError(null)
+                  void listRepos()
+                    .then(setRepos)
+                    .catch((error) =>
+                      setReposError(error instanceof Error ? error.message : t('build.repoPicker.loadFailed')),
+                    )
+                    .finally(() => setLoadingRepos(false))
+                }}
+              >
+                {t('studio.livePreview.retry')}
+              </Button>
+            </div>
           ) : (
             <ul className="max-h-48 space-y-1 overflow-y-auto">
               {filtered.map((r) => (
@@ -190,6 +225,9 @@ export function GitHubSetupModal({
                   </button>
                 </li>
               ))}
+              {!filtered.length && (
+                <li className="px-2 py-4 text-center text-xs text-zinc-500">{t('build.repoPicker.noRepos')}</li>
+              )}
             </ul>
           )}
         </div>

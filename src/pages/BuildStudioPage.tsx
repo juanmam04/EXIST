@@ -38,6 +38,7 @@ function BuildStudioContent({ build }: { build: Build }) {
     modifyProposal,
     cancelProposal,
     restoreVersionById,
+    restoreCloudSnapshotByVersionId,
     setDrawerTab,
     setDeviceMode,
     updateEnvVar,
@@ -250,6 +251,7 @@ function BuildStudioContent({ build }: { build: Build }) {
                 onSaveFile={saveProjectFile}
                 onTabChange={setDrawerTab}
                 onRestoreVersion={restoreVersionById}
+                onRestoreCloudSnapshot={(id) => void restoreCloudSnapshotByVersionId(id)}
                 onMarkExternalDone={markExternalDone}
                 onUpdateEnvVar={updateEnvVar}
                 onCreatePr={() => void createGitHubPr()}

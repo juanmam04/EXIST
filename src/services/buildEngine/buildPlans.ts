@@ -41,6 +41,7 @@ import {
 } from './buildPlanHelpers'
 import { buildPreviewErrorFix } from '../buildStudio/previewErrorFix'
 import type { StudioPreviewError } from '../../types/studio'
+import { buildDatabaseOps, buildSupabaseAuthOps } from './buildBackendOps'
 
 const EXIST_BLUE = '#0A84FF'
 
@@ -470,11 +471,27 @@ export function createBuildPlan(
       ops.push(...buildAuthOps(buildId, config, configContent))
       return finalizePlan(intent, command, language, ops, {
         title: language === 'es' ? 'Agregar login' : 'Add login',
-        summary: 'Login.tsx + auth module + Supabase env',
+        summary: 'Login + Supabase auth + env vars',
         requiresConfirmation: true,
         riskLevel: 'medium',
-        affectedAreas: ['UI', 'Auth', 'Environment'],
+        affectedAreas: ['UI', 'Auth', 'Environment', 'Data'],
       })
+    case 'add_database': {
+      const tableMatch = command.match(/tabla\s+(\w+)|table\s+(\w+)/i)
+      const tableName = tableMatch?.[1] ?? tableMatch?.[2] ?? 'items'
+      ops.push(...buildSupabaseAuthOps(buildId, config, configContent))
+      ops.push(...buildDatabaseOps(buildId, tableName, config.appName, language))
+      return finalizePlan(intent, command, language, ops, {
+        title: language === 'es' ? 'Base de datos' : 'Database',
+        summary:
+          language === 'es'
+            ? 'Supabase + migración SQL + página de datos'
+            : 'Supabase + SQL migration + data page',
+        requiresConfirmation: true,
+        riskLevel: 'medium',
+        affectedAreas: ['UI', 'Auth', 'Data', 'Environment'],
+      })
+    }
     case 'add_mercado_pago':
       ops.push(...buildPaymentsOps(buildId, config, configContent, 'mercadopago'))
       return finalizePlan(intent, command, language, ops, {

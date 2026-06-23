@@ -1,11 +1,26 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { deployToVercel } from '../../server/vercelDeploy.js'
+import { deployToVercel, getDeploymentStatus } from '../../server/vercelDeploy.js'
 import { handleApiError, methodNotAllowed, readJsonBody } from '../_lib.js'
 import { readUserId } from '../_userId.js'
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method === 'GET') {
+    const deploymentId = typeof req.query.deploymentId === 'string' ? req.query.deploymentId : ''
+    if (!deploymentId) {
+      res.status(400).json({ error: 'deploymentId required' })
+      return
+    }
+    try {
+      const result = await getDeploymentStatus(deploymentId)
+      res.status(200).json(result)
+    } catch (error) {
+      handleApiError(res, error, 'Vercel deployment status')
+    }
+    return
+  }
+
   if (req.method !== 'POST') {
-    methodNotAllowed(res, 'POST')
+    methodNotAllowed(res, 'POST, GET')
     return
   }
 

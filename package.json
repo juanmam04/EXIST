@@ -17,6 +17,7 @@
     "db:reset": "tsx scripts/db-reset.ts",
     "db:profiles": "tsx scripts/apply-profiles.ts",
     "db:build-files": "tsx scripts/apply-build-files.ts",
+    "db:studio-unified": "tsx scripts/apply-studio-unified.ts",
     "grant-admin": "tsx scripts/grant-admin.ts",
     "setup:google-oauth": "tsx scripts/setup-google-oauth.ts",
     "test:studio": "tsx scripts/test-build-studio.ts",
