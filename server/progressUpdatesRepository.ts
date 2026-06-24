@@ -53,8 +53,7 @@ export async function assertBuildOwner(buildId: string, userId: string): Promise
 export function extractProgressBuildContext(row: BuildRowForProgress): ProgressBuildContext {
   const data = row.data ?? {}
   const blueprint = data.blueprint
-  const executionSystem =
-    row.execution_system ?? data.executionSystem ?? data.executionSystem
+  const executionSystem = row.execution_system ?? data.executionSystem
   const workspace = row.workspace ?? data.workspace
 
   const nextActions =

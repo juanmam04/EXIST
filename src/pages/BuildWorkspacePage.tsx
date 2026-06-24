@@ -8,6 +8,7 @@ import { BuildScopeTab } from '../components/build/tabs/BuildScopeTab'
 import { BuildLaunchTab } from '../components/build/tabs/BuildLaunchTab'
 import { BuildFeedbackTab } from '../components/build/tabs/BuildFeedbackTab'
 import { BuildSettingsTab } from '../components/build/tabs/BuildSettingsTab'
+import { ShareProgressPanel } from '../components/builds/ShareProgressPanel'
 import { Button } from '../components/ui/Button'
 import { useBuilds } from '../context/BuildsContext'
 import { useAuth } from '../context/AuthContext'
@@ -76,6 +77,8 @@ function BuildWorkspaceContent({ build }: { build: Build }) {
         onNameChange={handleNameChange}
         onBlueprintUpdate={(updated) => updateBuild(build.id, () => updated)}
       />
+
+      <ShareProgressPanel build={build} />
 
       <div className="mt-10 border-t border-exist-border pt-6">
         <button

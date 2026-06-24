@@ -45,6 +45,7 @@ import { registerGitHubRoutes } from './githubRoutes.js'
 import { registerPreviewRoutes } from './previewRoutes.js'
 import { registerStudioFilesRoutes } from './studioFilesRoutes.js'
 import { registerDeployRoutes } from './deployRoutes.js'
+import { registerProgressRoutes } from './progressRoutes.js'
 import { isGitHubConfigured } from './github/config.js'
 import { isVercelDeployConfigured } from './vercelDeploy.js'
 import { runStudioAgent } from './studioAgent.js'
@@ -668,6 +669,7 @@ registerGitHubRoutes(app)
 registerPreviewRoutes(app)
 registerStudioFilesRoutes(app)
 registerDeployRoutes(app)
+registerProgressRoutes(app)
 
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath, { index: false, maxAge: '1h' }))
