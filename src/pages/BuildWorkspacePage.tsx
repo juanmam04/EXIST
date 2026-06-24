@@ -8,12 +8,8 @@ import { BuildScopeTab } from '../components/build/tabs/BuildScopeTab'
 import { BuildLaunchTab } from '../components/build/tabs/BuildLaunchTab'
 import { BuildFeedbackTab } from '../components/build/tabs/BuildFeedbackTab'
 import { BuildSettingsTab } from '../components/build/tabs/BuildSettingsTab'
-import { ShareProgressPanel } from '../components/builds/ShareProgressPanel'
 import { Button } from '../components/ui/Button'
 import { useBuilds } from '../context/BuildsContext'
-import { useAuth } from '../context/AuthContext'
-import { canAccessBuildStudio, getUserPlan } from '../lib/planLimits'
-import { isAdminUser } from '../lib/adminAuth'
 import type { Build, WorkspaceTabId } from '../types/build'
 import { useTranslation } from 'react-i18next'
 
@@ -30,10 +26,7 @@ function BuildWorkspaceContent({ build }: { build: Build }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { updateBuild, openUpgradeModal } = useBuilds()
-  const { profile, user } = useAuth()
-  const isAdmin = isAdminUser(user, profile)
-  const canStudio = canAccessBuildStudio(getUserPlan(profile?.plan, { isAdmin }), { isAdmin })
+  const { updateBuild } = useBuilds()
   const [toolsOpen, setToolsOpen] = useState(false)
 
   const activeTab = resolveSecondaryTab(searchParams.get('tab')) ?? 'sessions'
@@ -53,23 +46,11 @@ function BuildWorkspaceContent({ build }: { build: Build }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-5 py-8 sm:px-6 sm:py-10">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto max-w-3xl px-5 py-8 sm:px-6 sm:py-10">
+      <div className="mb-8">
         <Button variant="ghost" size="sm" onClick={() => navigate('/app/builds')}>
           {t('build.backToBuilds')}
         </Button>
-        <Link
-          to={`/app/builds/${build.id}/studio`}
-          onClick={(e) => {
-            if (!canStudio) {
-              e.preventDefault()
-              openUpgradeModal()
-            }
-          }}
-          className="rounded-lg border border-white/[0.06] px-3 py-1 text-[11px] text-zinc-600 transition-colors hover:text-zinc-400"
-        >
-          {t('build.experimentalStudio')}
-        </Link>
       </div>
 
       <BuildBlueprintExperience
@@ -78,24 +59,25 @@ function BuildWorkspaceContent({ build }: { build: Build }) {
         onBlueprintUpdate={(updated) => updateBuild(build.id, () => updated)}
       />
 
-      <ShareProgressPanel build={build} />
-
-      <div className="mt-10 border-t border-exist-border pt-6">
+      <div className="mt-12 rounded-2xl border border-white/[0.06] bg-white/[0.015]">
         <button
           type="button"
           onClick={() => setToolsOpen((o) => !o)}
-          className="flex w-full items-center justify-between text-left text-sm text-exist-muted hover:text-white"
+          className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left sm:px-6"
         >
-          <span>{t('buildPlan.workspaceTools')}</span>
-          <span className="text-xs">{toolsOpen ? '−' : '+'}</span>
+          <div>
+            <span className="text-sm font-medium text-zinc-300">{t('build.moreTools')}</span>
+            <p className="mt-1 text-xs leading-relaxed text-zinc-600">{t('build.moreToolsSubtitle')}</p>
+          </div>
+          <span className="shrink-0 text-lg leading-none text-zinc-600">{toolsOpen ? '−' : '+'}</span>
         </button>
 
         {toolsOpen && (
-          <div className="mt-4">
+          <div className="border-t border-white/[0.06] px-5 pb-5 pt-4 sm:px-6">
             <div className="mb-4 border-b border-exist-border pb-4">
               <WorkspaceTabs active={activeTab} onSelect={setTab} />
             </div>
-            <div className="min-h-[160px]">
+            <div className="min-h-[120px]">
               {activeTab === 'sessions' && <BuildSessionsTab build={build} />}
               {activeTab === 'scope' && <BuildScopeTab build={build} />}
               {activeTab === 'launch' && <BuildLaunchTab build={build} />}

@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Build } from '../../types/build'
 import type { ProgressTone } from '../../lib/progress-writer/constants'
-import {
-  DEFAULT_VOICE,
-  PROGRESS_OUTPUT_META,
-  PROGRESS_TONE_LABELS,
-  PROGRESS_TONES,
-} from '../../lib/progress-writer/constants'
+import { DEFAULT_VOICE, PROGRESS_TONES, PROGRESS_TONE_LABELS } from '../../lib/progress-writer/constants'
 import type { ProgressOutputs, ProgressUpdateRecord } from '../../lib/progress-writer/types'
+import { PROGRESS_OUTPUT_META } from '../../lib/progress-writer/constants'
 import { Button } from '../ui/Button'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -15,6 +11,7 @@ import {
   fetchProgressUpdates,
   generateProgressUpdate,
 } from '../../services/progressApi'
+import { useTranslation } from 'react-i18next'
 
 interface ShareProgressPanelProps {
   build: Build
@@ -23,18 +20,13 @@ interface ShareProgressPanelProps {
 function safeOutputs(raw: unknown): ProgressOutputs | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
-  const keys = PROGRESS_OUTPUT_META.map((m) => m.key)
   const outputs = {} as ProgressOutputs
-  for (const key of keys) {
-    const value = o[key]
+  for (const meta of PROGRESS_OUTPUT_META) {
+    const value = o[meta.key]
     if (typeof value !== 'string') return null
-    outputs[key] = value
+    outputs[meta.key] = value
   }
   return outputs
-}
-
-function formatAllOutputs(outputs: ProgressOutputs): string {
-  return PROGRESS_OUTPUT_META.map((meta) => `${meta.title}\n${outputs[meta.key]}`).join('\n\n---\n\n')
 }
 
 function formatDate(iso: string): string {
@@ -54,6 +46,8 @@ function OutputCard({
   content,
   copyKey,
   copiedKey,
+  copyLabel,
+  copiedLabel,
   onCopy,
 }: {
   title: string
@@ -61,6 +55,8 @@ function OutputCard({
   content: string
   copyKey: string
   copiedKey: string | null
+  copyLabel: string
+  copiedLabel: string
   onCopy: (text: string, key: string) => void
 }) {
   return (
@@ -71,7 +67,7 @@ function OutputCard({
           <p className="mt-0.5 text-xs text-zinc-500">{description}</p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => void onCopy(content, copyKey)}>
-          {copiedKey === copyKey ? 'Copied' : 'Copy'}
+          {copiedKey === copyKey ? copiedLabel : copyLabel}
         </Button>
       </div>
       <pre className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{content}</pre>
@@ -84,22 +80,30 @@ function OutputsGrid({
   idPrefix,
   copiedKey,
   onCopy,
+  copyLabel,
+  copiedLabel,
+  t,
 }: {
   outputs: ProgressOutputs
   idPrefix: string
   copiedKey: string | null
   onCopy: (text: string, key: string) => void
+  copyLabel: string
+  copiedLabel: string
+  t: (key: string) => string
 }) {
   return (
     <div className="space-y-3">
       {PROGRESS_OUTPUT_META.map((meta) => (
         <OutputCard
           key={meta.key}
-          title={meta.title}
-          description={meta.description}
+          title={t(`shareProgress.outputs.${meta.key}.title`)}
+          description={t(`shareProgress.outputs.${meta.key}.description`)}
           content={outputs[meta.key]}
           copyKey={`${idPrefix}-${meta.key}`}
           copiedKey={copiedKey}
+          copyLabel={copyLabel}
+          copiedLabel={copiedLabel}
           onCopy={onCopy}
         />
       ))}
@@ -113,17 +117,24 @@ function HistoryItem({
   onCopy,
   onDelete,
   deleting,
+  t,
 }: {
   item: ProgressUpdateRecord
   copiedKey: string | null
   onCopy: (text: string, key: string) => void
   onDelete: (id: string) => void
   deleting: boolean
+  t: (key: string, opts?: Record<string, unknown>) => string
 }) {
   const [open, setOpen] = useState(false)
   const outputs = safeOutputs(item.outputs)
   const toneLabel =
     PROGRESS_TONE_LABELS[item.tone as ProgressTone] ?? item.tone.replace(/_/g, ' ')
+
+  const formatAll = (o: ProgressOutputs) =>
+    PROGRESS_OUTPUT_META.map(
+      (meta) => `${t(`shareProgress.outputs.${meta.key}.title`)}\n${o[meta.key]}`,
+    ).join('\n\n---\n\n')
 
   return (
     <article className="rounded-xl border border-exist-border bg-exist-bg/40 p-4">
@@ -138,13 +149,13 @@ function HistoryItem({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => void onCopy(formatAllOutputs(outputs), `history-all-${item.id}`)}
+              onClick={() => void onCopy(formatAll(outputs), `history-all-${item.id}`)}
             >
-              {copiedKey === `history-all-${item.id}` ? 'Copied' : 'Copy all'}
+              {copiedKey === `history-all-${item.id}` ? t('shareProgress.copied') : t('shareProgress.copyAll')}
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={() => setOpen((v) => !v)}>
-            {open ? 'Hide' : 'Show'}
+            {open ? t('shareProgress.hide') : t('shareProgress.show')}
           </Button>
           <Button
             variant="ghost"
@@ -153,7 +164,7 @@ function HistoryItem({
             disabled={deleting}
             onClick={() => onDelete(item.id)}
           >
-            Delete
+            {t('shareProgress.delete')}
           </Button>
         </div>
       </div>
@@ -164,17 +175,21 @@ function HistoryItem({
             idPrefix={`history-${item.id}`}
             copiedKey={copiedKey}
             onCopy={onCopy}
+            copyLabel={t('shareProgress.copy')}
+            copiedLabel={t('shareProgress.copied')}
+            t={t}
           />
         </div>
       )}
       {open && !outputs && (
-        <p className="mt-4 text-sm text-zinc-500">Could not load outputs for this update.</p>
+        <p className="mt-4 text-sm text-zinc-500">{t('shareProgress.outputsLoadError')}</p>
       )}
     </article>
   )
 }
 
 export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
+  const { t } = useTranslation()
   const { user } = useAuth()
   const userId = user?.id
 
@@ -195,6 +210,14 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
     [current],
   )
 
+  const formatAllOutputs = useCallback(
+    (outputs: ProgressOutputs) =>
+      PROGRESS_OUTPUT_META.map(
+        (meta) => `${t(`shareProgress.outputs.${meta.key}.title`)}\n${outputs[meta.key]}`,
+      ).join('\n\n---\n\n'),
+    [t],
+  )
+
   const loadHistory = useCallback(async () => {
     if (!userId) return
     setLoadingHistory(true)
@@ -202,7 +225,7 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
       const updates = await fetchProgressUpdates(userId, build.id)
       setHistory(updates)
     } catch {
-      // History is optional UX — don't block the generator.
+      // History is optional UX
     } finally {
       setLoadingHistory(false)
     }
@@ -218,7 +241,7 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
       setCopiedKey(key)
       setTimeout(() => setCopiedKey(null), 2000)
     } catch {
-      // ignore clipboard errors
+      // ignore
     }
   }
 
@@ -239,7 +262,7 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
       setCurrent(saved)
       setHistory((prev) => [saved, ...prev.filter((h) => h.id !== saved.id)])
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Generation failed. Your input is safe. Try again.')
+      setError(e instanceof Error ? e.message : t('shareProgress.generate'))
     } finally {
       setLoading(false)
     }
@@ -259,80 +282,77 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
       setHistory((prev) => prev.filter((h) => h.id !== progressUpdateId))
       if (current?.id === progressUpdateId) setCurrent(null)
     } catch {
-      setError('Could not delete this update.')
+      setError(t('shareProgress.deleteError'))
     } finally {
       setDeletingId(null)
     }
   }
 
   return (
-    <section className="mt-10 border-t border-exist-border pt-8">
+    <section id="share-progress" className="scroll-mt-24">
+      <div className="rounded-2xl border border-exist-accent/25 bg-gradient-to-b from-exist-accent/[0.06] to-transparent p-5 sm:p-6">
       <div className="mb-6">
-        <h2 className="text-lg font-medium text-white">Share Progress</h2>
-        <p className="mt-1 text-sm text-zinc-500">
-          Turn what you shipped into posts people actually want to read.
-        </p>
+        <h2 className="text-lg font-medium text-white">{t('shareProgress.title')}</h2>
+        <p className="mt-1 text-sm text-zinc-500">{t('shareProgress.subtitle')}</p>
       </div>
 
-      <div className="space-y-5 rounded-xl border border-exist-border bg-exist-surface/20 p-5 sm:p-6">
+      <div className="space-y-5 rounded-2xl border border-exist-border bg-exist-surface/20 p-5 sm:p-6">
         <div>
           <label htmlFor="progress-raw-input" className="block text-sm font-medium text-zinc-300">
-            What did you build today?
+            {t('shareProgress.inputLabel')}
           </label>
           <textarea
             id="progress-raw-input"
             value={rawInput}
             onChange={(e) => setRawInput(e.target.value)}
             rows={4}
-            placeholder="fixed onboarding, rewrote the landing CTA, got 3 users, still struggling with activation"
-            className="mt-2 w-full resize-y rounded-lg border border-exist-border bg-exist-bg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-exist-accent/50 focus:outline-none"
+            placeholder={t('shareProgress.inputPlaceholder')}
+            className="mt-2 w-full resize-y rounded-xl border border-exist-border bg-exist-bg px-3 py-2.5 text-sm text-zinc-200 placeholder:text-zinc-600 focus:border-exist-accent/50 focus:outline-none"
           />
-          <p className="mt-1.5 text-xs text-zinc-600">
-            Write it messy. Exist will turn it into publishable updates.
-          </p>
+          <p className="mt-1.5 text-xs text-zinc-600">{t('shareProgress.inputHelper')}</p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="progress-tone" className="block text-xs font-medium uppercase tracking-wide text-zinc-500">
-              Tone
+            <label htmlFor="progress-tone" className="block text-sm font-medium text-zinc-400">
+              {t('shareProgress.toneLabel')}
             </label>
             <select
               id="progress-tone"
               value={tone}
               onChange={(e) => setTone(e.target.value as ProgressTone)}
-              className="mt-2 w-full rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-zinc-200 focus:border-exist-accent/50 focus:outline-none"
+              className="mt-2 w-full rounded-xl border border-exist-border bg-exist-bg px-3 py-2 text-sm text-zinc-200 focus:border-exist-accent/50 focus:outline-none"
             >
-              {PROGRESS_TONES.map((t) => (
-                <option key={t} value={t}>
-                  {PROGRESS_TONE_LABELS[t]}
+              {PROGRESS_TONES.map((toneKey) => (
+                <option key={toneKey} value={toneKey}>
+                  {PROGRESS_TONE_LABELS[toneKey]}
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <label htmlFor="progress-voice" className="block text-xs font-medium uppercase tracking-wide text-zinc-500">
-              Voice
+            <label htmlFor="progress-voice" className="block text-sm font-medium text-zinc-400">
+              {t('shareProgress.voiceLabel')}
             </label>
             <input
               id="progress-voice"
               type="text"
               value={voice}
               onChange={(e) => setVoice(e.target.value)}
-              className="mt-2 w-full rounded-lg border border-exist-border bg-exist-bg px-3 py-2 text-sm text-zinc-200 focus:border-exist-accent/50 focus:outline-none"
+              className="mt-2 w-full rounded-xl border border-exist-border bg-exist-bg px-3 py-2 text-sm text-zinc-200 focus:border-exist-accent/50 focus:outline-none"
             />
           </div>
         </div>
 
         {error && (
-          <p className="rounded-lg border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
+          <p className="rounded-xl border border-red-500/20 bg-red-500/5 px-3 py-2 text-sm text-red-300">
             {error}
           </p>
         )}
 
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => void handleGenerate(false)} disabled={loading || !userId}>
-            {loading ? 'Turning progress into publishable updates...' : 'Generate posts'}
+            {loading ? t('shareProgress.generating') : t('shareProgress.generate')}
           </Button>
           {currentOutputs && (
             <>
@@ -340,13 +360,13 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
                 variant="secondary"
                 onClick={() => void copy(formatAllOutputs(currentOutputs), 'current-all')}
               >
-                {copiedKey === 'current-all' ? 'Copied' : 'Copy all'}
+                {copiedKey === 'current-all' ? t('shareProgress.copied') : t('shareProgress.copyAll')}
               </Button>
               <Button variant="secondary" onClick={() => void handleGenerate(true)} disabled={loading}>
-                Generate again
+                {t('shareProgress.generateAgain')}
               </Button>
               <Button variant="ghost" onClick={handleClear}>
-                Clear
+                {t('shareProgress.clear')}
               </Button>
             </>
           )}
@@ -355,29 +375,26 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
 
       {currentOutputs && (
         <div className="mt-6 space-y-3">
-          <h3 className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-            Generated posts
-          </h3>
+          <h3 className="text-sm font-medium text-zinc-400">{t('shareProgress.generatedPosts')}</h3>
           <OutputsGrid
             outputs={currentOutputs}
             idPrefix="current"
             copiedKey={copiedKey}
             onCopy={copy}
+            copyLabel={t('shareProgress.copy')}
+            copiedLabel={t('shareProgress.copied')}
+            t={t}
           />
         </div>
       )}
 
       <div className="mt-10">
-        <h3 className="text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-          Progress history
-        </h3>
+        <h3 className="text-sm font-medium text-zinc-400">{t('shareProgress.history')}</h3>
         <div className="mt-3 space-y-3">
-          {loadingHistory && (
-            <p className="text-sm text-zinc-600">Loading history…</p>
-          )}
+          {loadingHistory && <p className="text-sm text-zinc-600">{t('shareProgress.loadingHistory')}</p>}
           {!loadingHistory && history.length === 0 && (
             <p className="rounded-xl border border-dashed border-exist-border px-4 py-6 text-center text-sm text-zinc-500">
-              No progress updates yet. Generate your first one from what you shipped today.
+              {t('shareProgress.historyEmpty')}
             </p>
           )}
           {history.map((item) => (
@@ -388,9 +405,11 @@ export function ShareProgressPanel({ build }: ShareProgressPanelProps) {
               onCopy={copy}
               onDelete={(id) => void handleDelete(id)}
               deleting={deletingId === item.id}
+              t={t}
             />
           ))}
         </div>
+      </div>
       </div>
     </section>
   )

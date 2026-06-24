@@ -9,7 +9,7 @@ import { MyBuildsPage } from './pages/MyBuildsPage'
 import { IdeaDetailPage } from './pages/IdeaDetailPage'
 import { NewBuildPage } from './pages/NewBuildPage'
 import { BuildWorkspacePage } from './pages/BuildWorkspacePage'
-import { BuildStudioPage } from './pages/BuildStudioPage'
+import { BuildStudioRedirect } from './components/routing/BuildStudioRedirect'
 import { ProfilePage } from './pages/ProfilePage'
 import { PlansPage } from './pages/PlansPage'
 import { SignInPage } from './pages/SignInPage'
@@ -117,7 +117,7 @@ function App() {
             path="/app/builds/:id/studio"
             element={
               <ProtectedRoute>
-                <BuildStudioPage />
+                <BuildStudioRedirect />
               </ProtectedRoute>
             }
           />

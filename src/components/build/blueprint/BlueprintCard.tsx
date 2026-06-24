@@ -1,34 +1,78 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 export function BlueprintCard({
   title,
+  subtitle,
   badge,
   children,
   className = '',
   id,
+  tone = 'default',
 }: {
   title: string
+  subtitle?: string
   badge?: string
   children: ReactNode
   className?: string
   id?: string
+  tone?: 'default' | 'hero' | 'focus'
 }) {
+  const toneStyles = {
+    default: 'border-white/[0.08] bg-[#0a0a0c]',
+    hero: 'border-exist-accent/20 bg-gradient-to-b from-exist-accent/[0.06] to-[#0a0a0c]',
+    focus: 'border-emerald-500/20 bg-gradient-to-b from-emerald-500/[0.04] to-[#0a0a0c]',
+  }
+
   return (
     <section
       id={id}
-      className={`overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0a0a0c] shadow-[0_0_0_1px_rgba(255,255,255,0.02)_inset] ${className}`}
+      className={`overflow-hidden rounded-2xl border shadow-[0_0_0_1px_rgba(255,255,255,0.02)_inset] ${toneStyles[tone]} ${className}`}
     >
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3 sm:px-6">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-exist-accent">
-          {title}
-        </h2>
-        {badge && (
-          <span className="rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] text-zinc-500">
-            {badge}
-          </span>
-        )}
+      <div className="border-b border-white/[0.06] px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-medium text-white sm:text-lg">{title}</h2>
+            {subtitle && <p className="mt-1 text-sm leading-relaxed text-zinc-500">{subtitle}</p>}
+          </div>
+          {badge && (
+            <span className="shrink-0 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-0.5 text-[11px] text-zinc-400">
+              {badge}
+            </span>
+          )}
+        </div>
       </div>
       <div className="p-5 sm:p-6">{children}</div>
+    </section>
+  )
+}
+
+export function BlueprintCollapsible({
+  title,
+  subtitle,
+  children,
+  defaultOpen = false,
+}: {
+  title: string
+  subtitle?: string
+  children: ReactNode
+  defaultOpen?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-white/[0.06] bg-[#0a0a0c]/80">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-white/[0.02] sm:px-6"
+      >
+        <div>
+          <h2 className="text-sm font-medium text-zinc-200">{title}</h2>
+          {subtitle && <p className="mt-1 text-xs leading-relaxed text-zinc-500">{subtitle}</p>}
+        </div>
+        <span className="mt-0.5 shrink-0 text-lg leading-none text-zinc-600">{open ? '−' : '+'}</span>
+      </button>
+      {open && <div className="border-t border-white/[0.06] px-5 py-5 sm:px-6">{children}</div>}
     </section>
   )
 }
@@ -36,7 +80,7 @@ export function BlueprintCard({
 export function BlueprintField({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <p className="mb-1 text-[10px] font-medium uppercase tracking-wide text-zinc-500">{label}</p>
+      <p className="mb-1.5 text-sm font-medium text-zinc-400">{label}</p>
       <div className="text-sm leading-relaxed text-zinc-200">{children}</div>
     </div>
   )
@@ -62,17 +106,19 @@ export function BlueprintList({
           }`}
         >
           {variant === 'check' ? (
-            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border border-white/10 text-[10px] text-zinc-600">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-[10px] font-medium text-emerald-400">
               {i + 1}
             </span>
           ) : ordered ? (
-            <span className="font-mono text-xs text-zinc-600">{String(i + 1).padStart(2, '0')}</span>
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/[0.06] text-[10px] font-medium text-zinc-500">
+              {i + 1}
+            </span>
           ) : variant === 'avoid' ? (
-            <span className="text-red-400/60">×</span>
+            <span className="text-zinc-600">—</span>
           ) : (
             <span className="text-exist-accent">·</span>
           )}
-          <span className={variant === 'avoid' ? 'line-through decoration-zinc-600' : ''}>{item}</span>
+          <span className={variant === 'avoid' ? 'text-zinc-500' : ''}>{item}</span>
         </li>
       ))}
     </Tag>

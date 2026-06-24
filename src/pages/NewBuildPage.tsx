@@ -103,7 +103,7 @@ export function NewBuildPage() {
         const ideaId = result.config.ideaId ?? sourceIdeaId ?? consumePendingIdeaSourceId()
         if (ideaId) convertIdeaToBuild(ideaId, saved.id)
 
-        navigate(`/app/builds/${saved.id}/studio`)
+        navigate(`/app/builds/${saved.id}`)
       } catch (err) {
         const message = err instanceof Error ? err.message : apiNetworkErrorMessage()
         setError(message)
@@ -123,7 +123,7 @@ export function NewBuildPage() {
       const build = saveBuild(system, { ideaId: ideaId ?? undefined, buildConfig: result.config })
       if (build) {
         if (ideaId) convertIdeaToBuild(ideaId, build.id)
-        navigate(`/app/builds/${build.id}/studio`)
+        navigate(`/app/builds/${build.id}`)
       } else {
         openUpgradeModal()
       }

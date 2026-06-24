@@ -162,10 +162,10 @@ export function IdeaDetailPage() {
           )}
           {idea.status === 'converted' && idea.convertedBuildId && (
             <Link
-              to={`/app/builds/${idea.convertedBuildId}/studio`}
+              to={`/app/builds/${idea.convertedBuildId}`}
               className="mt-3 inline-block text-sm text-exist-accent hover:underline"
             >
-              {t('ideas.openStudio')}
+              {t('ideas.openBuild')}
             </Link>
           )}
         </header>

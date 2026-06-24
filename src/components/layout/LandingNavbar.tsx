@@ -12,6 +12,14 @@ import { NavbarShell } from './NavbarShell'
 const navLink =
   'relative shrink-0 whitespace-nowrap px-3 py-2 text-[13px] font-medium text-zinc-500 transition-colors hover:text-white after:absolute after:inset-x-3 after:-bottom-px after:h-px after:scale-x-0 after:bg-exist-accent/60 after:transition-transform hover:after:scale-x-100'
 
+/** v1 product nav — Think → Ideas → Builds → Pricing. No Studio, Explore, or Manifesto. */
+const CENTER_NAV = [
+  { to: '/think', labelKey: 'nav.think', public: true },
+  { to: '/app/ideas', labelKey: 'nav.ideas', auth: true },
+  { to: '/app/builds', labelKey: 'nav.builds', auth: true },
+  { to: '/plans', labelKey: 'nav.pricing', public: true },
+] as const
+
 export function LandingNavbar() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -43,26 +51,30 @@ export function LandingNavbar() {
       logo={<Logo />}
       center={
         <nav className="flex flex-nowrap items-center gap-0.5 sm:gap-1">
-          <Link to="/think" className={navLink}>
-            Think
-          </Link>
-          <Link to={isAuthenticated ? '/app/ideas' : '/signup'} className={navLink}>
-            Ideas
-          </Link>
-          <Link to={isAuthenticated ? '/app/builds' : '/signup'} className={navLink}>
-            Builds
-          </Link>
-          <Link to="/plans" className={navLink}>
-            Pricing
-          </Link>
-          {isAdmin && (
-            <Link
-              to="/admin"
-              className="shrink-0 px-2 py-1.5 text-[11px] text-zinc-600 transition-colors hover:text-exist-accent"
-            >
-              Admin
-            </Link>
-          )}
+          {CENTER_NAV.map((item) => {
+            if ('auth' in item && item.auth && !isAuthenticated) {
+              return (
+                <Link key={item.labelKey} to="/signup" className={navLink}>
+                  {t(item.labelKey)}
+                </Link>
+              )
+            }
+            if ('public' in item && item.public) {
+              return (
+                <Link key={item.labelKey} to={item.to} className={navLink}>
+                  {t(item.labelKey)}
+                </Link>
+              )
+            }
+            if ('auth' in item && item.auth && isAuthenticated) {
+              return (
+                <Link key={item.labelKey} to={item.to} className={navLink}>
+                  {t(item.labelKey)}
+                </Link>
+              )
+            }
+            return null
+          })}
         </nav>
       }
       end={
@@ -117,6 +129,15 @@ export function LandingNavbar() {
                     >
                       {t('nav.plans')}
                     </Link>
+                    {isAdmin && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setProfileOpen(false)}
+                        className="block px-4 py-2 text-sm text-exist-accent transition-colors hover:bg-white/5 hover:text-exist-accent-hover"
+                      >
+                        {t('nav.adminPanel')}
+                      </Link>
+                    )}
                     <button
                       type="button"
                       onClick={() => {

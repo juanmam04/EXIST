@@ -8,10 +8,8 @@ import {
   PRODUCT_TYPES,
   STACK_OPTIONS,
 } from '../../types/buildConfig'
-import type { GitHubRepoRef } from '../../types/github'
 import { isSpanishText } from '../../lib/language'
 import { Button } from '../ui/Button'
-import { BuildRepoPicker } from './BuildRepoPicker'
 import { useTranslation } from 'react-i18next'
 
 export type BuildWizardSource = 'scratch' | 'existing_repo'
@@ -20,7 +18,7 @@ export interface NewBuildWizardResult {
   idea: string
   config: BuildConfig
   source: BuildWizardSource
-  selectedRepo?: GitHubRepoRef
+  selectedRepo?: import('../../types/github').GitHubRepoRef
 }
 
 interface NewBuildWizardProps {
@@ -32,8 +30,7 @@ interface NewBuildWizardProps {
   onSubmit: (result: NewBuildWizardResult) => void
 }
 
-const SCRATCH_STEPS = ['source', 'idea', 'product', 'market', 'modules', 'stack', 'summary'] as const
-const REPO_STEPS = ['source', 'repository', 'summary'] as const
+const WIZARD_STEPS = ['idea', 'product', 'market', 'modules', 'stack', 'summary'] as const
 
 function suggestedModules(productType: ProductType): string[] {
   const map: Partial<Record<ProductType, string[]>> = {
@@ -57,13 +54,10 @@ function suggestedStack(productType: ProductType): string {
   return 'Next.js + Supabase'
 }
 
-export function NewBuildWizard({ userId, initialIdea, ideaId, isLoading, error, onSubmit }: NewBuildWizardProps) {
+export function NewBuildWizard({ initialIdea, ideaId, isLoading, error, onSubmit }: NewBuildWizardProps) {
   const { t } = useTranslation()
-  const [source, setSource] = useState<BuildWizardSource>('scratch')
   const [step, setStep] = useState(0)
   const [idea, setIdea] = useState(initialIdea)
-  const [repoNote, setRepoNote] = useState('')
-  const [selectedRepo, setSelectedRepo] = useState<GitHubRepoRef | null>(null)
   const [productType, setProductType] = useState<ProductType>('saas')
   const [country, setCountry] = useState('United States')
   const [market, setMarket] = useState('')
@@ -76,7 +70,7 @@ export function NewBuildWizard({ userId, initialIdea, ideaId, isLoading, error, 
   const [modules, setModules] = useState<string[]>(suggestedModules('saas'))
   const [stack, setStack] = useState<string[]>([suggestedStack('saas')])
 
-  const steps = source === 'scratch' ? SCRATCH_STEPS : REPO_STEPS
+  const steps = WIZARD_STEPS
   const stepKey = steps[step]
 
   const config = useMemo<BuildConfig>(
@@ -89,17 +83,9 @@ export function NewBuildWizard({ userId, initialIdea, ideaId, isLoading, error, 
       currency,
       modules,
       stack,
-      source,
-      repo: selectedRepo
-        ? {
-            owner: selectedRepo.owner,
-            name: selectedRepo.name,
-            fullName: selectedRepo.fullName,
-            defaultBranch: selectedRepo.defaultBranch,
-          }
-        : undefined,
+      source: 'scratch',
     }),
-    [ideaId, productType, country, market, language, currency, modules, stack, source, selectedRepo],
+    [ideaId, productType, country, market, language, currency, modules, stack],
   )
 
   const toggleModule = (mod: string) => {
@@ -121,21 +107,11 @@ export function NewBuildWizard({ userId, initialIdea, ideaId, isLoading, error, 
   const next = () => setStep((s) => Math.min(s + 1, steps.length - 1))
   const back = () => setStep((s) => Math.max(s - 1, 0))
 
-  const pickSource = (nextSource: BuildWizardSource) => {
-    setSource(nextSource)
-    setStep(0)
-  }
-
   const canContinue =
-    stepKey === 'source' ? true
-    : stepKey === 'idea' ? Boolean(idea.trim())
-    : stepKey === 'repository' ? Boolean(selectedRepo)
+    stepKey === 'idea' ? Boolean(idea.trim())
     : true
 
-  const submitLabel =
-    source === 'existing_repo' ?
-      isLoading ? t('build.creatingBuild') : t('build.wizard.createFromRepo')
-    : isLoading ? t('build.creatingBuild') : t('build.createBuild')
+  const submitLabel = isLoading ? t('build.creatingBuild') : t('build.createBuild')
 
   return (
     <div className="space-y-6">
@@ -155,61 +131,6 @@ export function NewBuildWizard({ userId, initialIdea, ideaId, isLoading, error, 
           </span>
         ))}
       </div>
-
-      {stepKey === 'source' && (
-        <div className="space-y-3">
-          <p className="text-sm text-zinc-300">{t('build.wizard.sourceTitle')}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => pickSource('scratch')}
-              className={`rounded-xl border px-4 py-4 text-left transition-colors ${
-                source === 'scratch'
-                  ? 'border-exist-accent/40 bg-exist-accent/10 text-white'
-                  : 'border-exist-border text-zinc-400 hover:text-white'
-              }`}
-            >
-              <p className="text-sm font-medium">{t('build.wizard.sourceScratch')}</p>
-              <p className="mt-1 text-xs text-zinc-500">{t('build.wizard.sourceScratchHint')}</p>
-            </button>
-            <button
-              type="button"
-              onClick={() => pickSource('existing_repo')}
-              className={`rounded-xl border px-4 py-4 text-left transition-colors ${
-                source === 'existing_repo'
-                  ? 'border-exist-accent/40 bg-exist-accent/10 text-white'
-                  : 'border-exist-border text-zinc-400 hover:text-white'
-              }`}
-            >
-              <p className="text-sm font-medium">{t('build.wizard.sourceRepo')}</p>
-              <p className="mt-1 text-xs text-zinc-500">{t('build.wizard.sourceRepoHint')}</p>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {stepKey === 'repository' && (
-        <div className="space-y-4">
-          <BuildRepoPicker
-            userId={userId}
-            selected={selectedRepo}
-            onSelect={setSelectedRepo}
-            disabled={isLoading}
-          />
-          <div>
-            <label className="text-[10px] uppercase tracking-wider text-zinc-500">
-              {t('build.wizard.repoNote')}
-            </label>
-            <textarea
-              value={repoNote}
-              onChange={(e) => setRepoNote(e.target.value)}
-              rows={3}
-              placeholder={t('build.wizard.repoNotePlaceholder')}
-              className="mt-1 w-full resize-none rounded-xl border border-exist-border bg-exist-bg px-4 py-3 text-sm text-white"
-            />
-          </div>
-        </div>
-      )}
 
       {stepKey === 'idea' && (
         <div className="space-y-3">
@@ -332,28 +253,11 @@ export function NewBuildWizard({ userId, initialIdea, ideaId, isLoading, error, 
 
       {stepKey === 'summary' && (
         <div className="rounded-xl border border-exist-border bg-exist-surface/30 p-5 space-y-3 text-sm">
-          {source === 'existing_repo' && selectedRepo ? (
-            <>
-              <p>
-                <span className="text-zinc-500">{t('build.wizard.summaryRepo')}:</span>{' '}
-                <span className="text-zinc-300">{selectedRepo.fullName}</span>
-              </p>
-              {repoNote.trim() && (
-                <p>
-                  <span className="text-zinc-500">{t('build.wizard.repoNote')}:</span>{' '}
-                  <span className="text-zinc-300">{repoNote.trim()}</span>
-                </p>
-              )}
-            </>
-          ) : (
-            <>
-              <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.idea')}:</span> <span className="text-zinc-300">{idea}</span></p>
-              <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.type')}:</span> <span className="text-zinc-300">{PRODUCT_TYPES.find((p) => p.id === productType)?.label}</span></p>
-              <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.market')}:</span> <span className="text-zinc-300">{config.market} · {language} · {currency}</span></p>
-              <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.modules')}:</span> <span className="text-zinc-300">{modules.join(', ') || t('build.wizard.none')}</span></p>
-              <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.stack')}:</span> <span className="text-zinc-300">{stack.join(', ')}</span></p>
-            </>
-          )}
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.idea')}:</span> <span className="text-zinc-300">{idea}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.type')}:</span> <span className="text-zinc-300">{PRODUCT_TYPES.find((p) => p.id === productType)?.label}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.market')}:</span> <span className="text-zinc-300">{config.market} · {language} · {currency}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.modules')}:</span> <span className="text-zinc-300">{modules.join(', ') || t('build.wizard.none')}</span></p>
+          <p><span className="text-zinc-500">{t('build.wizard.summaryLabels.stack')}:</span> <span className="text-zinc-300">{stack.join(', ')}</span></p>
         </div>
       )}
 
@@ -373,16 +277,12 @@ export function NewBuildWizard({ userId, initialIdea, ideaId, isLoading, error, 
           <Button
             onClick={() =>
               onSubmit({
-                idea: source === 'existing_repo' ? repoNote.trim() || selectedRepo?.description || selectedRepo?.fullName || '' : idea.trim(),
+                idea: idea.trim(),
                 config,
-                source,
-                selectedRepo: selectedRepo ?? undefined,
+                source: 'scratch',
               })
             }
-            disabled={
-              isLoading ||
-              (source === 'scratch' ? !idea.trim() : !selectedRepo)
-            }
+            disabled={isLoading || !idea.trim()}
           >
             {submitLabel}
           </Button>
