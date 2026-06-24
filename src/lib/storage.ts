@@ -1,5 +1,6 @@
 import type { User } from '../types/user'
 import type { Build } from '../types/build'
+import type { ExecutionBlueprint } from '../types/executionBlueprint'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { createBuildFromSystem } from './createBuildFromSystem'
 
@@ -92,17 +93,17 @@ export function saveBuilds(builds: Build[]) {
   write(KEYS.builds, builds)
 }
 
-export function loadPreview(): ExecutionSystem | null {
+export function loadPreview(): ExecutionBlueprint | ExecutionSystem | null {
   try {
     const raw = sessionStorage.getItem(KEYS.preview)
-    return raw ? (JSON.parse(raw) as ExecutionSystem) : null
+    return raw ? (JSON.parse(raw) as ExecutionBlueprint | ExecutionSystem) : null
   } catch {
     return null
   }
 }
 
-export function savePreview(system: ExecutionSystem) {
-  sessionStorage.setItem(KEYS.preview, JSON.stringify(system))
+export function savePreview(data: ExecutionBlueprint | ExecutionSystem) {
+  sessionStorage.setItem(KEYS.preview, JSON.stringify(data))
 }
 
 export function clearPreview() {

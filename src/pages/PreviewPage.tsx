@@ -1,55 +1,61 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PublicLayout } from '../components/layout/PublicLayout'
-import { ProjectView } from '../components/project/ProjectView'
+import { BuildBlueprintExperience } from '../components/build/blueprint/BuildBlueprintExperience'
 import { SavePromptModal } from '../components/auth/SavePromptModal'
 import { Button } from '../components/ui/Button'
 import { useAuth } from '../context/AuthContext'
 import { useBuilds } from '../context/BuildsContext'
+import { createBuildFromBlueprint } from '../lib/createBuildFromSystem'
 import { clearPreview, loadPreview, savePreview } from '../lib/storage'
-import { formatFullPack } from '../lib/formatAIBuildPack'
+import { executionSystemToBlueprint } from '../lib/blueprintAdapter'
+import type { ExecutionBlueprint } from '../types/executionBlueprint'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { useTranslation } from 'react-i18next'
+
+function isBlueprint(data: ExecutionBlueprint | ExecutionSystem): data is ExecutionBlueprint {
+  return 'product_promise' in data
+}
 
 export function PreviewPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { isAuthenticated } = useAuth()
   const { saveBuild, openUpgradeModal } = useBuilds()
-  const [data, setData] = useState<ExecutionSystem | null>(() => loadPreview())
+  const [raw, setRaw] = useState<ExecutionBlueprint | ExecutionSystem | null>(() => loadPreview())
   const [saveModalOpen, setSaveModalOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
   const savedRef = useRef(false)
 
-  useEffect(() => {
-    if (!data) navigate('/')
-  }, [data, navigate])
+  const blueprint = useMemo(
+    () => (raw ? (isBlueprint(raw) ? raw : executionSystemToBlueprint(raw)) : null),
+    [raw],
+  )
+
+  const previewBuild = useMemo(
+    () => (blueprint ? createBuildFromBlueprint(blueprint, 'preview') : null),
+    [blueprint],
+  )
 
   useEffect(() => {
-    if (isAuthenticated && data && !savedRef.current) {
+    if (!raw) navigate('/')
+  }, [raw, navigate])
+
+  useEffect(() => {
+    if (isAuthenticated && blueprint && !savedRef.current) {
       savedRef.current = true
-      const build = saveBuild(data)
+      const build = saveBuild(blueprint)
       clearPreview()
       if (build) navigate(`/app/builds/${build.id}`, { replace: true })
       else openUpgradeModal()
     }
-  }, [isAuthenticated, data, saveBuild, navigate, openUpgradeModal])
+  }, [isAuthenticated, blueprint, saveBuild, navigate, openUpgradeModal])
 
-  if (!data) return null
+  if (!raw || !previewBuild || !blueprint) return null
 
   const handleNameChange = (name: string) => {
-    setData((prev) => {
-      if (!prev) return prev
-      const next = { ...prev, projectName: name }
-      savePreview(next)
-      return next
-    })
-  }
-
-  const handleCopyPack = async () => {
-    await navigator.clipboard.writeText(formatFullPack(data.aiBuildPack))
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+    const next = { ...blueprint, name }
+    setRaw(next)
+    savePreview(next)
   }
 
   const goToAuth = (path: '/signin' | '/signup') => {
@@ -59,26 +65,28 @@ export function PreviewPage() {
 
   return (
     <PublicLayout>
-      <div className="mx-auto max-w-3xl px-6 py-12 sm:py-16">
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <Button variant="ghost" size="sm" onClick={() => navigate('/')}>
-            {t('workspace.backToHome')}
-          </Button>
-          <div className="flex gap-2">
-            <Button variant="secondary" size="sm" onClick={handleCopyPack}>
-              {copied ? t('workspace.copied') : t('workspace.copyPack')}
-            </Button>
-            <Button size="sm" onClick={() => setSaveModalOpen(true)}>
-              {t('workspace.saveBuild')}
-            </Button>
+      <div className="exist-landing-bg relative min-h-[calc(100vh-var(--exist-navbar-h))]">
+        <div className="relative mx-auto max-w-4xl px-5 py-8 sm:px-6 sm:py-10">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-exist-muted">{t('workspace.previewMode')}</p>
+            {!isAuthenticated && (
+              <Button size="sm" onClick={() => setSaveModalOpen(true)}>
+                {t('workspace.saveBuild')}
+              </Button>
+            )}
           </div>
-        </div>
 
-        <div className="mb-8 rounded-xl border border-exist-accent/20 bg-exist-accent/5 px-4 py-3 text-sm text-zinc-300">
-          {t('workspace.previewMode')}
+          <BuildBlueprintExperience
+            build={previewBuild}
+            onNameChange={handleNameChange}
+            onBlueprintUpdate={(updated) => {
+              if (updated.blueprint) {
+                setRaw(updated.blueprint)
+                savePreview(updated.blueprint)
+              }
+            }}
+          />
         </div>
-
-        <ProjectView data={data} onNameChange={handleNameChange} />
       </div>
 
       <SavePromptModal

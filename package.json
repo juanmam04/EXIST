@@ -4,11 +4,11 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "predev": "kill-port 5173 5174 5175 3001",
+    "predev": "kill-port 5173 5174 5175 3001 && rm -rf node_modules/.vite dev-dist",
     "dev": "concurrently -n api,web -c blue,magenta \"npm run dev:server\" \"npm run dev:client\"",
     "dev:client": "vite",
     "dev:server": "tsx watch server/index.ts",
-    "build": "npm run generate-icons && npm run build:preview-vendor && tsc -b && vite build",
+    "build": "npm run build:preview-vendor && tsc -b && vite build",
     "build:preview-vendor": "tsx scripts/build-preview-vendor.ts",
     "generate-icons": "node scripts/generate-icons.mjs",
     "start": "tsx server/index.ts",

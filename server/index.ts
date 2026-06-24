@@ -10,6 +10,8 @@ const root = path.resolve(__dirname, '..')
 dotenv.config({ path: path.join(root, '.env') })
 dotenv.config({ path: path.join(root, '.env.local'), override: true })
 import { generateWithAI } from './generate.js'
+import { generateBlueprint } from './blueprint.js'
+import { BlueprintValidationError, validateBlueprintInput } from './blueprintValidate.js'
 import { thinkWithAI } from './think.js'
 import { refineIdeaFromHistory } from './refineIdea.js'
 import { generateNameOptions } from './generateName.js'
@@ -129,6 +131,22 @@ app.post('/api/generate', async (req, res) => {
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Generation failed.'
     console.error('[EXIST] Generation error:', message)
+    res.status(500).json({ error: message })
+  }
+})
+
+app.post('/api/blueprint', async (req, res) => {
+  try {
+    const input = validateBlueprintInput(req.body)
+    const blueprint = await generateBlueprint(input)
+    res.json(blueprint)
+  } catch (error) {
+    if (error instanceof BlueprintValidationError) {
+      res.status(400).json({ error: error.message })
+      return
+    }
+    const message = error instanceof Error ? error.message : 'Blueprint generation failed.'
+    console.error('[EXIST] Blueprint error:', message)
     res.status(500).json({ error: message })
   }
 })

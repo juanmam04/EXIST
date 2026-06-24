@@ -6,7 +6,6 @@ import { Logo } from '../brand/Logo'
 import { RoleBadge } from '../ui/RoleBadge'
 import { Button } from '../ui/Button'
 import { NavbarShell } from './NavbarShell'
-import { InstallAppButton } from '../pwa/InstallAppButton'
 import { LanguageSelector } from '../ui/LanguageSelector'
 import { useTranslation } from 'react-i18next'
 
@@ -48,6 +47,8 @@ export function ExistNavbar() {
     .slice(0, 2)
     .toUpperCase()
 
+  const createBuildHref = isAuthenticated ? '/app/builds/new' : '/signup'
+
   return (
     <NavbarShell
       logo={<Logo />}
@@ -67,53 +68,21 @@ export function ExistNavbar() {
               </Link>
             </>
           )}
-          <Link to="/explore" className={linkClass}>
-            {t('nav.explore')}
+          <Link to="/plans" className={linkClass}>
+            {t('nav.pricing')}
           </Link>
-          {isAuthenticated ? (
-            <Link to="/app/builds/new" className={linkClass}>
-              {t('nav.newBuild')}
-            </Link>
-          ) : (
-            <Link to="/plans" className={linkClass}>
-              {t('nav.pricing')}
-            </Link>
-          )}
-          {!isAuthenticated && (
-            <Link to="/manifesto" className={`${linkClass} hidden xl:inline`}>
-              {t('nav.manifesto')}
-            </Link>
-          )}
-          {isAuthenticated && (
-            <Link to="/plans" className={`${linkClass} hidden lg:inline`}>
-              {t('nav.pricing')}
-            </Link>
-          )}
           {user && isAdminUser(user, profile) && (
             <Link
               to="/admin"
               className="shrink-0 whitespace-nowrap px-2 py-1.5 text-[12px] text-exist-accent transition-colors hover:text-exist-accent-hover lg:px-2.5 lg:text-[13px]"
             >
-              Admin
+              {t('nav.admin')}
             </Link>
           )}
-          <InstallAppButton
-            variant="ghost"
-            label={t('nav.download')}
-            iconOnly
-            className="hidden !px-2 !py-1.5 sm:!inline-flex xl:!hidden"
-          />
-          <InstallAppButton
-            variant="ghost"
-            label={t('nav.download')}
-            className="hidden !px-2.5 !py-1.5 !text-[13px] xl:!inline-flex"
-          />
         </nav>
       }
       end={
         <nav className="flex shrink-0 flex-nowrap items-center gap-0.5 sm:gap-1">
-          <InstallAppButton size="sm" iconOnly className="sm:!hidden" />
-
           {isAuthenticated ? (
             <>
               {searchOpen ? (
@@ -203,6 +172,12 @@ export function ExistNavbar() {
                   </div>
                 )}
               </div>
+
+              <Link to={createBuildHref} className="shrink-0">
+                <Button size="sm" className="whitespace-nowrap !px-2.5 lg:!px-3">
+                  {t('nav.createBuild')}
+                </Button>
+              </Link>
             </>
           ) : (
             <>
@@ -213,10 +188,9 @@ export function ExistNavbar() {
                 <span className="hidden lg:inline">{t('nav.signIn')}</span>
                 <span className="lg:hidden">{t('nav.signInShort')}</span>
               </Link>
-              <Link to="/signup" className="shrink-0">
+              <Link to={createBuildHref} className="shrink-0">
                 <Button size="sm" className="whitespace-nowrap !px-2.5 lg:!px-3">
-                  <span className="hidden xl:inline">{t('nav.startBuilding')}</span>
-                  <span className="xl:hidden">{t('nav.startBuildingShort')}</span>
+                  {t('nav.createBuild')}
                 </Button>
               </Link>
             </>

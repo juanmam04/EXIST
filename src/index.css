@@ -38,7 +38,7 @@
 
 @layer components {
   .exist-navbar {
-    @apply fixed top-0 right-0 left-0 z-50 border-b border-white/[0.06] bg-exist-bg/90 backdrop-blur-xl;
+    @apply fixed top-0 right-0 left-0 z-50 border-b border-white/[0.06] bg-[#09090b]/92 backdrop-blur-xl;
   }
 
   .exist-navbar-inner {
@@ -68,7 +68,7 @@
   }
 
   .exist-logo-link {
-    @apply inline-flex shrink-0 items-center leading-none;
+    @apply inline-flex shrink-0 items-center leading-none transition-opacity hover:opacity-90;
   }
 
   .gen-overlay {

@@ -47,7 +47,10 @@ await sharp(favicon32).toFile(join(publicDir, 'favicon-32x32.png'))
 await sharp(favicon16).toFile(join(publicDir, 'favicon-16x16.png'))
 console.log('✓ favicon-16x16.png, favicon-32x32.png')
 
-await sharp(favicon32).resize(32, 32).toFormat('png').toFile(join(publicDir, 'favicon.ico'))
+await sharp(favicon32).toFile(join(publicDir, 'favicon.png'))
+console.log('✓ favicon.png')
+
+await sharp(favicon32).toFile(join(publicDir, 'favicon.ico'))
 console.log('✓ favicon.ico')
 
 const favicon512 = await sharp(sourcePath).resize(512, 512, { fit: 'cover' }).png().toBuffer()

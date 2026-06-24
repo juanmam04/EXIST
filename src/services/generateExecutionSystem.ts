@@ -1,5 +1,5 @@
 import type { BuildConfig } from '../types/buildConfig'
-import type { ExecutionSystem } from '../types/executionSystem'
+import type { ExecutionBlueprint } from '../types/executionBlueprint'
 import { apiBadResponseMessage, apiNetworkErrorMessage, apiUrl } from '../lib/api'
 import { requireTransformableIdea } from './assessIdeaInput'
 
@@ -10,10 +10,10 @@ export class GenerationError extends Error {
   }
 }
 
-export async function generateExecutionSystem(
+export async function generateExecutionBlueprint(
   idea: string,
   config?: BuildConfig,
-): Promise<ExecutionSystem> {
+): Promise<ExecutionBlueprint> {
   await requireTransformableIdea(idea)
 
   let response: Response
@@ -48,8 +48,11 @@ export async function generateExecutionSystem(
   }
 
   if (!response.ok) {
-    throw new GenerationError(data.error ?? 'Failed to generate execution system.')
+    throw new GenerationError(data.error ?? 'Failed to generate execution blueprint.')
   }
 
-  return data as ExecutionSystem
+  return data as ExecutionBlueprint
 }
+
+/** @deprecated alias */
+export const generateExecutionSystem = generateExecutionBlueprint

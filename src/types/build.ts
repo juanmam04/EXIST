@@ -1,5 +1,6 @@
 import type { BuildConfig } from './buildConfig'
 import type { ExecutionSystem } from './executionSystem'
+import type { ExecutionBlueprint } from './executionBlueprint'
 import type { StudioState } from './studio'
 
 export type BuildMode = 'idea' | 'build' | 'launch' | 'iterate'
@@ -143,6 +144,7 @@ export interface Build {
   buildConfig?: BuildConfig
   createdAt: string
   updatedAt: string
+  blueprint?: ExecutionBlueprint
   executionSystem: ExecutionSystem
   workspace: BuildWorkspace
 }

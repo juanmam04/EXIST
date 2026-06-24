@@ -10,9 +10,10 @@ import {
 } from 'react'
 import type { Build, Decision, FeedbackItem } from '../types/build'
 import type { BuildConfig } from '../types/buildConfig'
+import type { ExecutionBlueprint } from '../types/executionBlueprint'
 import type { ExecutionSystem } from '../types/executionSystem'
 import { loadBuilds, saveBuilds } from '../lib/storage'
-import { createBuildFromSystem } from '../lib/createBuildFromSystem'
+import { createBuildFromBlueprint, createBuildFromSystem } from '../lib/createBuildFromSystem'
 import { normalizeBuild, normalizeBuilds } from '../lib/normalizeBuild'
 import { canCreateBuild, canAddSession, getUserPlan } from '../lib/planLimits'
 import { isAdminUser } from '../lib/adminAuth'
@@ -38,7 +39,7 @@ interface BuildsContextValue {
   builds: Build[]
   buildCount: number
   saveBuild: (
-    system: ExecutionSystem,
+    blueprint: ExecutionBlueprint | ExecutionSystem,
     options?: { ideaId?: string; buildConfig?: BuildConfig },
   ) => Build | null
   registerBuild: (build: Build) => Build | null
@@ -224,7 +225,7 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
 
   const saveBuild = useCallback(
     (
-      system: ExecutionSystem,
+      blueprintOrSystem: ExecutionBlueprint | ExecutionSystem,
       options?: { ideaId?: string; buildConfig?: BuildConfig },
     ): Build | null => {
       if (!user) throw new Error('Must be logged in to save builds')
@@ -233,7 +234,10 @@ export function BuildsProvider({ children }: { children: ReactNode }) {
         setUpgradeModalOpen(true)
         return null
       }
-      const build = createBuildFromSystem(system, user.id, crypto.randomUUID(), options)
+      const build =
+        'product_promise' in blueprintOrSystem
+          ? createBuildFromBlueprint(blueprintOrSystem, user.id, crypto.randomUUID(), options)
+          : createBuildFromSystem(blueprintOrSystem, user.id, crypto.randomUUID(), options)
       persistLocal([build, ...allBuilds])
       logActivity({
         type: 'build_created',

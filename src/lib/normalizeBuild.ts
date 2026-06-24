@@ -1,4 +1,5 @@
 import type { Build, BuildStage, BuildWorkspace, LegacyWorkspaceTabId, WorkspaceTabId } from '../types/build'
+import { executionSystemToBlueprint } from './blueprintAdapter'
 import { computeBuildScores } from './buildScores'
 import { computeDailyCommand } from './dailyCommand'
 import { modeToStage } from './buildStages'
@@ -79,10 +80,16 @@ function defaultWorkspace(partial: BuildWorkspace, build: Build): BuildWorkspace
 }
 
 export function normalizeBuild(build: Build): Build {
+  const blueprint = build.blueprint ?? executionSystemToBlueprint(build.executionSystem)
   const workspace = defaultWorkspace(build.workspace, build)
   return {
     ...build,
-    workspace,
+    blueprint,
+    workspace: {
+      ...workspace,
+      buildReadiness: blueprint.clarity_score,
+      launchReadiness: blueprint.launch_readiness_score,
+    },
     updatedAt: build.updatedAt,
   }
 }
